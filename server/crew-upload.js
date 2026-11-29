@@ -319,6 +319,11 @@ module.exports = function mount(app, { limiter, db } = {}) {
   const page = (req, res) => {
     const company = state.enabled ? state.companies.get(req.params.token) : null;
     if (!company) return res.status(404).json({ error: "not found" });
+    // Never let a phone hold a cached copy of this page (Item 4, Nov 29
+    // 2026): the Nov 29 Done-button fix reached the server but a cached
+    // pre-fix page on the phone kept showing the dead button. no-store
+    // makes every open of an upload link serve the current page.
+    res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Security-Policy", pageCsp(state.endpointOrigin));
     const html = pageTemplate.split("{{STREAM_LABEL}}").join(escapeHtml(company.label));
     res.type("html").send(html);
