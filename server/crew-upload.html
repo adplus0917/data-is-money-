@@ -352,26 +352,48 @@ async function putPartDirect(it, n) {
 }
 // Returns 'done' | 'relay' — 'relay' means the direct path is broken
 // at the network level and the caller should relay this file.
+// SPEED FIX (approved by Miguel 2026-11-28, prepared 2026-11-29):
+// one file's parts now upload through a pool of PART_CONCURRENCY
+// concurrent PUTs instead of strictly one at a time. The sequential
+// loop was the big-video bottleneck found in the upload audit
+// (~/workspace/bulk-proof/audit-log.txt): photos flew because file
+// parallelism (FILE_CONCURRENCY) masked it; a single large video had
+// neither. Kept intact: 64-part sign batches (signedUrl), per-part
+// retries (putPartDirect), resume via doneParts/status, and the
+// relay fallback (a network-level TypeError still flips the whole
+// batch to relay; a non-prefix part set left by a mid-file direct
+// failure is detected by uploadRelay, which aborts and restarts the
+// file clean — unchanged behavior).
+const PART_CONCURRENCY = 6;
 async function uploadDirect(it) {
-  for (let n = 1; n <= it.totalParts; n++) {
-    if (it.doneParts.has(n)) continue;
-    try {
-      await putPartDirect(it, n);
-    } catch (e) {
-      if (e instanceof TypeError) { directMode = 'relay'; return 'relay'; } // CORS/network: direct is broken, batch-wide
-      throw e;
+  const todo = [];
+  for (let n = 1; n <= it.totalParts; n++) if (!it.doneParts.has(n)) todo.push(n);
+  let idx = 0, relay = false, fatal = null;
+  async function worker() {
+    while (idx < todo.length && !relay && !fatal) {
+      const n = todo[idx++];
+      try {
+        await putPartDirect(it, n);
+      } catch (e) {
+        if (e instanceof TypeError) { relay = true; return; } // CORS/network: direct is broken, batch-wide
+        fatal = e; return;
+      }
+      if (directMode === 'unknown') directMode = 'direct';
+      it.doneParts.add(n); syncOffset(it); updateRow(it); markDirty();
     }
-    if (directMode === 'unknown') directMode = 'direct';
-    it.doneParts.add(n); syncOffset(it); updateRow(it); markDirty();
   }
+  await Promise.all(Array.from({ length: Math.min(PART_CONCURRENCY, todo.length) }, worker));
+  if (relay) { directMode = 'relay'; return 'relay'; }
+  if (fatal) throw fatal;
   return 'done';
 }
 
 /* ---------------- relay path (through the site server) ---------------- */
 // The server appends parts in order, so relay continuation is only
 // safe when the parts already on B2 form a prefix (1..k) — true when
-// CORS is fully blocked (nothing landed) and true for our sequential
-// direct path. A non-prefix set aborts and restarts the file clean.
+// CORS is fully blocked (nothing landed) and common when direct died
+// on its first part. Parallel direct parts can leave a non-prefix
+// set; that case aborts and restarts the file clean, as before.
 async function uploadRelay(it) {
   for (let restart = 0; restart < 3; restart++) {
     let st = await getStatus(it);

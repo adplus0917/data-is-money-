@@ -100,7 +100,11 @@ module.exports = function mount(app, { db, auth, limiter }) {
 
   /* ---------- team panel ---------- */
   const A = express.Router();
-  A.use(["/vault", "/submissions"], auth.requireAdmin);   // every route in this router needs the team sign-in
+  // Team sign-in: the legacy shared-password session, OR a module session
+  // bridged by server/access-bridge.js (req.staff.viaAccess; the bridge has
+  // already lane-checked the 'vault' tab for module sessions).
+  const panelGuard = (req, res, next) => (req.staff && req.staff.viaAccess) ? next() : auth.requireAdmin(req, res, next);
+  A.use(["/vault", "/submissions"], panelGuard);   // every route in this router needs the team sign-in
 
   // new private upload link for a seller (for the full corpus delivery)
   A.post("/submissions/:folio/upload-link", async (req, res) => {

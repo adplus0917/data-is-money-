@@ -75,6 +75,12 @@ app.get("/admin", (req, res) => res.sendFile(path.join(PUBLIC, "admin.html")));
 app.use(express.static(PUBLIC, { extensions: ["html"], maxAge: "1h", setHeaders: (res, filePath) => { if (filePath.endsWith(".html")) { res.setHeader("Cache-Control", "no-cache"); } } }));
 app.get("/health", (req, res) => res.json({ ok: true, db: db.kind, engine: ENGINE_VERSION }));
 
+/* ---------- panel access module + caller engine (Nov 29 2026) ----------
+   Mounted BEFORE the vault/console routers so its /api/admin bridge runs
+   first: module sessions get req.staff synthesized + lane checks + activity
+   stamps; legacy sessions pass through untouched. See server/access-bridge.js. */
+require("./access-bridge")(app, { db });
+
 /* ---------- vault: uploads to the staging bucket + team vault API (when configured) ---------- */
 const vault = require("./vault-routes")(app, { db, auth, limiter });
 const { audit } = require("../vault/lib/audit");

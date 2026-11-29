@@ -66,6 +66,9 @@ function staffOf(req) {
 // Any valid team identity: a staff session, or the legacy shared-password
 // session (bootstrap/emergency admin). Sets req.staff either way.
 function who(req) {
+  // Access bridge (Nov 29 2026): a module session synthesized by
+  // server/access-bridge.js arrives preset on req.staff — accept it.
+  if (req.staff && req.staff.actor) return req.staff;
   const s = staffOf(req);
   if (s) return s;
   if (auth.isAdmin(req)) return { id: null, email: null, name: "Admin (shared login)", role: "admin", legacy: true, actor: `admin@${req.ip}` };
