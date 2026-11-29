@@ -22,9 +22,14 @@
   .bar > div { height: 100%; background: #d4a72c; width: 0%; transition: width .2s; }
   .ok { color: #7dd87d; } .err { color: #ff8a8a; }
   .file.stuck { border: 2px solid #ff8a8a; background: #3d1f24; cursor: pointer; }
-  .file .rm { float: right; width: auto; margin: 0 0 0 10px; padding: 2px 10px; font-size: 14px; background: #35506e; color: #f2f5f8; border-radius: 6px; }
+  .file .rm { float: right; width: auto; min-width: 44px; min-height: 38px; margin: 0 0 0 10px; padding: 8px 14px; font-size: 15px; background: #35506e; color: #f2f5f8; border-radius: 6px; }
   #clearDead { display: none; background: #35506e; color: #f2f5f8; }
   #done { display: none; background: #17351c; border: 1px solid #2e6b34; border-radius: 12px; padding: 18px; margin-top: 20px; text-align: center; }
+  #doneBtn { background: #2e6b34; color: #fff; margin-top: 14px; }
+  #finished { display: none; min-height: 100vh; box-sizing: border-box; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; background: #0f1c2e; }
+  #finished .big { font-size: 72px; color: #7dd87d; line-height: 1; }
+  #finished h2 { font-size: 28px; margin: 16px 0 8px; }
+  #finished p { color: #b9c7d6; font-size: 17px; line-height: 1.5; margin: 0; }
 </style>
 </head>
 <body>
@@ -44,8 +49,9 @@
   <button id="clearDead">Remove all stuck entries</button>
   <div id="list"></div>
   <button id="go" disabled>Upload</button>
-  <div id="done"><strong class="ok">✓ All uploaded — thank you!</strong><br>The office has your files. You can close this page.</div>
+  <div id="done"><strong class="ok">✓ All uploaded — thank you!</strong><br>The office has your files.<br><button id="doneBtn" type="button">Done</button></div>
 </div>
+<div id="finished"><div class="big">✓</div><h2>You're done</h2><p>The office has your files.<br>You can close this tab now.</p></div>
 <script>
 const TOKEN = location.pathname.split('/').filter(Boolean).pop();
 // ============================================================
@@ -499,7 +505,26 @@ go.addEventListener('click', async () => {
   document.getElementById('done').style.display = 'none';
   try { await runUploads(); }
   finally { running = false; go.disabled = files.length === 0; updateCounter(); saveState(); }
-  if (files.length && files.every(f => f.state === 'done')) document.getElementById('done').style.display = 'block';
+  if (files.length && files.every(f => f.state === 'done')) {
+    const doneEl = document.getElementById('done');
+    doneEl.style.display = 'block';
+    doneEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+});
+
+// "Done" button (shake-out fix, Nov 29): the completion banner used to
+// be dead text — tapping it did nothing. The button tries a real
+// window.close(); browsers block script-close for tabs the script did
+// not open (the normal case on mobile), so if the page is still here
+// a moment later, swap in an unmistakable full-screen confirmation.
+document.getElementById('doneBtn').addEventListener('click', () => {
+  window.close();
+  setTimeout(() => {
+    document.querySelector('.wrap').style.display = 'none';
+    const fin = document.getElementById('finished');
+    fin.style.display = 'flex';
+    window.scrollTo(0, 0);
+  }, 400);
 });
 
 loadState();
