@@ -391,12 +391,25 @@ app.post("/api/admin/login", limiter(8, 60e3), (req, res) => {
 app.post("/api/admin/logout", (req, res) => { auth.clear(res); res.json({ ok: true }); });
 app.get("/api/admin/me", (req, res) => res.json({ signedIn: auth.isAdmin(req) }));
 
-app.get("/api/admin/submissions", auth.requireAdmin, async (req, res) => res.json(await db.listSubmissions()));
-app.get("/api/admin/feedback", auth.requireAdmin, async (req, res) => res.json(await db.listFeedback()));
-app.get("/api/admin/chats", auth.requireAdmin, async (req, res) => res.json(await db.listChats()));
-app.get("/api/admin/contact-messages", auth.requireAdmin, async (req, res) => res.json(await db.listContactMessages()));
-app.get("/api/admin/bookings", auth.requireAdmin, async (req, res) => res.json(await db.listBookings()));
-app.patch("/api/admin/bookings/:id", auth.requireAdmin, async (req, res) => {
+/* Panel guard for the data routes below (Nov 29 2026, panel-views fix):
+   the legacy shared-password cookie OR the staff identity the access
+   bridge synthesized from a module session (req.staff — same pattern
+   staff.who() already accepts for the console/vault routers). The
+   bridge runs before these routes and has ALREADY lane-checked the
+   request against the module user's tabs (403 "not your lane"), so a
+   module session only ever reaches the routes its lane owns. Legacy
+   sessions and staff-cookie behavior are unchanged. */
+const panelGuard = (req, res, next) => {
+  if (auth.isAdmin(req) || (req.staff && req.staff.actor)) return next();
+  res.status(401).json({ error: "sign in required" });
+};
+
+app.get("/api/admin/submissions", panelGuard, async (req, res) => res.json(await db.listSubmissions()));
+app.get("/api/admin/feedback", panelGuard, async (req, res) => res.json(await db.listFeedback()));
+app.get("/api/admin/chats", panelGuard, async (req, res) => res.json(await db.listChats()));
+app.get("/api/admin/contact-messages", panelGuard, async (req, res) => res.json(await db.listContactMessages()));
+app.get("/api/admin/bookings", panelGuard, async (req, res) => res.json(await db.listBookings()));
+app.patch("/api/admin/bookings/:id", panelGuard, async (req, res) => {
   const status = req.body && req.body.status;
   if (!opt.BOOKING_STATUSES.includes(status)) return res.status(400).json({ error: "unknown status" });
   const row = await db.updateBookingStatus(Number(req.params.id), status);
@@ -410,7 +423,7 @@ app.patch("/api/admin/bookings/:id", auth.requireAdmin, async (req, res) => {
    record) — it never invents a meeting link. When configured, the
    meeting is created for real and the seller's invite is queued in the
    email outbox (queued ≠ sent, like every outbox row). */
-app.post("/api/admin/bookings/:id/zoom", auth.requireAdmin, async (req, res) => {
+app.post("/api/admin/bookings/:id/zoom", panelGuard, async (req, res) => {
   const bk = await db.getBooking(Number(req.params.id));
   if (!bk) return res.status(404).json({ error: "booking not found" });
   if (bk.zoom_status === "created" && bk.zoom_join_url) return res.json({ ok: true, booking: bk, already: true });
@@ -431,14 +444,14 @@ app.post("/api/admin/bookings/:id/zoom", auth.requireAdmin, async (req, res) => 
     res.status(502).json({ error: "zoom creation failed", booking: row });
   }
 });
-app.patch("/api/admin/submissions/:folio", auth.requireAdmin, async (req, res) => {
+app.patch("/api/admin/submissions/:folio", panelGuard, async (req, res) => {
   const status = req.body && req.body.status;
   if (!opt.STATUSES.includes(status)) return res.status(400).json({ error: "unknown status" });
   const ok = await db.updateStatus(String(req.params.folio), status);
   if (ok) log({ actor: `admin@${req.ip}`, action: "admin.status", folio: String(req.params.folio), detail: { status } });
   ok ? res.json({ ok: true }) : res.status(404).json({ error: "folio not found" });
 });
-app.get("/api/admin/samples/:id", auth.requireAdmin, async (req, res) => {
+app.get("/api/admin/samples/:id", panelGuard, async (req, res) => {
   const s = await db.getSample(req.params.id);
   const p = s && storage.pathOf(s.stored_name);
   if (!p) return res.status(404).json({ error: "file not found" });
@@ -451,7 +464,7 @@ const csvCell = v => {
   if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;            // stop spreadsheet formula injection
   return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 };
-app.get("/api/admin/export.:fmt", auth.requireAdmin, async (req, res) => {
+app.get("/api/admin/export.:fmt", panelGuard, async (req, res) => {
   const [subs, fb, chats, contact, bookings] = await Promise.all([db.listSubmissions(), db.listFeedback(), db.listChats(), db.listContactMessages(), db.listBookings()]);
   const day = new Date().toISOString().slice(0, 10);
   if (req.params.fmt === "json") {
