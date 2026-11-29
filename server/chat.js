@@ -17,6 +17,16 @@ const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u030
 // the first topic with a keyword hit wins, so specific topics come first.
 const KB = [
   {
+    // Returning sellers (Tyler fix, Nov 29 2026): a seller who already
+    // submitted must be told how to check their EXISTING folio — never
+    // pushed into a new valuation. First in the list so "folio" hits
+    // win over the generic contact/valuation topics below.
+    topic: "folio_status",
+    keys: ["folio", "mi folio", "my folio", "check my submission", "revisar mi envio", "consultar mi", "ya envie", "ya firme", "already submitted", "i already signed", "estado de mi envio", "status of my submission", "seguimiento", "track my", "numero de folio", "folio number"],
+    en: "Already submitted? You do not need a new valuation. Your folio number (it looks like DP-2026-0001) is on the confirmation you saw right after signing. To check your existing submission, tap «Continue on WhatsApp» or «Send by email» below and give our team your folio number — they will pull up your submission securely and update you. For your security, folio details are not shown in this chat.",
+    es: "¿Ya enviaste tu información? No necesitas una valoración nueva. Tu número de folio (se ve como DP-2026-0001) está en la confirmación que viste justo después de firmar. Para revisar tu envío existente, toca «Seguir por WhatsApp» o «Enviar por email» aquí abajo y dale tu número de folio a nuestro equipo — ellos localizan tu envío de forma segura y te dan el estado. Por tu seguridad, los detalles del folio no se muestran en este chat.",
+  },
+  {
     topic: "deals_status",
     keys: ["han cerrado", "ya vendieron", "han vendido", "cuantos clientes", "cuantos tratos", "tratos cerrados", "deals closed", "have you closed", "have you sold", "how many clients", "success stories", "casos de exito"],
     en: "Honest answer: we are launching now and we have not closed any deals yet. That is exactly why every number on this page is labeled a preliminary estimate, and why payment only happens after the quality gate described in the agreement is complete.",
@@ -25,8 +35,8 @@ const KB = [
   {
     topic: "compra_directa",
     keys: ["compra directa", "compran", "direct purchase", "buy my data", "buy outright", "sell a copy", "vender una copia", "vendo una copia"],
-    en: "Direct purchase: you sell us a copy of your data and you always keep your own copy. We receive full rights to the delivered copy, including the right to resell it, license it and use it to train AI models. Payment is one-time and is made only after your sample and full delivery pass verification against the signed manifest. The sale is final.",
-    es: "Compra directa: nos vendes una copia de tus datos y tú siempre conservas tu propia copia. Nosotros recibimos todos los derechos sobre la copia entregada, incluidos revenderla, licenciarla y usarla para entrenar modelos de AI. El pago es único y se hace solo cuando tu muestra y la entrega completa pasan la verificación contra el manifiesto firmado. La venta es final.",
+    en: "Direct purchase: you sell us a copy of your data and you always keep your own copy. We receive full rights to the delivered copy, including the right to resell it, license it and use it to train AI models. Payment is one-time and is made only after your sample and full delivery pass verification against the signed manifest and the full delivery is approved. Signing on this site records your intent — the agreement itself is executed in DocuSign.",
+    es: "Compra directa: nos vendes una copia de tus datos y tú siempre conservas tu propia copia. Nosotros recibimos todos los derechos sobre la copia entregada, incluidos revenderla, licenciarla y usarla para entrenar modelos de AI. El pago es único y se hace solo cuando tu muestra y la entrega completa pasan la verificación contra el manifiesto firmado y la entrega completa es aprobada. Firmar en este sitio registra tu intención — el acuerdo en sí se ejecuta en DocuSign.",
   },
   {
     topic: "licencia",

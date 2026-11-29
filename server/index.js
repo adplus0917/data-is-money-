@@ -16,6 +16,7 @@ const auth = require("./auth");
 const { valueDataset, ENGINE_VERSION } = require("./engine");
 const opt = require("./options");
 const zoom = require("./zoom");
+const outbox = require("./outbox");
 const { answerChat } = require("./chat");
 
 const app = express();
@@ -355,7 +356,14 @@ app.post("/api/intake/meta", limiter(60, 10 * 60e3), async (req, res) => {
    panel (one-click Create Zoom → server/zoom.js); the seller's
    confirmation names Zoom and the join link is emailed once the meeting
    exists. No email/SMS is sent from this route. When the booking lands,
-   the matching open lead (same email) flips to status 'booked'. */
+   the matching open lead (same email) flips to status 'booked'.
+   CONFIRMATION (Tyler fix, Nov 29 2026): the seller-facing status is
+   ONE thing — "pending team confirmation" — and the booking now
+   emails the seller that confirmation at booking time via the outbox
+   (SMTP attempt at queue time). Before this fix the route sent no
+   email at all, and the page mixed "booked!" with "we'll confirm":
+   Tyler's test booking produced silence. The Zoom join link still
+   follows separately, once the team creates/confirms the meeting. */
 app.post("/api/bookings", limiter(20, 10 * 60e3), async (req, res) => {
   const chk = opt.checkBooking(req.body || {});
   if (!chk.ok) return res.status(400).json({ error: chk.error, ...(chk.error_code ? { error_code: chk.error_code } : {}) });
@@ -372,6 +380,19 @@ app.post("/api/bookings", limiter(20, 10 * 60e3), async (req, res) => {
     // Flip the matching open lead to booked (best-effort: the booking is
     // the record of truth, a missing lead must never fail the booking).
     try { await db.markLeadBooked(row.email, row.id, "funnel"); } catch (e) { console.error("lead book-flip failed", e); }
+    // Seller confirmation email — one status (pending team confirmation),
+    // in the seller's language. Best-effort like the lead flip: the
+    // booking is the record of truth and must never fail on email.
+    try {
+      const es = row.lang === "es";
+      const mail = es
+        ? { subject: "DATA Patrimonio — solicitud de cita recibida (pendiente de confirmación)",
+            body: `Hola ${row.name},\n\nRecibimos tu solicitud de cita para el ${row.appt_date} a las 2:00 PM ET — una videollamada por Zoom de 30 minutos con nuestro equipo.\n\nEstado: pendiente de confirmación del equipo. Cuando nuestro equipo confirme tu cita, te enviaremos el enlace de Zoom por este correo. No necesitas hacer nada por ahora.\n\nSi necesitas cambiar algo, responde a este correo.\n\nDATA Patrimonio` }
+        : { subject: "DATA Patrimonio — appointment request received (pending confirmation)",
+            body: `Hi ${row.name},\n\nWe received your appointment request for ${row.appt_date} at 2:00 PM ET — a 30-minute Zoom video call with our team.\n\nStatus: pending team confirmation. Once our team confirms your appointment, we will email you the Zoom join link. No action is needed from you now.\n\nIf you need to change anything, just reply to this email.\n\nDATA Patrimonio` };
+      const sent = await outbox.queue(db, { kind: "appointment_confirmation", channel: "email", to_email: row.email, to_name: row.name, subject: mail.subject, body: mail.body, created_by: "booking" });
+      log({ actor: "system", action: "booking.confirmation_email", detail: { booking: row.id, outbox: sent && sent.id, status: sent && sent.status } });
+    } catch (e) { console.error("booking confirmation email failed", e); }
     log({ actor: "visitor:" + row.email, action: "booking.created", detail: { booking: row.id, company: row.company_name, date: row.appt_date, window: row.window, estimate: [v.low, v.high], ip: req.ip } });
     res.status(201).json({ ok: true, id: row.id, date: row.appt_date, window: row.window, slot_time: opt.BOOKING_SLOT.time, meeting_type: "zoom", zoom_status: row.zoom_status });
   } catch (e) { console.error("booking failed", e); res.status(500).json({ error: "could not save, please try again" }); }
@@ -435,7 +456,15 @@ app.post("/api/admin/bookings/:id/zoom", panelGuard, async (req, res) => {
   try {
     const m = await zoom.createMeetingForBooking(bk);
     const row = await db.updateBookingZoom(bk.id, { zoom_status: "created", zoom_meeting_id: m.meeting_id, zoom_join_url: m.join_url, zoom_start_url: m.start_url, zoom_invitees: opt.ZOOM_INVITEES, zoom_note: m.recording_on === true ? "Cloud auto-recording verified ON at read-back." : "Created; recording setting could not be verified at read-back — host confirms recording at start." });
-    await db.addOutbox({ kind: "appointment_zoom", channel: "email", to_email: bk.email, to_name: bk.name, subject: "DATA Patrimonio — tu cita por Zoom", body: `Hola ${bk.name},\n\nTu cita con DATA Patrimonio quedó agendada. Únete por Zoom aquí:\n${m.join_url}\n\nSi necesitas cambiar el horario, responde a este correo.\n\nDATA Patrimonio`, created_by: "panel:zoom" }).catch(() => {});
+    // outbox.queue (not addOutbox): queue ATTEMPTS delivery over SMTP at
+    // write time. The old addOutbox-only write left the invite 'queued'
+    // forever — no drain loop exists — so the seller never got the link.
+    await outbox.queue(db, { kind: "appointment_zoom", channel: "email", to_email: bk.email, to_name: bk.name,
+      subject: bk.lang === "es" ? "DATA Patrimonio — tu cita por Zoom" : "DATA Patrimonio — your Zoom appointment",
+      body: bk.lang === "es"
+        ? `Hola ${bk.name},\n\nTu cita con DATA Patrimonio quedó confirmada. Únete por Zoom aquí:\n${m.join_url}\n\nSi necesitas cambiar el horario, responde a este correo.\n\nDATA Patrimonio`
+        : `Hi ${bk.name},\n\nYour DATA Patrimonio appointment is confirmed. Join by Zoom here:\n${m.join_url}\n\nIf you need to reschedule, just reply to this email.\n\nDATA Patrimonio`,
+      created_by: "panel:zoom" }).catch(() => {});
     log({ actor: `admin@${req.ip}`, action: "booking.zoom_created", detail: { booking: bk.id, meeting: m.meeting_id, recording_on: m.recording_on, invitees: opt.ZOOM_INVITEES } });
     res.json({ ok: true, configured: true, booking: row });
   } catch (e) {
