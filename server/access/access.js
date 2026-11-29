@@ -232,8 +232,11 @@ async function createAccess({ pool, s3, bucket, secret, cookieName = "dim_panel"
     const exists = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key })).then(() => true, e => (e.$metadata && e.$metadata.httpStatusCode === 404) || e.name === "NotFound" ? false : Promise.reject(e));
     if (exists) return deny(res, 409, "a file with that name is already there — rename it; the panel never overwrites");
     const contentType = String(req.body.contentType || "application/octet-stream").slice(0, 120);
+    // unhoistableHeaders (shake-out fix, Nov 29): without it the presigner
+    // hoists x-amz-meta-uploaded-by into the query string, and S3 then
+    // rejects the browser's PUT ("headers present which were not signed").
     const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType,
-      Metadata: { "uploaded-by": String(req.user.id) } }), { expiresIn: 900 });
+      Metadata: { "uploaded-by": String(req.user.id) } }), { expiresIn: 900, unhoistableHeaders: new Set(["x-amz-meta-uploaded-by"]) });
     await logActivity(req, "upload_started", key, { size });
     res.json({ url, key, headers: { "Content-Type": contentType, "x-amz-meta-uploaded-by": String(req.user.id) } });
   }));
