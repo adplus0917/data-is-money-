@@ -38,6 +38,12 @@ async function phaseA() {
 
   const answers = { sector: "roof", years_in_business: "over10", employees: "26to50", record_years: "5to10", data_types: ["invoices", "email", "accounting"], record_volume: "10kto50k", revenue_band: "5to10m", format: "digital_structured", frequency: "ongoing", track: "compra_directa" };
   const contact = { company_name: "Door1 Test LLC", owner_name: "Test Seller", email: "seller@example.com", signature_name: "Test Seller" };
+  // Email proof (Nov 30 2026): submissions require a confirmed email.
+  // No mail transport runs in this harness, so the send returns dev_code.
+  const vs = await j(W + "/api/email-verifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: contact.email, lang: "en" }) });
+  ok(vs.s === 201 && !!vs.b.dev_code, "email verification sent for the door1 test seller");
+  const vc = await j(W + "/api/email-verifications/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: vs.b.id, code: vs.b.dev_code }) });
+  ok(vc.s === 200 && vc.b.verified === true, "email verified for the door1 test seller");
   const sub = await j(W + "/api/submissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers, contact, manifest: [true, true, true, true, true] }) });
   ok(sub.s === 201 && sub.b.folio, "test submission created → " + sub.b.folio);
   state.folio = sub.b.folio; state.token = sub.b.uploadToken; save();

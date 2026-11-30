@@ -128,6 +128,10 @@ app.post("/api/submissions", limiter(20, 10 * 60e3), async (req, res) => {
     if (!c.ok) return res.status(400).json({ error: c.error });
     if (!Array.isArray(b.manifest) || b.manifest.length !== opt.MANIFEST_ITEMS || !b.manifest.every(x => x === true))
       return res.status(400).json({ error: "every manifest item must be confirmed" });
+    // Email proof (Nov 30 2026): signed paperwork is only accepted under
+    // an address that confirmed the verification email at the gate.
+    if (c.contact.email && !(await db.hasVerifiedEmail(c.contact.email)))
+      return res.status(403).json({ error_code: "email_not_verified", error: "Please confirm your email address first: we sent a confirmation link and a code to that address at the valuation step. Open the link (or enter the code), then submit again." });
 
     const v = valueDataset(opt.toEngineInput(a.answers));
     const uploadToken = crypto.randomBytes(24).toString("hex");
@@ -147,7 +151,31 @@ app.post("/api/submissions", limiter(20, 10 * 60e3), async (req, res) => {
     // tie the booking to the folio so the team sees one connected record.
     if (Number(b.booking_id)) { try { await db.setBookingFolio(Number(b.booking_id), row.folio); } catch (e) { /* booking link is best-effort */ } }
     log({ actor: "seller:" + row.folio, action: "submission.signed", folio: row.folio, detail: { track: row.track, estimate: [row.estimate_low, row.estimate_high], ip: req.ip } });
-    res.status(201).json({ folio: row.folio, valuation: v, uploadToken });
+    // Seller confirmation (Nov 30 2026, Miguel's order — the root-cause
+    // fix for Andrea's silent run: this route emailed the TEAM via
+    // notify() but NEVER the submitter, and the done screen carried no
+    // receipt). The submitter now gets a receipt email from hola@ via
+    // the outbox (folio + what was received + next steps + the honest
+    // timeline; NO prices or promises), and the response carries a
+    // confirmation object the done screen renders as the on-screen
+    // receipt. Best-effort like the booking confirmation: the
+    // submission is the record of truth and never fails on email.
+    let confirmation = null;
+    if (row.email) {
+      confirmation = { folio: row.folio, email: row.email, company: row.company_name, email_status: null };
+      try {
+        const es = row.lang === "es";
+        const mail = es
+          ? { subject: `DATA Patrimonio — recibimos tu documentación (folio ${row.folio})`,
+              body: `Hola ${row.owner_name},\n\nRecibimos tu documentación. Este correo es tu comprobante.\n\nReferencia (folio): ${row.folio}\nEmpresa: ${row.company_name}\nLo que recibimos: tu registro firmado de intención de compra, tu manifiesto de datos confirmado y tus respuestas de la valoración.\n\nQué sigue:\n1. Nuestro equipo revisa todo lo que enviaste.\n2. Te contactamos para pedirte una muestra pequeña de tus datos.\n3. Si la muestra confirma lo que declaraste, envías la entrega completa — el pago se hace cuando se apruebe la entrega completa, no solo la muestra.\n\nTiempos, con honestidad: revisamos cada archivo personalmente y no sabemos cuánto vale tu data hasta revisarla toda. Quien te dé un precio antes de verla, tampoco lo sabe.\n\nPara enviar tu muestra, usa el enlace privado de carga en tu pantalla de confirmación en dataismoney.ai. Si lo pierdes, responde a este correo y te lo reenviamos.\n\nGracias,\nDATA Patrimonio` }
+          : { subject: `DATA Patrimonio — we received your paperwork (folio ${row.folio})`,
+              body: `Hi ${row.owner_name},\n\nWe received your paperwork. This email is your receipt.\n\nReference (folio): ${row.folio}\nCompany: ${row.company_name}\nWhat we received: your signed purchase-intent record, your confirmed data manifest, and your screening answers.\n\nWhat happens next:\n1. Our team reviews everything you sent.\n2. We contact you to ask for a small sample of your data.\n3. If the sample confirms what you declared, you send the full delivery — payment follows approval of the FULL delivery, not just the sample.\n\nHonest timing: we review every file personally, and we don't know what your data is worth until we go through all of it. Anyone who names a price before looking doesn't know either.\n\nTo send your sample, use the private upload link on your confirmation screen at dataismoney.ai. If you lose it, reply to this email and we will resend it.\n\nThank you,\nDATA Patrimonio` };
+        const sent = await outbox.queue(db, { kind: "submission_confirmation", channel: "email", to_email: row.email, to_name: row.owner_name, subject: mail.subject, body: mail.body, folio: row.folio, created_by: "submission" });
+        confirmation.email_status = sent && sent.status;
+        log({ actor: "system", action: "submission.confirmation_email", folio: row.folio, detail: { outbox: sent && sent.id, status: sent && sent.status } });
+      } catch (e) { console.error("submission confirmation email failed", e); }
+    }
+    res.status(201).json({ folio: row.folio, valuation: v, uploadToken, confirmation });
   } catch (e) {
     console.error("submission failed", e);
     res.status(500).json({ error: "could not save, please try again" });
@@ -293,6 +321,100 @@ async function turnstileOk(token, ip) {
 // Public runtime config for the funnel pages (site key only — never secrets).
 app.get("/api/config/public", (req, res) => res.json({ turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || null }));
 
+/* ---------- funnel email verification (Nov 30 2026, Miguel's order) ----------
+   At the price gate the visitor ENTERS their email; before anything else
+   is accepted from that address, the site must prove the address works:
+   a confirmation email goes out FROM hola@dataismoney.ai (the outbox's
+   proven SMTP path) with a one-tap link AND a 6-digit code. /api/leads
+   and /api/submissions refuse an email with no confirmed verification
+   (valid 24h). This closes the silent-failure class Andrea hit: a typo'd
+   or dead address is discovered at the front door, not at the end. */
+const sha256hex = s => crypto.createHash("sha256").update(String(s)).digest("hex");
+const SITE_BASE = () => (process.env.SITE_BASE_URL || process.env.DOOR1_PUBLIC_BASE_URL || "https://dataismoney.ai").replace(/\/+$/, "");
+
+app.post("/api/email-verifications", limiter(10, 10 * 60e3), async (req, res) => {
+  const b = req.body || {};
+  const email = opt.str(b.email, 200);
+  const lang = b.lang === "es" ? "es" : "en";
+  const err = opt.emailError(email);
+  if (err === "tld") return res.status(400).json({ error_code: "email_tld", error: "That email ending is not a real domain — for example, .jet is not valid. Did you mean .com? Check the ending (.com, .net, .org…)" });
+  if (err) return res.status(400).json({ error_code: "email_format", error: "That email is not in a valid format. It should look like name@company.com, with no spaces." });
+  const verdict = await emailDomainVerdict(email);
+  if (verdict === "bad") return res.status(400).json({ error_code: "email_domain_invalid", error: "That email domain does not exist or cannot receive email. Please check for typos." });
+  try {
+    const id = crypto.randomUUID();
+    const token = crypto.randomBytes(32).toString("hex");
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+    const expires = new Date(Date.now() + 30 * 60e3);
+    await db.createEmailVerification({ id, email, token_hash: sha256hex(token), code_hash: sha256hex(code), lang, expires_at: expires.toISOString() });
+    const link = `${SITE_BASE()}/verify-email?t=${token}`;
+    const mail = lang === "es"
+      ? { subject: "DATA Patrimonio — confirma tu correo",
+          body: `Hola,\n\nToca este enlace para confirmar tu correo y continuar con tu valoración:\n\n${link}\n\nO escribe este código en la página de valoración: ${code}\n\nEl enlace y el código vencen en 30 minutos. Si no pediste esto, ignora este correo.\n\nDATA Patrimonio` }
+      : { subject: "DATA Patrimonio — confirm your email",
+          body: `Hi,\n\nTap this link to confirm your email address and continue your valuation:\n\n${link}\n\nOr enter this code on the screening page: ${code}\n\nThe link and code expire in 30 minutes. If you didn't request this, ignore this email.\n\nDATA Patrimonio` };
+    const sent = await outbox.queue(db, { kind: "email_verification", channel: "email", to_email: email, subject: mail.subject, body: mail.body, created_by: "funnel_gate" });
+    log({ actor: "visitor:" + email, action: "email_verification.sent", detail: { id, outbox: sent && sent.id, status: sent && sent.status, ip: req.ip } });
+    const out = { ok: true, id, expires_at: expires.toISOString(), email_status: sent && sent.status };
+    // Local/test only: with NO mail transport configured the email cannot
+    // leave the building, so the code rides the response (the test
+    // harnesses confirm with it). Production has SMTP configured and
+    // NODE_ENV=production, so this never fires there.
+    if (outbox.transportStatus() === "none" && process.env.NODE_ENV !== "production") out.dev_code = code;
+    res.status(201).json(out);
+  } catch (e) { console.error("email verification send failed", e); res.status(500).json({ error: "could not send, please try again" }); }
+});
+
+app.get("/api/email-verifications/status", async (req, res) => {
+  const rec = await db.getEmailVerificationById(String(req.query.id || ""));
+  if (!rec) return res.status(404).json({ error: "not found" });
+  res.json({ ok: true, verified: !!rec.verified_at, expired: !rec.verified_at && Date.parse(rec.expires_at) < Date.now() });
+});
+
+app.post("/api/email-verifications/confirm", limiter(20, 10 * 60e3), async (req, res) => {
+  const b = req.body || {};
+  const rec = await db.getEmailVerificationById(String(b.id || ""));
+  if (!rec) return res.status(404).json({ error: "not found" });
+  if (rec.verified_at) return res.json({ ok: true, verified: true });
+  if (Date.parse(rec.expires_at) < Date.now()) return res.status(400).json({ error_code: "verification_expired", error: "That code has expired — request a fresh confirmation email." });
+  if ((rec.attempts || 0) >= 5) return res.status(429).json({ error_code: "verification_locked", error: "Too many wrong codes — request a fresh confirmation email." });
+  const given = sha256hex(String(b.code || "").trim());
+  const want = rec.code_hash || "";
+  if (!(want.length === given.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(given)))) {
+    await db.bumpVerificationAttempts(rec.id);
+    return res.status(400).json({ error_code: "verification_code_mismatch", error: "That code does not match — check the email and try again." });
+  }
+  await db.markEmailVerified(rec.id);
+  log({ actor: "visitor:" + rec.email, action: "email_verification.confirmed", detail: { id: rec.id, via: "code" } });
+  res.json({ ok: true, verified: true });
+});
+
+// The one-tap landing for the confirmation link. Marks the address
+// verified and tells the visitor to go back to the screening tab (which
+// polls the status endpoint and continues by itself).
+app.get("/verify-email", async (req, res) => {
+  const token = String(req.query.t || "");
+  const rec = token ? await db.getEmailVerificationByTokenHash(sha256hex(token)) : null;
+  let state = "invalid";
+  if (rec) {
+    if (rec.verified_at) state = "already";
+    else if (Date.parse(rec.expires_at) < Date.now()) state = "expired";
+    else { await db.markEmailVerified(rec.id); state = "ok"; log({ actor: "visitor:" + rec.email, action: "email_verification.confirmed", detail: { id: rec.id, via: "link" } }); }
+  }
+  const es = !!(rec && rec.lang === "es");
+  const T = {
+    ok: es ? ["✓ Correo confirmado", "Tu correo quedó confirmado. Vuelve a la pestaña de la valoración — continúa sola. Ya puedes cerrar esta página."]
+           : ["✓ Email confirmed", "Your email is confirmed. Go back to the screening tab — it continues by itself. You can close this page."],
+    already: es ? ["✓ Correo ya confirmado", "Este correo ya estaba confirmado. Vuelve a la pestaña de la valoración para continuar."]
+                : ["✓ Email already confirmed", "This email was already confirmed. Go back to the screening tab to continue."],
+    expired: es ? ["Este enlace venció", "El enlace de confirmación venció (30 minutos). Vuelve a la página de valoración y pide un correo nuevo."]
+                : ["This link expired", "The confirmation link expired (30 minutes). Go back to the screening page and request a fresh email."],
+    invalid: es ? ["Enlace no válido", "Este enlace de confirmación no es válido. Vuelve a la página de valoración y pide un correo nuevo."]
+                : ["Invalid link", "This confirmation link isn't valid. Go back to the screening page and request a fresh email."],
+  }[state];
+  res.type("html").send(`<!DOCTYPE html><html lang="${es ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DATA Patrimonio — ${T[0]}</title></head><body style="margin:0;font-family:system-ui,sans-serif;background:#0b1a33;color:#f4f1e8;display:flex;min-height:100vh;align-items:center;justify-content:center"><main style="max-width:520px;padding:32px 24px;text-align:center"><h1 style="color:#e6c452;font-size:26px">${T[0]}</h1><p style="font-size:17px;line-height:1.55">${T[1]}</p><p style="margin-top:28px"><a href="${SITE_BASE()}/screen" style="color:#e6c452">dataismoney.ai/screen</a></p></main></body></html>`);
+});
+
 app.post("/api/leads", limiter(20, 10 * 60e3), async (req, res) => {
   const b = req.body || {};
   const track = b.track == null || b.track === "" ? null : (opt.TRACKS.includes(b.track) ? b.track : undefined);
@@ -303,6 +425,9 @@ app.post("/api/leads", limiter(20, 10 * 60e3), async (req, res) => {
   const verdict = await emailDomainVerdict(chk.lead.email);
   if (verdict === "bad") return res.status(400).json({ error_code: "email_domain_invalid", error: "That email domain does not exist or cannot receive email. Please check for typos." });
   if (verdict === "unknown") console.error("mx check inconclusive, accepting lead", chk.lead.email);
+  // Email proof (Nov 30 2026): no lead is accepted from an address that
+  // has not confirmed the verification email sent at this same gate.
+  if (!(await db.hasVerifiedEmail(chk.lead.email))) return res.status(403).json({ error_code: "email_not_verified", error: "Please confirm your email address first: we sent a confirmation link and a code to that address. Open the link (or enter the code), then continue." });
   try {
     const row = await db.createLead({ ...chk.lead, source: "site_gate", lang: b.lang === "es" ? "es" : "en" });
     const message = opt.str(b.message, 2000);

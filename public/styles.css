@@ -78,6 +78,8 @@ h2{font-size:clamp(26px,4vw,32px);font-weight:800;margin-bottom:6px}
 .ck input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--gold)}
 .sign{font-family:"Brush Script MT","Segoe Script",cursive;font-size:24px}
 .folio{font:800 clamp(24px,7vw,44px) Archivo,sans-serif;color:var(--gold2);letter-spacing:.04em;text-align:center;padding:18px;border:1px dashed var(--gold);border-radius:14px;margin:16px 0;white-space:nowrap}
+.verifybox{background:#1a3358;border:1.5px solid var(--gold);border-radius:14px;padding:18px 20px;margin-top:18px}
+.confbox{background:#1a3358;border:1.5px solid var(--gold);border-radius:14px;padding:18px 20px;margin:16px 0;line-height:1.55}
 .drop{display:block;position:relative;border:2px dashed var(--line);border-radius:14px;padding:24px;text-align:center;cursor:pointer;margin-top:10px}
 .drop.over{border-color:var(--gold);background:var(--bg2)}
 .drop input{position:absolute;opacity:0;width:1px;height:1px}

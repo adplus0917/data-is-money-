@@ -203,13 +203,26 @@ const MAN = [true, true, true, true, true];
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dp-merge-reg-"));
   const child = spawn(process.execPath, [path.join(ROOT, "server/index.js")], {
-    env: { ...process.env, PORT: "3200", DATA_DIR: dataDir, DATABASE_URL: "", ADMIN_PASSWORD: "test-password-123", SESSION_SECRET: "test-secret-for-regression", LEAD_INTAKE_TOKEN: "test-intake-token" },
+    env: { ...process.env, PORT: "3200", DATA_DIR: dataDir, DATABASE_URL: "", NODE_ENV: "development", ADMIN_PASSWORD: "test-password-123", SESSION_SECRET: "test-secret-for-regression", LEAD_INTAKE_TOKEN: "test-intake-token" },
     stdio: "ignore",
   });
   try {
     for (let i = 0; i < 50; i++) { try { const h = await j(W + "/health"); if (h.s === 200) break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 
     const post = body => j(W + "/api/submissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    /* email verification gate (Nov 30 2026): no transport is configured
+       for this test server, so the send returns dev_code and the test
+       confirms with it — the same code path a visitor's click takes. */
+    const vpost = (url, body) => j(W + url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const verifyEmail = async (email) => {
+      const s = await vpost("/api/email-verifications", { email, lang: "en" });
+      if (s.s !== 201 || !s.b.dev_code) return false;
+      const c = await vpost("/api/email-verifications/confirm", { id: s.b.id, code: s.b.dev_code });
+      return c.s === 200 && c.b.verified === true;
+    };
+    let rv = await post({ answers, contact: { company_name: "X SA", owner_name: "Ana Paz", email: "fresh@empresa.com", signature_name: "Ana Paz" }, manifest: MAN });
+    ok(rv.s === 403 && rv.b.error_code === "email_not_verified", "HTTP: submission from an UNVERIFIED email is refused 403 email_not_verified (got " + rv.s + ")");
+    ok(await verifyEmail("ana@empresa.com"), "email verification: send + code-confirm works for ana@empresa.com");
     let r = await post({ answers, contact: { company_name: "X SA", owner_name: "Ana Paz", email: "ana@empresa.jet", signature_name: "Ana Paz" }, manifest: MAN });
     ok(r.s === 400 && /not a real domain/.test(r.b.error || ""), "HTTP: .jet submission rejected 400 with the helpful message (got " + r.s + ")");
 
@@ -219,7 +232,10 @@ const MAN = [true, true, true, true, true];
     const png = "data:image/png;base64," + Buffer.alloc(300, 7).toString("base64");
     r = await post({ answers, contact: { company_name: "X SA", owner_name: "Ana Paz", email: "ana@empresa.com", signature_name: "Ana Paz", signature_method: "drawn", signature_data: png }, manifest: MAN });
     ok(r.s === 201 && !!r.b.folio, "HTTP: drawn-signature submission accepted (got " + r.s + ")");
+    ok(r.b.confirmation && r.b.confirmation.folio === r.b.folio && r.b.confirmation.email === "ana@empresa.com" && r.b.confirmation.company === "X SA", "HTTP: submission response carries the on-screen confirmation (folio + email + company)");
     const dbJson = JSON.parse(fs.readFileSync(path.join(dataDir, "db.json"), "utf8"));
+    const confMail = dbJson.outbox.find(x => x.kind === "submission_confirmation" && x.folio === r.b.folio);
+    ok(!!confMail && confMail.to_email === "ana@empresa.com" && /we received your paperwork/.test(confMail.subject || ""), "submission confirmation email is queued to the submitter from the outbox (receipt with folio)");
     const row = dbJson.submissions.find(x => x.folio === r.b.folio);
     ok(row && row.signature_method === "drawn" && row.signature_data === png, "drawn signature is saved on the submission");
     ok(row && row.track === "compra_directa", "submission records the single deal path: compra_directa (exclusive direct purchase)");
@@ -311,6 +327,9 @@ const MAN = [true, true, true, true, true];
     /* qualifier leads → CRM calling list + Meta intake (Nov 26 2026) */
     const QUAL = { industry: "construction_trades", data_authority: "can_approve", employee_band: "20to50", years_band: "y7to10", position: "owner" };
     const lpost = body => j(W + "/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    r = await lpost({ name: "Lead Ana", company_name: "Lead Co SA", email: "lead@empresa.com", phone: "+1 813 555 0111", qualifiers: QUAL, track: "compra_directa", lang: "en", message: "Valuation lead — test" });
+    ok(r.s === 403 && r.b.error_code === "email_not_verified", "HTTP: gate lead from an UNVERIFIED email is refused 403 email_not_verified (got " + r.s + ")");
+    ok(await verifyEmail("lead@empresa.com"), "email verification: send + code-confirm works for lead@empresa.com");
     r = await lpost({ name: "Lead Ana", company_name: "Lead Co SA", email: "lead@empresa.com", phone: "+1 813 555 0111", qualifiers: QUAL, track: "compra_directa", lang: "en", message: "Valuation lead — test" });
     ok(r.s === 201 && r.b.id, "HTTP: gate lead WITH all five qualifiers is accepted (got " + r.s + ")");
     const leadId = r.b.id;

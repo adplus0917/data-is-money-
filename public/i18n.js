@@ -182,6 +182,35 @@ Object.assign(T.en,{
  qIndustry:"What industry is your company in?",qAuthority:"Can you approve data-sharing decisions for your company?",qEmpBand:"How many employees?",qYearsBand:"How many years in operation?",qPosition:"What is your position?",
  gateErrQual:"Please answer all five questions so our team can prepare for your call."
 });
+/* email verification at the gate + paperwork receipt (Nov 30 2026,
+   Miguel's order): the email is proven at the front door, and the
+   finished paperwork answers back on screen AND by email. */
+Object.assign(T.en,{
+ verifyT:"Confirm your email",
+ verifyS:e=>`We just sent a confirmation email to ${e} from hola@dataismoney.ai. Tap the link in that email — this page continues by itself. Or enter the 6-digit code from the email here:`,
+ verifyCodePh:"6-digit code",verifyCodeBtn:"Confirm code",verifyResend:"Resend the email",verifyContinue:"I've confirmed — continue →",
+ verifyWaiting:"Waiting for your confirmation…",verifyErrCode:"That code doesn't match — check the email and try again.",
+ verifyExpired:"That confirmation expired. We'll send a fresh one — check your inbox again.",
+ verifyAgain:"Please confirm your email to continue — we sent a fresh confirmation email.",
+ emailVerifiedNote:"✓ Confirmed at the valuation step.",
+ confT:"✓ We received your paperwork",
+ confWhat:c=>`What we received: your signed purchase-intent record and your confirmed data manifest for ${c}, with your screening answers. Keep your folio — it is your reference for everything that follows.`,
+ confEmailSent:e=>`A confirmation email was sent to ${e} — that email is your receipt.`,
+ confEmailQueued:e=>`A confirmation email is on its way to ${e} — that email is your receipt.`
+});
+Object.assign(T.es,{
+ verifyT:"Confirma tu correo",
+ verifyS:e=>`Te acabamos de enviar un correo de confirmación a ${e} desde hola@dataismoney.ai. Toca el enlace de ese correo — esta página continúa sola. O escribe aquí el código de 6 dígitos del correo:`,
+ verifyCodePh:"Código de 6 dígitos",verifyCodeBtn:"Confirmar código",verifyResend:"Reenviar el correo",verifyContinue:"Ya confirmé — continuar →",
+ verifyWaiting:"Esperando tu confirmación…",verifyErrCode:"Ese código no coincide — revisa el correo e intenta de nuevo.",
+ verifyExpired:"Esa confirmación venció. Te enviamos una nueva — revisa tu correo otra vez.",
+ verifyAgain:"Por favor confirma tu correo para continuar — te enviamos un correo de confirmación nuevo.",
+ emailVerifiedNote:"✓ Confirmado en el paso de valoración.",
+ confT:"✓ Recibimos tu documentación",
+ confWhat:c=>`Lo que recibimos: tu registro firmado de intención de compra y tu manifiesto de datos confirmado de ${c}, con tus respuestas de la valoración. Guarda tu folio — es tu referencia para todo lo que sigue.`,
+ confEmailSent:e=>`Te enviamos un correo de confirmación a ${e} — ese correo es tu comprobante.`,
+ confEmailQueued:e=>`Un correo de confirmación va en camino a ${e} — ese correo es tu comprobante.`
+});
 Object.assign(T.es,{
  gateT:"Tu valoración está lista",gateS:"Para ver tu valoración, déjanos tu nombre, tu empresa y tu correo, y responde cinco preguntas rápidas — ahí te enviamos también los siguientes pasos.",
  gateName:"Tu nombre",gateCompany:"Nombre de la empresa",gateWa:"WhatsApp (opcional)",gateBtn:"Ver mi valoración →",gateNote:"Sin spam y sin compromiso. Tu información se mantiene privada y segura.",

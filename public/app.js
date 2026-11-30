@@ -79,6 +79,10 @@ const blankQual = () => ({ industry: "", data_authority: "", employee_band: "", 
 S.gate = S.gate || { name: "", company: "", email: "", phone: "", q: blankQual(), done: false, err: "", busy: false };
 if (S.gate.company === undefined) S.gate.company = "";
 if (!S.gate.q) S.gate.q = blankQual();
+/* gate email verification state (Nov 30 2026): the confirmation email is
+   sent the moment the visitor tries to continue from the gate; the lead
+   is only saved once the address is proven (link click or 6-digit code). */
+if (!S.gate.verify) S.gate.verify = { id: null, email: "", sent: false, verified: false, err: "" };
 /* appointment booking (Nov 25 2026): the step right after the valuation.
    Contact comes from the gate (no re-typing); the server stores the
    booking with the full screening profile attached. Since Nov 26 2026
@@ -97,9 +101,18 @@ const API = {
   async post(url, body, headers = {}) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(j.error || "error"), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(j.error || "error"), { status: r.status, code: j.error_code || null });
     return j;
   },
+  /* email verification at the gate (Nov 30 2026): send / poll / code-confirm */
+  verifySend(body) { return this.post("/api/email-verifications", body); },
+  async verifyStatus(id) {
+    const r = await fetch(`/api/email-verifications/status?id=${encodeURIComponent(id)}`);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || "error"), { status: r.status, code: j.error_code || null });
+    return j;
+  },
+  verifyConfirm(id, code) { return this.post("/api/email-verifications/confirm", { id, code }); },
   submit(a, lang, bookingId) {
     const answers = { sector: a.sector, years_in_business: a.years_in_business, employees: a.employees, record_years: a.record_years, data_types: a.data_types, record_volume: a.record_volume, revenue_band: a.revenue_band, format: a.format, frequency: a.frequency, track: a.track };
     const contact = { company_name: a.company_name, owner_name: a.owner_name, email: a.email, phone: a.phone, signature_name: a.signature_name, signature_method: a.signature_method, signature_style: a.signature_style, signature_data: a.signature_method === "drawn" ? a.signature_data : "" };
@@ -153,7 +166,7 @@ function stepHTML() {
   if (i === 5) {
     const today = new Date().toLocaleDateString(S.lang === "es" ? "es-US" : "en-US", { year: "numeric", month: "long", day: "numeric" });
     const f = (k, lb, type, ac) => `<div class="f"><label for="f_${k}">${lb}</label><input id="f_${k}" data-f="${k}" type="${type}" autocomplete="${ac}" maxlength="160" value="${esc(a[k])}">${k === "email" ? `<div class="emsg" id="emailMsg" role="alert">${esc(emailMsg(l))}</div>` : ""}</div>`;
-    return h + `<p class="intro">${l.intro}</p><div class="fields">${f("company_name", l.fCo, "text", "organization")}${f("owner_name", l.fOwner, "text", "name")}${f("email", l.fEmail, "email", "email")}${f("phone", l.fPhone, "tel", "tel")}</div>
+    return h + `<p class="intro">${l.intro}</p><div class="fields">${f("company_name", l.fCo, "text", "organization")}${f("owner_name", l.fOwner, "text", "name")}${f("email", l.fEmail, "email", "email")}${S.gate.verify && S.gate.verify.verified && (a.email || "").trim().toLowerCase() === S.gate.email.trim().toLowerCase() ? `<div class="emsg">${l.emailVerifiedNote}</div>` : ""}${f("phone", l.fPhone, "tel", "tel")}</div>
      <h3 style="font-size:18px;margin-top:24px">${l.agT} <span class="draft">${S.lang === "es" ? "BORRADOR" : "DRAFT"}</span></h3><div class="agree" tabindex="0">${AG[S.lang].map(([tr, t, p]) => `<div class="${tr && tr === a.track ? "hl" : ""}"><h3>${t}</h3><p>${p}</p></div>`).join("")}</div>
      <h3 style="font-size:18px;margin-top:24px">${l.manT}</h3><div style="margin-top:8px">${l.man.map((m, n) => `<label class="ck"><input type="checkbox" data-man="${n}" ${a.man.includes(n) ? "checked" : ""}><span>${m}</span></label>`).join("")}</div>
      <div class="fields"><div class="f"><label>${l.sigL}</label><button type="button" class="sigbox" id="sigBox" aria-haspopup="dialog">${a.signature_done ? (a.signature_method === "drawn" && a.signature_data ? `<img src="${a.signature_data}" alt="${esc(a.signature_name)}"><span class="chosen">${l.sigChosen}</span>` : `<span class="sigpreview ${sigClass(a.signature_style)}">${esc(a.signature_name)}</span><span class="chosen">${l.sigChosen}</span>`) : `<b>✍ ${l.sigClick}</b><span>${l.sigHint}</span>`}</button></div><div class="f"><label for="f_date">${l.dateL}</label><input id="f_date" value="${today}" readonly></div></div>` + navBtns(i, l.submit) + fbBox(6) + (S.sigOpen ? sigModalHTML() : "");
@@ -161,6 +174,7 @@ function stepHTML() {
   const first = (a.owner_name || "").trim().split(/\s+/)[0] || "";
   const st = s => s.state === "ok" ? l.upOk : s.state === "fail" ? (s.msg || l.upFail) : "…";
   return `<div class="kick">${l.stepOf(7, l.steps.length)}</div><h2>${esc(l.doneH(first, S.folio))}</h2><p class="sub">${l.subs[6]}</p><div class="folio num">${esc(S.folio)}</div>
+   ${S.confirmation ? `<div class="confbox"><h3 style="font-size:18px;margin:0 0 6px">${l.confT}</h3><p style="margin:0 0 6px">${l.confWhat(esc(S.confirmation.company || ""))}</p><p style="margin:0">${S.confirmation.email_status === "sent" ? l.confEmailSent(esc(S.confirmation.email)) : l.confEmailQueued(esc(S.confirmation.email))}</p></div>` : ""}
    <p>${l.doneP}</p>
    <h3 style="font-size:18px;margin-top:20px">${l.upT}</h3><label class="drop" id="drop"><input type="file" id="fileIn" multiple><b>${l.drop}</b><br><span class="sub">${l.dropS}</span></label>
    <ul class="files">${S.samples.map(s => `<li><span>${esc(s.name)}</span><span>${(s.size / 1048576).toFixed(1)} MB · ${esc(st(s))}</span></li>`).join("")}</ul>
@@ -190,7 +204,63 @@ function gateHTML() {
    ${gq("yearsband", "years_band", l.qYearsBand)}
    ${gq("position", "position", l.qPosition)}
    <p class="disc">${l.gateNote}</p>
-   <p class="err" id="err">${esc(g.err)}</p><div class="nav"><button type="button" class="btn" id="back">${l.back}</button><button type="button" class="btn go" id="gateGo" ${g.busy ? "disabled" : ""}>${l.gateBtn}</button></div>` + fbBox(4);
+   ${verifyPanelHTML()}
+   <p class="err" id="err">${esc(g.err)}</p><div class="nav"><button type="button" class="btn" id="back">${l.back}</button><button type="button" class="btn go" id="gateGo" ${g.busy ? "disabled" : ""}>${g.verify && g.verify.sent && !g.verify.verified && g.verify.email === g.email.trim() ? l.verifyContinue : l.gateBtn}</button></div>` + fbBox(4);
+}
+
+/* The verification panel replaces the plain gate tail once a
+   confirmation email is on its way: instructions, the 6-digit code
+   entry, resend, and the waiting state. The page polls the status
+   endpoint and continues by itself when the link is clicked. */
+function verifyPanelHTML() {
+  const l = L(), g = S.gate, v = g.verify || {};
+  if (!v.sent || v.verified || v.email !== g.email.trim()) return "";
+  return `<div class="verifybox" role="status"><h3 style="font-size:17px;margin:0 0 6px">${l.verifyT}</h3>
+   <p class="sub" style="margin:0 0 10px">${l.verifyS(esc(v.email))}</p>
+   <div class="fields"><div class="f"><input id="g_code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${l.verifyCodePh}" aria-label="${l.verifyCodePh}"></div></div>
+   <p class="err" id="verr">${esc(v.err || "")}</p>
+   <div class="nav"><button type="button" class="btn" id="verifyCodeBtn">${l.verifyCodeBtn}</button><button type="button" class="btn" id="verifyResend">${l.verifyResend}</button></div>
+   <p class="sub" style="margin:10px 0 0">${l.verifyWaiting}</p></div>`;
+}
+
+let verifyTimer = null;
+function stopVerifyPoll() { if (verifyTimer) { clearInterval(verifyTimer); verifyTimer = null; } }
+function startVerifyPoll() {
+  stopVerifyPoll();
+  const v = S.gate && S.gate.verify;
+  if (!v || !v.id || v.verified) return;
+  let n = 0;
+  verifyTimer = setInterval(async () => {
+    n++;
+    if (n > 200 || !S.gate.verify || S.gate.verify.id !== v.id) { stopVerifyPoll(); return; }
+    try {
+      const st = await API.verifyStatus(v.id);
+      if (st.verified) { stopVerifyPoll(); S.gate.verify.verified = true; S.gate.verify.err = ""; save(); gateSubmit(); }
+      else if (st.expired) { stopVerifyPoll(); S.gate.verify.sent = false; S.gate.verify.err = L().verifyExpired; save(); render(); }
+    } catch (e) { /* transient: keep polling */ }
+  }, 3000);
+}
+
+async function verifyResend() {
+  const l = L(), g = S.gate, v = g.verify;
+  try {
+    const r = await API.verifySend({ email: g.email.trim(), lang: S.lang });
+    v.id = r.id; v.sent = true; v.verified = false; v.err = ""; save(); render(); startVerifyPoll();
+  } catch (e) { v.err = e.status === 400 && e.message ? e.message : l.netErr; save(); render(); }
+}
+
+async function verifyCodeSubmit() {
+  const l = L(), g = S.gate, v = g.verify;
+  const code = (($("g_code") || {}).value || "").trim();
+  if (!/^\d{6}$/.test(code)) { v.err = l.verifyErrCode; save(); render(); return; }
+  try {
+    await API.verifyConfirm(v.id, code);
+    stopVerifyPoll(); v.verified = true; v.err = ""; save(); gateSubmit();
+  } catch (e) {
+    v.err = e.code === "verification_expired" || e.code === "verification_locked" ? l.verifyExpired : e.code === "verification_code_mismatch" ? l.verifyErrCode : (e.message || l.netErr);
+    if (e.code === "verification_expired" || e.code === "verification_locked") v.sent = false;
+    save(); render();
+  }
 }
 
 async function gateSubmit() {
@@ -205,6 +275,25 @@ async function gateSubmit() {
   const emErr = emailErrorClient(g.email);
   if (emErr) { g.err = emErr === "tld" ? l.errEmailTld : l.errEmailFmt; save(); render(); return; }
   if (Object.values(g.q).some(v => !v)) { g.err = l.gateErrQual; save(); render(); return; }
+  /* Email proof (Nov 30 2026, Miguel's order): the lead is only saved
+     once the gate email is CONFIRMED. First pass sends the confirmation
+     email (link + code, from hola@) and shows the panel; the poller or
+     the code entry flips `verified` and this function runs again to
+     finish. A changed email restarts the proof for the new address. */
+  const email = g.email.trim(), v = g.verify;
+  if (v.email !== email) { v.id = null; v.sent = false; v.verified = false; v.err = ""; v.email = email; stopVerifyPoll(); }
+  if (!v.verified) {
+    if (v.id) { try { const st = await API.verifyStatus(v.id); if (st.verified) v.verified = true; else if (st.expired) { v.sent = false; v.id = null; v.err = l.verifyExpired; } } catch (e) { /* transient: fall through */ } }
+    if (!v.verified) {
+      if (!v.sent) {
+        g.busy = true; save(); render();
+        try { const r = await API.verifySend({ email, lang: S.lang }); v.id = r.id; v.sent = true; if (!v.err) v.err = ""; }
+        catch (e) { g.busy = false; g.err = e.status === 400 && e.message && e.message !== "error" ? e.message : l.netErr; save(); render(); return; }
+        g.busy = false; save(); render(); startVerifyPoll(); return;
+      }
+      save(); render(); startVerifyPoll(); return;
+    }
+  }
   g.busy = true; g.err = ""; save(); render();
   const lines = [l.gateLead,
     `${l.gateName}: ${g.name.trim()}`,
@@ -224,6 +313,7 @@ async function gateSubmit() {
     `${l.qTrack}: ${lab("track", a.track)}`].filter(Boolean).join("\n");
   try {
     await API.lead({ name: g.name.trim(), company_name: g.company.trim(), email: g.email.trim(), phone: g.phone.trim(), qualifiers: { ...g.q }, track: a.track, lang: S.lang, message: lines });
+    stopVerifyPoll();
     g.done = true; g.busy = false;
     if (!a.owner_name) a.owner_name = g.name.trim();
     if (!a.company_name) a.company_name = g.company.trim();
@@ -232,7 +322,15 @@ async function gateSubmit() {
     save(); render(); $("start").scrollIntoView({ block: "start" });
   } catch (e) {
     g.busy = false;
-    g.err = e.status === 400 && e.message && e.message !== "error" ? e.message : l.netErr;
+    if (e.code === "email_not_verified") {
+      // The server's proof lapsed (e.g. verified over 24h ago): restart
+      // the proof with a fresh email and say so plainly.
+      v.verified = false; v.sent = false; v.id = null; v.err = "";
+      g.err = l.verifyAgain;
+      try { const r = await API.verifySend({ email: g.email.trim(), lang: S.lang }); v.id = r.id; v.sent = true; startVerifyPoll(); } catch (e2) { /* next click retries */ }
+    } else {
+      g.err = e.status === 400 && e.message && e.message !== "error" ? e.message : l.netErr;
+    }
     save(); render();
   }
 }
@@ -498,6 +596,7 @@ async function submit(btn) {
   try {
     const r = await API.submit(S.a, S.lang, S.book.id);
     S.folio = r.folio; S.token = r.uploadToken; S.step = 6; S.samples = [];
+    S.confirmation = r.confirmation || null;
     render(); $("start").scrollIntoView({ block: "start" });
   } catch (e) {
     btn.disabled = false;
@@ -583,6 +682,8 @@ document.addEventListener("click", e => {
   if (b.dataset.k) { S.a[b.dataset.k] = b.dataset.v; render(); afterPick(); return; }
   if (b.dataset.type) { const k = b.dataset.type; S.a.data_types = S.a.data_types.includes(k) ? S.a.data_types.filter(x => x !== k) : [...S.a.data_types, k]; render(); afterPick(); return; }
   if (b.id === "gateGo") { stopAdv(); gateSubmit(); return; }
+  if (b.id === "verifyCodeBtn") { verifyCodeSubmit(); return; }
+  if (b.id === "verifyResend") { verifyResend(); return; }
   if (b.dataset.gq) { S.gate.q[b.dataset.gq] = b.dataset.v; S.gate.err = ""; save(); render(); return; }
   if (b.dataset.bk) { S.book[b.dataset.bk] = b.dataset.v; S.book.err = ""; render(); return; }
   if (b.id === "bkGo") { stopAdv(); bookingSubmit(); return; }
@@ -690,4 +791,6 @@ document.addEventListener("drop", e => { const d = e.target.closest("#drop"); if
 })();
 
 render();
+/* resume the verification poll if the visitor returns mid-proof */
+if (S.gate && S.gate.verify && S.gate.verify.sent && !S.gate.verify.verified && !S.gate.done) startVerifyPoll();
 })();

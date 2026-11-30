@@ -13,6 +13,12 @@ const form = (files) => { const fd = new FormData(); for (const f of files) fd.a
 (async () => {
   const answers = { sector: "roof", years_in_business: "over10", employees: "26to50", record_years: "5to10", data_types: ["invoices", "email", "accounting"], record_volume: "10kto50k", revenue_band: "5to10m", format: "digital_structured", frequency: "ongoing", track: "licencia" };
   const contact = { company_name: "Techos Gómez LLC", owner_name: "Luis Gómez", email: "luis@example.com", signature_name: "Luis Gómez" };
+  // Email proof (Nov 30 2026): submissions require a confirmed email.
+  // No mail transport runs in this harness, so the send returns dev_code.
+  const vs = await j(W + "/api/email-verifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: contact.email, lang: "en" }) });
+  ok(vs.s === 201 && !!vs.b.dev_code, "email verification sent for the vault test seller");
+  const vc = await j(W + "/api/email-verifications/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: vs.b.id, code: vs.b.dev_code }) });
+  ok(vc.s === 200 && vc.b.verified === true, "email verified for the vault test seller");
   const sub = await j(W + "/api/submissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers, contact, manifest: [true, true, true, true, true] }) });
   const { folio, uploadToken: tok } = sub.b; ok(sub.s === 201, "submit → " + folio);
   const H = { "X-Upload-Token": tok };

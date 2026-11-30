@@ -281,6 +281,39 @@ function postgres(url) {
         [id, status, note || null]);
       return r || null;
     },
+    /* ----- funnel email verification (Nov 30 2026) ----- */
+    async createEmailVerification(v) {
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO email_verifications (id, email, token_hash, code_hash, lang, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [v.id, v.email, v.token_hash, v.code_hash || null, v.lang || null, v.expires_at]);
+      return r;
+    },
+    async getEmailVerificationById(id) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ""))) return null;
+      const { rows } = await pool.query(`SELECT * FROM email_verifications WHERE id=$1`, [id]);
+      return rows[0] || null;
+    },
+    async getEmailVerificationByTokenHash(hash) {
+      const { rows } = await pool.query(`SELECT * FROM email_verifications WHERE token_hash=$1`, [hash]);
+      return rows[0] || null;
+    },
+    async markEmailVerified(id) {
+      const { rows: [r] } = await pool.query(
+        `UPDATE email_verifications SET verified_at=now() WHERE id=$1 AND verified_at IS NULL RETURNING *`, [id]);
+      if (r) return r;
+      const { rows } = await pool.query(`SELECT * FROM email_verifications WHERE id=$1`, [id]);
+      return rows[0] || null;
+    },
+    async bumpVerificationAttempts(id) {
+      await pool.query(`UPDATE email_verifications SET attempts=attempts+1 WHERE id=$1`, [id]);
+    },
+    async hasVerifiedEmail(email) {
+      const { rows } = await pool.query(
+        `SELECT 1 FROM email_verifications WHERE lower(email)=lower($1) AND verified_at IS NOT NULL AND verified_at > now() - interval '24 hours' LIMIT 1`,
+        [String(email || "")]);
+      return rows.length > 0;
+    },
     /* ----- owner CRM: offer board ----- */
     async addOffer(o) {
       const { rows: [r] } = await pool.query(
@@ -377,7 +410,7 @@ function jsonFile(dir) {
   let chain = Promise.resolve();
   const locked = fn => (chain = chain.then(fn, fn));            // one write at a time
   const load = () => { let d; try { d = JSON.parse(fs.readFileSync(file, "utf8")); } catch { d = {}; }
-    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {} }, d); };
+    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [] }, d); };
   const save = d => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(d, null, 1)); fs.renameSync(file + ".tmp", file); };
   const strip = s => { const { upload_token_hash, ...r } = s; return r; };
 
@@ -542,6 +575,28 @@ function jsonFile(dir) {
       r.status = status; r.transport_note = note || null; if (status === "sent") r.sent_at = new Date().toISOString();
       save(d); return r;
     }),
+    /* ----- funnel email verification (JSON-file mirrors, Nov 30 2026) ----- */
+    createEmailVerification: v => locked(() => {
+      const d = load(), r = { id: v.id, created_at: new Date().toISOString(), email: v.email, token_hash: v.token_hash,
+        code_hash: v.code_hash || null, lang: v.lang || null, attempts: 0, expires_at: v.expires_at, verified_at: null };
+      (d.emailVerifications = d.emailVerifications || []).push(r); save(d); return r;
+    }),
+    async getEmailVerificationById(id) { return (load().emailVerifications || []).find(x => x.id === String(id)) || null; },
+    async getEmailVerificationByTokenHash(hash) { return (load().emailVerifications || []).find(x => x.token_hash === hash) || null; },
+    markEmailVerified: id => locked(() => {
+      const d = load(), r = (d.emailVerifications || []).find(x => x.id === String(id));
+      if (!r) return null;
+      if (!r.verified_at) { r.verified_at = new Date().toISOString(); save(d); }
+      return r;
+    }),
+    bumpVerificationAttempts: id => locked(() => {
+      const d = load(), r = (d.emailVerifications || []).find(x => x.id === String(id));
+      if (r) { r.attempts = (r.attempts || 0) + 1; save(d); }
+    }),
+    async hasVerifiedEmail(email) {
+      const e = String(email || "").toLowerCase();
+      return (load().emailVerifications || []).some(x => x.email.toLowerCase() === e && x.verified_at && (Date.now() - Date.parse(x.verified_at)) < 24 * 3600e3);
+    },
     addOffer: o => locked(() => {
       const d = load(), r = { id: ++d.ids, created_at: new Date().toISOString(), status: "open", decided_by: null, decided_at: null,
         folio: o.folio || null, engagement_id: o.engagement_id || null, partner_name: o.partner_name, partner_email: o.partner_email || null,

@@ -291,6 +291,25 @@ CREATE TABLE IF NOT EXISTS email_outbox (
 );
 CREATE INDEX IF NOT EXISTS email_outbox_created_idx ON email_outbox (created_at DESC);
 
+-- Email verification (Nov 30 2026, Miguel's order): the funnel proves the
+-- visitor's email actually works — confirmation link + 6-digit code sent
+-- from hola@dataismoney.ai at the moment the email is entered — BEFORE a
+-- lead or a signed submission is accepted with that address. Only hashes
+-- of the token/code are stored. A verification stays valid for the
+-- funnel for 24 hours after it is confirmed.
+CREATE TABLE IF NOT EXISTS email_verifications (
+  id          uuid PRIMARY KEY,
+  email       text NOT NULL,
+  token_hash  text NOT NULL,
+  code_hash   text,
+  lang        text,
+  attempts    int NOT NULL DEFAULT 0,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  expires_at  timestamptz NOT NULL,
+  verified_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS email_verifications_email_idx ON email_verifications (lower(email));
+
 -- Offer board: every partner offer on a corpus, recorded by staff.
 -- Accepting/rejecting is a HUMAN decision; the system never accepts.
 CREATE TABLE IF NOT EXISTS offers (
