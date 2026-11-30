@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPH Platform</title>
+<style>
+/* VOICE work tool for builders and their buyers
+   IDEA architect's site plan beside a new-car window sticker; back office as a builder's job binder
+   PICTURE the parcel to scale with setbacks, buildable area and the house placed on it
+   COLOUR white paper, ink, blueprint blue, coral for deltas and pending prices
+   TYPE system condensed for headings + system sans (no external fonts: the app runs on the builder's own server)
+   LAYOUT laptop: work left, price sheet / agent right; phone: stacked with a sticky total bar */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e171d);--ink:light-dark(#14202b,#e6edf0);--mute:light-dark(#5a6772,#9aa9b3);--line:light-dark(#d5dde2,#2a3a44);--blue:light-dark(#1d5fd1,#74a6ff);--blue-soft:light-dark(#e6efff,#15284a);--coral:light-dark(#c93b1f,#ff7d63);--coral-soft:light-dark(#fdebe6,#3a1d17);--panel:light-dark(#f5f7f8,#14212a);--ok:light-dark(#1d7a4a,#5fd39a);--water:light-dark(#7cc7e8,#2f7fa3)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.1;margin:0}
+h1{font-size:clamp(26px,3.4vw,36px)}h2{font-size:24px;margin-bottom:6px}h3{font-size:19px}
+header{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding:14px max(4vw,16px);border-bottom:2px solid var(--ink)}
+nav.tabs{display:flex;flex-wrap:wrap;gap:6px}
+button,.btn{font:600 15px system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button[aria-current=page],button[aria-pressed=true].seg{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,select,textarea{font:16px system-ui,sans-serif;width:100%;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;padding:18px max(4vw,16px) 90px;max-width:1380px;margin:0 auto}
+.full{grid-column:1/-1}
+.cap{font-size:14px;color:var(--mute);margin:4px 0 14px}
+.panel{border-top:2px solid var(--ink);padding-top:14px;margin-top:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.card{border:1.5px solid var(--line);border-radius:10px;padding:12px;background:var(--bg);text-align:left;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:5px;min-height:0}
+.card[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue) inset}
+.card.no{cursor:default;background:var(--panel);color:var(--mute)}
+.k{display:flex;justify-content:space-between;gap:10px;font-size:14px}.k b{white-space:nowrap}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--blue-soft);color:var(--blue);margin:0 4px 4px 0}
+.tag.bad{background:var(--coral-soft);color:var(--coral)}.tag.good{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+ul.why{margin:6px 0 0;padding-left:18px;font-size:14px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.fig{position:relative;height:300px;border:1.5px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:600 13px system-ui,sans-serif;paint-order:stroke;stroke:var(--panel);stroke-width:4px;fill:var(--ink)}
+.cat{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px 14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+.opt{font:inherit;text-align:left;border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);color:var(--ink);cursor:pointer;min-height:44px}
+.opt[aria-pressed=true]{border-color:var(--blue);background:var(--blue-soft)}
+.opt .n{font-size:14px;font-weight:600;display:block}.opt .p{font-size:13px}
+.pend{color:var(--coral);font-style:italic}.prelim{color:var(--coral);font-weight:600}
+.pv{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--coral-soft);border-radius:8px;padding:8px 10px;margin-top:6px}
+.pv b{font-size:22px;white-space:nowrap}
+aside{position:sticky;top:12px;align-self:start;display:flex;flex-direction:column;gap:14px}
+.sticker{border:3px solid var(--ink);border-radius:4px}
+.sticker .hd{background:var(--ink);color:var(--bg);padding:10px 14px}
+.lines{padding:6px 14px;max-height:42vh;overflow:auto}
+.grp{font-size:13px;font-weight:700;color:var(--mute);margin:8px 0 2px}
+.ln{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:4px 0;border-bottom:1px dotted var(--line)}
+.ln>span:last-child{flex:none;max-width:44%;text-align:right;font-variant-numeric:tabular-nums}
+.tot{border-top:3px solid var(--ink);padding:10px 14px 14px}
+.big{font:700 clamp(34px,4vw,44px)/1 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+.meter{height:10px;border-radius:99px;background:var(--line);margin-top:8px;overflow:hidden}.meter i{display:block;height:100%;background:var(--blue)}.meter.over i{background:var(--coral)}
+.warn{margin:8px 14px 14px;padding:10px;border-radius:8px;background:var(--coral-soft);color:var(--coral);font-size:14px}
+.stamp{margin:8px 14px 14px;padding:10px;border:2px solid var(--ok);color:var(--ok);border-radius:6px;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.agent{border:1.5px solid var(--line);border-radius:10px;padding:12px;background:var(--panel)}
+.msgs{max-height:220px;overflow:auto;font-size:14px;margin-bottom:8px}
+.msgs p{margin:6px 0}.msgs .u{color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute)}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.err{color:var(--coral);font-size:14px;min-height:18px}
+.okm{color:var(--ok);font-size:14px}
+.login{max-width:520px;margin:8vh auto;padding:0 16px}
+.bar{display:none}
+.chain{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}aside{position:static}.lines{max-height:none}.bar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:var(--bg);padding:10px 16px;justify-content:space-between;align-items:center;font-size:14px;z-index:5}.bar b{font-size:24px}}
+@media(max-width:600px){.cat{grid-template-columns:minmax(0,1fr)}.fig{height:240px}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (c) => c === null || c === undefined ? null : '$' + Math.round(c / 100).toLocaleString('en-US');
+const priceHtml = (c, prelim) => c === null || c === undefined ? '<span class="pend">price pending</span>' : esc(money(c)) + (prelim ? ' <span class="prelim">(suggested)</span>' : '');
+const nice = (k) => String(k).replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
+const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); return Number.isFinite(n) && n >= 0 && String(v).trim() !== '' ? Math.round(n * 100) : null; };
+
+let key = '';
+try { key = sessionStorage.getItem('cph_key') || ''; } catch {}
+const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null };
+
+async function api(method, path, body) {
+  const res = await fetch('/api/v1' + path, { method, headers: { authorization: 'Bearer ' + key, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const text = await res.text();
+  let json; try { json = JSON.parse(text); } catch { json = text; }
+  if (!res.ok) { const e = new Error(json?.error || 'Error ' + res.status); e.status = res.status; e.data = json; throw e; }
+  return json;
+}
+const fail = (e) => { S.msg = e.status === 402 ? `${e.message}. Ask Coastal Pointe to upgrade your package.` : (e.data?.problems ? e.data.problems.join(' · ') : e.data?.details ? `${e.message}: ${[].concat(e.data.details).join(' ')}` : e.message); render(); };
+
+// ---------- Login + consent ----------
+function loginView(err) {
+  return `<div class="login"><h1>CPH Platform</h1><p class="cap">Sign in with your account key.</p>
+  <form id="loginForm"><label for="key">Account key</label><input id="key" autocomplete="off" value="">
+  <p class="err">${esc(err || '')}</p><button class="pri" type="submit">Sign in</button></form></div>`;
+}
+function consentView(info) {
+  const owner = S.me?.role === 'builder_owner';
+  return `<div class="login"><h1>Before you start</h1>
+  <p>To use the platform you accept the platform terms (version ${esc(info.version)}). Your working files are yours to delete; the platform keeps its permanent record of approved prices, permits and the Home Record.</p>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="c1" style="width:22px;min-height:22px"> I accept the platform terms</label>
+  ${owner ? `<label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:8px"><input type="checkbox" id="c2" style="width:22px;min-height:22px"> Let the Brain learn from our jobs (anonymized, never our names, prices or customers)</label>` : ''}
+  <p class="err" id="cerr"></p><button class="pri" id="acceptBtn" type="button">Continue</button></div>`;
+}
+async function boot() {
+  if (!key) { $('root').innerHTML = loginView(); return; }
+  try {
+    S.me = await api('GET', '/me');
+    try { const h = await api('GET', '/history'); S.tier = h.tier; }
+    catch (e) { if (e.data?.error === 'consent_required') { $('root').innerHTML = consentView(e.data.details); return; } throw e; }
+    if (S.me.role === 'homeowner') S.tab = 'homes';
+    if (S.me.role === 'lender') { S.tab = 'loans'; S.loans = await api('GET', '/loans'); }
+    render();
+  } catch (e) { key = ''; try { sessionStorage.removeItem('cph_key'); } catch {} $('root').innerHTML = loginView(e.message); }
+}
+
+// ---------- Shell ----------
+function render() {
+  const builder = ['builder_owner', 'builder_staff'].includes(S.me?.role);
+  const lender = S.me?.role === 'lender';
+  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['office', 'Back office'], ['homes', 'Home Records'], ['loans', 'Loans']] : lender ? [['loans', 'Loans']] : [['homes', 'My home']];
+  const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView }[S.tab]();
+  $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
+    <nav class="tabs" aria-label="Sections">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
+    ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}`;
+  if (S.tab === 'design') drawSite();
+}
+
+// ---------- Design + price (buyer flow) ----------
+const STEPS = [['budget', '1 Budget'], ['land', '2 Land'], ['house', '3 House'], ['design', '4 Design'], ['approve', '5 Approve']];
+function designView() {
+  const p = S.project;
+  const can = { budget: true, land: !!p, house: !!p?.parcelId, design: !!p?.planId, approve: !!p?.planId };
+  const panel = { budget: budgetPanel, land: landPanel, house: housePanel, design: optionsPanel, approve: approvePanel }[S.step]();
+  return `<div class="wrap"><main>
+    <nav class="steps" aria-label="Steps">${STEPS.map(([k, l]) => `<button type="button" data-step="${k}" ${S.step === k ? 'aria-current="page"' : ''} ${can[k] ? '' : 'disabled'}>${l}</button>`).join('')}</nav>
+    <div class="fig"><svg id="site" role="img" aria-label="Site plan"></svg></div><p class="cap" id="figcap"></p>
+    <section class="panel">${panel}</section></main>
+    <aside>${stickerHtml()}${agentHtml()}</aside></div>${barHtml()}`;
+}
+function budgetPanel() {
+  return `<h2>Start a design</h2><p class="cap">Budget is the gate: no land, plan or option is shown that cannot fit.</p>
+  <div class="grid2"><div><label for="f-budget">Total budget (land + house)</label><input id="f-budget" inputmode="numeric" value="1,000,000"></div>
+  <div><label for="f-area">Where</label><select id="f-area"><option value="south-tampa">South Tampa</option></select></div>
+  <div><label for="f-name">Buyer name</label><input id="f-name"></div><div><label for="f-email">Buyer email</label><input id="f-email" type="email"></div>
+  <div><label for="f-phone">Buyer phone</label><input id="f-phone" inputmode="tel"></div>
+  <div><label for="f-fin">Financing</label><select id="f-fin"><option value="cash">Cash</option><option value="construction_loan_approved">Construction loan approved</option><option value="not_started">Not started</option><option value="mortgage_after_build">Mortgage after build</option><option value="not_sure" selected>Not sure</option></select></div></div>
+  <p style="margin-top:14px"><button class="pri" id="newProject" type="button">Show land in this budget</button></p>
+  ${S.projects?.length ? `<h3 style="margin-top:18px">Or open a design</h3><div class="cards">${S.projects.filter((x) => x.status === 'draft').slice(0, 9).map((x) => `<button type="button" class="card" data-open="${esc(x.id)}"><b>${esc(x.buyer || 'Buyer')}</b><span class="cap" style="margin:0">${esc(x.updatedAt.slice(0, 10))} · budget ${esc(money(x.budgetCents))}</span></button>`).join('')}</div>` : ''}`;
+}
+function landPanel() {
+  if (!S.lots) return '<p class="cap">Loading land…</p>';
+  return `<h2>Pick land</h2><p class="cap">${S.lots.lots.length} lots and teardowns fit.${S.lots.hidden.length ? ' Hidden: ' + S.lots.hidden.map((h) => esc(h.reason)).join(' ') : ''}</p>
+  <div class="cards">${S.lots.lots.map(({ parcel: p, envelope: e }) => `<button type="button" class="card" data-parcel="${esc(p.id)}" aria-pressed="${S.project.parcelId === p.id}">
+    <h3>${esc(p.address)}</h3><div>${p.isTeardown ? '<span class="tag bad">Teardown</span>' : '<span class="tag">Vacant lot</span>'}${p.verified ? '<span class="tag good">Verified</span>' : ''}${e.poolFits ? '<span class="tag">Pool fits</span>' : ''}</div>
+    <div class="k"><span>Land</span><b>${priceHtml(p.listPriceCents)}</b></div><div class="k"><span>Largest home allowed</span><b>${e.maxTotalSqFt.toLocaleString()} sq ft</b></div><div class="k"><span>Flood zone</span><b>${esc(p.floodZone)}</b></div></button>`).join('')}</div>
+  <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Bring in a parcel from any county</summary>
+    <div class="grid2" style="margin-top:8px"><div><label for="imp-st">State</label><input id="imp-st" value="FL" maxlength="2"></div><div><label for="imp-co">County</label><input id="imp-co" value="hillsborough"></div>
+    <div><label for="imp-q">Parcel id or address</label><input id="imp-q" placeholder="e.g. 4422 W Euclid Ave"></div>
+    <div><label for="imp-j">Zoning jurisdiction</label><select id="imp-j"><option value="">Let the boundary map decide</option><option value="city-of-tampa">City of Tampa</option><option value="hillsborough-unincorporated">Unincorporated Hillsborough</option></select></div>
+    <div><label for="imp-z">Zoning code (if the place has no zoning map yet)</label><input id="imp-z"></div></div>
+    <p class="cap">Every layer — parcel, jurisdiction, zoning, future land use, flood, water, sewer, code enforcement — comes from the most specific public source we have for that place; anything without a source shows as unknown. The lot stays “not verified” until someone checks it.</p>
+    <button type="button" id="importParcel">Import</button></details>
+  ${S.intel ? `<h3 style="margin-top:16px">What you can build here</h3><p class="cap">${esc(S.intel.badge)} · Source: ${esc(S.intel.provenance.source)} (${esc(S.intel.provenance.asOf)})</p><ul class="why">${S.intel.summary.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}`;
+}
+function housePanel() {
+  if (!S.fit) return '<p class="cap">Loading plans…</p>';
+  const card = ({ plan: pl, fit }) => `<button type="button" class="card ${fit.fits ? '' : 'no'}" ${fit.fits ? `data-plan="${esc(pl.id)}"` : 'disabled'} aria-pressed="${S.project.planId === pl.id}">
+    <h3>${esc(pl.name)}</h3><div class="k"><span>${pl.sqFt.toLocaleString()} sq ft · ${pl.stories} story</span><b>${pl.beds} bd · ${pl.bathsFull}${pl.bathsHalf ? '.5' : ''} ba</b></div>
+    <div class="k"><span>Base build</span><b>${priceHtml(pl.baseBuildPriceCents, pl.priceState === 'suggested')}</b></div>${fit.fits ? '' : `<ul class="why">${fit.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`}</button>`;
+  const sel = S.fit.fits.find((x) => x.plan.id === S.project.planId);
+  return `<h2>Pick the house</h2><p class="cap">Only plans this lot legally holds as ${esc(nice(S.project.structuralSystem))} construction.</p>
+  <div class="row" style="margin-bottom:10px">${['wood_panel', 'concrete_panel', 'steel'].map((s) => `<button type="button" class="seg" data-system="${s}" aria-pressed="${S.project.structuralSystem === s}">${nice(s)}</button>`).join('')}</div>
+  <div class="cards">${S.fit.fits.map(card).join('') || '<p class="cap">No plan fits this lot.</p>'}</div>
+  ${sel ? `<h3 style="margin-top:14px">Exterior style</h3><div class="row">${sel.fit.allowedElevations.map((e) => `<button type="button" class="seg" data-elev="${esc(e)}" aria-pressed="${S.project.elevation === e}">${esc(nice(e))}</button>`).join('')}</div>` : ''}
+  ${S.fit.doesNotFit.length ? `<h3 style="margin-top:16px">Doesn’t fit this lot</h3><div class="cards">${S.fit.doesNotFit.map(card).join('')}</div>` : ''}`;
+}
+function optionsPanel() {
+  if (!S.lib) return '<p class="cap">Loading options…</p>';
+  return `<h2>Design every room</h2><p class="cap">Every pick shows its price change before it lands.</p>
+  <div class="row" style="margin-bottom:8px"><span style="font-size:14px;font-weight:600">Start from a package:</span>${['entry', 'mid', 'high'].map((l) => `<button type="button" data-pkg="${l}">${nice(l)}</button>`).join('')}</div>
+  ${S.preview?.kind === 'pkg' ? previewBox() : ''}
+  ${S.lib.map((g) => { const sel = S.project.selections[g.category]; return `<div class="cat"><div><h3>${esc(nice(g.category))}</h3><div class="cap" style="margin:0">§${esc(g.items[0]?.section || '')}</div></div><div>
+    <div class="lv">${g.items.map((i) => `<button type="button" class="opt" data-cat="${esc(g.category)}" data-item="${esc(i.id)}" aria-pressed="${sel === i.id}"><span class="n">${esc(i.name)}</span><span class="p">${esc(i.level)} · ${priceHtml(i.priceCents, i.priceState === 'suggested')}</span></button>`).join('')}
+    ${sel && g.category !== 'stairs' ? `<button type="button" class="opt" data-cat="${esc(g.category)}" data-item=""><span class="n">Remove</span><span class="p">back to none</span></button>` : ''}</div>
+    ${S.preview?.kind === 'item' && S.preview.category === g.category ? previewBox() : ''}</div></div>`; }).join('')}`;
+}
+function previewBox() {
+  return `<div class="pv" role="status"><b>${esc(S.preview.label)}</b><span>${esc(S.preview.text)}</span><button class="pri" id="pvOk" type="button">Confirm</button><button id="pvNo" type="button">Cancel</button></div>`;
+}
+function approvePanel() {
+  const p = S.project, a = S.approval;
+  if (p.status === 'approved') return `<h2>Approved and frozen</h2><p class="cap">The priced configuration is locked and the Home Record has started. Changes need a change order and a new approval.</p><p class="chain">Fingerprint ${esc(p.approvalHash)}</p>`;
+  return `<h2>Review and approve</h2><ul class="why">${a?.ok ? '<li>Everything is priced and picked. Ready to sign.</li>' : (a?.problems || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+  ${S.reg?.overBudget ? `<h3 style="margin-top:12px">Ways back under budget</h3><ul class="why">${S.tradeoffs.slice(0, 4).map((t) => `<li>${esc(nice(t.category))}: ${esc(t.from)} → ${esc(t.to)} saves ${esc(money(t.savesCents))}</li>`).join('') || '<li>No priced step-downs yet.</li>'}</ul>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:8px"><input type="checkbox" id="ack" style="width:22px;min-height:22px" ${S.ack ? 'checked' : ''}> The buyer sees the new total and wants to go over budget</label>` : ''}
+  <p style="margin-top:12px"><button class="pri" id="approveBtn" type="button">Sign and approve ${esc(money(S.reg?.totalCents) || '')}</button></p>`;
+}
+function stickerHtml() {
+  const r = S.reg;
+  if (!r) return `<div class="sticker"><div class="hd"><h2 style="margin:0">Price sheet</h2></div><p class="cap" style="padding:0 14px">Start a design to see the live price.</p></div>`;
+  const g = (kinds) => r.lines.filter((l) => kinds.includes(l.kind));
+  const ln = (l) => `<div class="ln"><span>${esc(l.label)}${l.note ? `<br><small class="cap">${esc(l.note)}</small>` : ''}</span><span>${l.kind === 'included' ? 'included' : priceHtml(l.priceCents, l.preliminary)}</span></div>`;
+  const pct = Math.min(100, Math.round((r.totalCents / r.budgetCents) * 100));
+  return `<div class="sticker"><div class="hd"><h2 style="margin:0">Price sheet</h2><div style="font-size:13px;opacity:.85">${esc(S.project.status === 'approved' ? 'frozen' : 'live')}</div></div>
+  <div class="lines"><div class="grp">Land</div>${g(['land', 'demolition']).map(ln).join('') || '<div class="ln"><span>No land yet</span><span></span></div>'}
+  <div class="grp">House</div>${g(['base_build', 'included']).map(ln).join('') || '<div class="ln"><span>No house yet</span><span></span></div>'}
+  <div class="grp">Picks (${g(['option']).length})</div>${g(['option']).map(ln).join('')}</div>
+  <div class="tot"><div class="k"><span>${r.finalTotalCents !== null ? 'Total price' : r.preliminaryTotalCents !== null ? 'Preliminary total — not final' : 'Priced so far — not final'}</span><span>budget ${esc(money(r.budgetCents))}</span></div><div class="big">${esc(money(r.finalTotalCents ?? r.totalCents))}${r.finalTotalCents === null ? '<span class="prelim" style="font-size:16px"> not final</span>' : ''}</div>
+  <div class="meter ${r.overBudget ? 'over' : ''}"><i style="width:${pct}%"></i></div><div class="k" style="margin-top:6px"><span>${r.overBudget ? 'Over budget by' : 'Room left'}</span><b>${esc(money(Math.abs(r.remainingCents)))}</b></div></div>
+  ${S.project.status === 'approved' ? `<div class="stamp">Approved · frozen</div>` : (r.pendingCount + (r.preliminaryLabels?.length || 0)) ? `<div class="warn">${r.pendingCount} pending, ${r.preliminaryLabels?.length || 0} suggested price(s) — approval waits until every line has the builder’s price.</div>` : ''}</div>`;
+}
+function agentHtml() {
+  if (S.tier !== 'full') return `<div class="agent"><h3>Agent</h3><p class="cap">The in-platform agent is in the Full package.</p></div>`;
+  return `<div class="agent"><h3>Agent</h3><div class="msgs" id="msgs">${S.agentLog.map((m) => `<p class="${m.who === 'u' ? 'u' : ''}">${esc(m.text)}${(m.proposals || []).map((p) => ` <button type="button" class="pri" data-prop="${esc(p)}">Confirm</button>`).join('')}</p>`).join('') || '<p class="u">Try “floating stairs”, “make the countertops premium”, or “we’re behind a week”.</p>'}</div>
+  <form id="agentForm" class="row"><input id="agentText" aria-label="Message the agent" placeholder="Tell the agent what to change"><button class="pri" type="submit">Send</button></form></div>`;
+}
+const barHtml = () => S.reg ? `<div class="bar"><span>${S.reg.overBudget ? 'Over by ' : 'Room left '}${esc(money(Math.abs(S.reg.remainingCents)))}</span><b>${esc(money(S.reg.totalCents))}</b></div>` : '';
+
+function drawSite() {
+  const s = $('site'); if (!s) return;
+  const p = S.intel?.parcel, W = s.clientWidth, H = s.clientHeight;
+  if (!p) { s.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Pick land to see it drawn to scale</text>`; $('figcap').textContent = ''; return; }
+  const m = { t: 30, b: 46, l: 40, r: 70 };
+  const sc = Math.min((W - m.l - m.r) / p.lotWidthFt, (H - m.t - m.b) / p.lotDepthFt);
+  const lw = p.lotWidthFt * sc, ld = p.lotDepthFt * sc, x0 = (W - lw) / 2, y0 = m.t + (H - m.t - m.b - ld) / 2;
+  const sb = p.setbacksFt, bx = x0 + sb.side * sc, by = y0 + sb.rear * sc, bw = (p.lotWidthFt - 2 * sb.side) * sc, bd = (p.lotDepthFt - sb.front - sb.rear) * sc;
+  const pl = S.fit?.fits.find((x) => x.plan.id === S.project?.planId)?.plan;
+  let house = '';
+  if (pl) { let fw = pl.footprintWidthFt, fd = pl.footprintDepthFt; if (fw * sc > bw && fd * sc <= bw) [fw, fd] = [fd, fw];
+    const hw = fw * sc, hd = fd * sc, hx = bx + (bw - hw) / 2, hy = by + bd - hd;
+    house = `<rect x="${hx}" y="${hy}" width="${hw}" height="${hd}" fill="url(#hatch)" stroke="var(--ink)" stroke-width="2.5"/><text x="${hx + hw / 2}" y="${hy + hd / 2}" text-anchor="middle">${esc(pl.name)}</text>`; }
+  const pool = S.project?.selections?.pool ? `<rect x="${x0 + lw / 2 - 8 * sc}" y="${y0 + 4 * sc}" width="${16 * sc}" height="${Math.max(10, (sb.rear - 8) * sc)}" rx="5" fill="var(--water)" stroke="var(--blue)"/>` : '';
+  s.innerHTML = `<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="var(--bg)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--line)" stroke-width="3"/></pattern></defs>
+  <rect x="0" y="${y0 + ld + 8}" width="${W}" height="${H}" fill="var(--line)" opacity=".55"/><text x="${W / 2}" y="${Math.min(H - 8, y0 + ld + 30)}" text-anchor="middle">Street</text>
+  <rect x="${x0}" y="${y0}" width="${lw}" height="${ld}" fill="var(--bg)" stroke="var(--blue)" stroke-width="2.5"/>
+  <rect x="${bx}" y="${by}" width="${bw}" height="${bd}" fill="var(--blue-soft)" stroke="var(--blue)" stroke-dasharray="6 5"/>${pool}${house}
+  <text x="${x0 + lw / 2}" y="${y0 - 8}" text-anchor="middle">${p.lotWidthFt} ft</text>${W > 520 ? `<text x="${x0 + lw + 8}" y="${y0 + ld / 2}">${p.lotDepthFt} ft</text>` : ''}`;
+  $('figcap').textContent = `${p.address} · ${p.zoning} · flood zone ${p.floodZone} · dashed = where the house can legally go.`;
+}
+
+async function refreshProject(id) {
+  const r = await api('GET', '/projects/' + id);
+  S.project = r.project; S.reg = r.register; S.approval = r.approval; S.tradeoffs = r.tradeoffs;
+}
+async function loadStep() {
+  const p = S.project;
+  if (S.step === 'land') { S.lots = await api('GET', `/lots?area=${encodeURIComponent(p.intake.area)}&budgetCents=${p.intake.budgetCents}`); if (p.parcelId) S.intel = await api('GET', `/parcels/${p.parcelId}/intel`); }
+  if ((S.step === 'house' || S.step === 'design') && p.parcelId) { S.fit = await api('GET', `/plans/fit?parcelId=${p.parcelId}&system=${p.structuralSystem}`); if (!S.intel || S.intel.parcel.id !== p.parcelId) S.intel = await api('GET', `/parcels/${p.parcelId}/intel`); }
+  if (S.step === 'design') S.lib = await api('GET', '/library');
+  if (S.step === 'approve') await refreshProject(p.id);
+}
+
+// ---------- My prices ----------
+function pricesView() {
+  if (!S.prices) return '<div class="wrap"><main class="full"><p class="cap">Loading…</p></main></div>';
+  const row = (kind, id, label, c, ref, state) => `<tr><td>${esc(label)}<br><span class="tag ${state === 'builder_set' ? 'good' : state === 'suggested' ? 'bad' : ''}">${esc(nice(state || 'unset'))}</span></td>
+    <td><input aria-label="Price for ${esc(label)}" id="pp-${esc(kind)}-${esc(id)}" inputmode="numeric" placeholder="$" value="${c === null ? '' : esc((c / 100).toLocaleString('en-US'))}" style="min-width:110px"></td>
+    <td><input aria-label="Spec sheet for ${esc(label)}" id="pr-${esc(kind)}-${esc(id)}" placeholder="Spec sheet" value="${state === 'builder_set' ? esc(ref || '') : ''}" style="min-width:140px"></td>
+    <td><button type="button" data-save="${esc(kind)}|${esc(id)}">Save</button>${state === 'suggested' ? ` <button type="button" class="pri" data-confirm="${esc(kind)}|${esc(id)}">Confirm suggestion</button>` : ''}</td></tr>`;
+  return `<div class="wrap"><main class="full"><h2>My prices</h2><p class="cap">Your book, your numbers. The platform carries no prices: anything blank shows as “price pending” and cannot be approved. Suggested prices must be confirmed before they can be signed.</p>
+  <div class="scroll"><table><thead><tr><th>Item</th><th>Price</th><th>Source</th><th></th></tr></thead><tbody>
+  ${S.prices.plans.map((p) => row('plan', p.id, 'Base build — ' + p.name, p.baseBuildPriceCents, p.specSheetRef, p.priceState)).join('')}
+  ${S.prices.lib.flatMap((g) => g.items.map((i) => row('item', i.id, nice(g.category) + ' — ' + i.name, i.priceCents, i.specSheetRef, i.priceState))).join('')}
+  </tbody></table></div></main></div>`;
+}
+
+// ---------- Back office ----------
+function officeView() {
+  const list = (S.projects || []).filter((x) => x.status === 'approved');
+  const o = S.office, out = o.out;
+  const block = (title, k, btns) => `<section class="panel"><div class="row" style="justify-content:space-between"><h2>${title}</h2><div class="row">${btns}</div></div>${out[k] ? render_(out[k]) : '<p class="cap">—</p>'}</section>`;
+  return `<div class="wrap"><main class="full"><h2>Back office</h2><p class="cap">Everything here reads from the approved, frozen price sheet. Nothing is re-entered.</p>
+  <label for="officeProject">Approved project</label><select id="officeProject"><option value="">Choose…</option>${list.map((x) => `<option value="${esc(x.id)}" ${o.id === x.id ? 'selected' : ''}>${esc(x.buyer || x.id)} — ${esc(money(x.approvedTotalCents))}</option>`).join('')}</select>
+  ${o.id ? `${block('3D model + code check', 'model', `<button type="button" data-run="model">Build model</button><button type="button" data-run="systems">Compare systems</button>`)}
+  ${block('Takeoff + margin', 'takeoff', `<button type="button" data-run="takeoff">Run takeoff</button>`)}
+  ${block('Permit package', 'permit', `<button type="button" data-run="permitNew">Assemble</button><button type="button" data-run="permit">Refresh</button>`)}
+  ${block('Schedule', 'schedule', `<input id="startDate" type="date" aria-label="Start date" style="width:auto"><button type="button" data-run="schedNew">Create from pre-loaded</button><input id="shiftN" type="number" aria-label="Workdays" value="5" style="width:90px"><button type="button" data-run="shift">Shift</button>`)}
+  ${block('Helmet QC', 'qc', `<button type="button" data-run="qcList">Generate checklist</button><button type="button" data-run="qcNext">Next-day list</button>`)}
+  ${block('Manufacturer', 'handoff', `<button type="button" data-run="makers">Certified partners</button>`)}` : ''}
+  </main></div>`;
+}
+function render_(v) {
+  if (v === null || v === undefined) return '<p class="cap">—</p>';
+  if (Array.isArray(v)) {
+    if (!v.length) return '<p class="cap">Nothing yet.</p>';
+    if (typeof v[0] !== 'object') return `<p>${v.map(esc).join(', ')}</p>`;
+    const cols = Object.keys(v[0]).filter((k) => typeof v[0][k] !== 'object' || v[0][k] === null).slice(0, 8);
+    return `<div class="scroll"><table><thead><tr>${cols.map((c) => `<th>${esc(nice(c))}</th>`).join('')}</tr></thead><tbody>${v.slice(0, 200).map((r) => `<tr>${cols.map((c) => `<td class="${/cents/i.test(c) ? 'num' : ''}">${/cents/i.test(c) ? priceHtml(r[c]) : esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  if (typeof v === 'object') return `<div class="scroll"><table><tbody>${Object.entries(v).map(([k, x]) => `<tr><th style="width:30%">${esc(nice(k))}</th><td>${x !== null && typeof x === 'object' ? render_(x) : /cents/i.test(k) ? priceHtml(x) : esc(x)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<p>${esc(v)}</p>`;
+}
+
+// ---------- Loans (lender channel) ----------
+function loansView() {
+  const lender = S.me.role === 'lender';
+  return `<div class="wrap"><main class="full"><h2>Loans</h2><p class="cap">${lender ? 'Draws are verified from the builder’s platform record: approved price sheet, schedule and photo-proved checklist items.' : 'Share an approved project with a lender. The lender channel opens only after counsel review is recorded.'}</p>
+  ${(S.loans || []).map((l) => `<section class="panel"><h3>Loan ${esc(l.loanNumber)}</h3><div class="scroll"><table><thead><tr><th>Draw</th><th>Amount</th><th>Last package</th><th></th></tr></thead><tbody>
+    ${l.draws.map((d, i) => { const pk = l.packages.filter((p) => p.draw_no === i + 1).pop(); return `<tr><td>${esc(d.name)}</td><td class="num">${priceHtml(d.amountCents)}</td><td>${pk ? esc(pk.issued_at.slice(0, 10)) + ' · ' + esc(pk.decision || 'waiting') : '—'}</td>
+    <td><button type="button" data-ev="${esc(l.id)}|${i + 1}">Evidence</button>${!lender ? ` <button type="button" data-issue="${esc(l.id)}|${i + 1}">Issue package</button>` : pk && !pk.decision ? ` <button type="button" class="pri" data-decide="${esc(l.id)}|${i + 1}|approved">Approve</button> <button type="button" data-decide="${esc(l.id)}|${i + 1}|returned">Return</button>` : ''}</td></tr>`; }).join('')}
+    </tbody></table></div>${S.loanOut?.id === l.id ? render_(S.loanOut.v) : ''}</section>`).join('') || '<p class="cap">No loans yet.</p>'}</main></div>`;
+}
+
+// ---------- Home Records ----------
+function homesView() {
+  const h = S.home;
+  return `<div class="wrap"><main class="full"><h2>Home Records</h2><p class="cap">Born at approval, hash-chained, and it transfers with the house.</p>
+  ${S.homes ? `<div class="cards">${S.homes.map((x) => `<button type="button" class="card" data-home="${esc(x.id)}" aria-pressed="${h?.home.id === x.id}"><b>${esc(x.parcel_id)}</b><span class="cap" style="margin:0">Started ${esc(x.created_at.slice(0, 10))}</span></button>`).join('') || '<p class="cap">No homes yet.</p>'}</div>` : '<p class="cap">Loading…</p>'}
+  ${h ? `<section class="panel"><h2>Record</h2><p class="${h.chain.valid ? 'okm' : 'err'}">${h.chain.valid ? `Chain intact — ${h.chain.events} events` : 'Chain broken at event ' + esc(h.chain.brokenAt)}</p>
+    <div class="scroll"><table><thead><tr><th>When</th><th>Event</th><th>Verified</th></tr></thead><tbody>${h.events.map((e) => `<tr><td>${esc(e.at.slice(0, 16).replace('T', ' '))}</td><td>${esc(nice(e.type))}${e.data?.summary ? ' — ' + esc(e.data.summary) : ''}</td><td>${e.verified ? '<span class="tag good">verified</span>' : '<span class="tag">owner-logged</span>'}</td></tr>`).join('')}</tbody></table></div>
+    <h3 style="margin-top:14px">Add to the record</h3><div class="grid2"><div><label for="evType">Type</label><select id="evType">${['remodel', 'repaint', 'repair', 'roof', 'flood', 'insurance_claim', 'inspection', 'appliance', 'note'].map((t) => `<option value="${t}">${nice(t)}</option>`).join('')}</select></div><div><label for="evSum">What happened</label><input id="evSum"></div></div>
+    <p class="row" style="margin-top:10px"><button class="pri" type="button" id="addEvent">Add</button>${['builder_owner', 'builder_staff'].includes(S.me.role) ? '<button type="button" id="handover">Warranty handover run</button>' : ''}</p>
+    ${S.me.role === 'homeowner' && S.tier === 'full' ? `<div class="agent" style="margin-top:12px"><h3>Need help?</h3><form id="homeAgent" class="row"><input id="homeAgentText" aria-label="Describe the problem" placeholder="e.g. the AC is not cooling upstairs"><button class="pri" type="submit">Send</button></form><p class="okm" id="homeAgentOut"></p></div>` : ''}</section>` : ''}
+  </main></div>`;
+}
+
+// ---------- Events ----------
+document.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try {
+    if (ev.target.id === 'loginForm') { key = $('key').value.trim(); try { sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
+    if (ev.target.id === 'agentForm') {
+      const text = $('agentText').value.trim(); if (!text) return;
+      S.agentLog.push({ who: 'u', text });
+      const r = await api('POST', '/agent/command', { text, projectId: S.project?.id });
+      S.agentLog.push({ who: 'a', text: r.reply, proposals: r.actions.filter((a) => a.result?.proposalId).map((a) => a.result.proposalId) });
+      if (S.project) await refreshProject(S.project.id);
+      S.msg = ''; return render();
+    }
+    if (ev.target.id === 'homeAgent') {
+      const r = await api('POST', '/agent/command', { text: $('homeAgentText').value, homeId: S.home.home.id });
+      S.home = await api('GET', '/homes/' + S.home.home.id); render(); $('homeAgentOut').textContent = r.reply;
+    }
+  } catch (e) { fail(e); }
+});
+
+document.addEventListener('change', async (ev) => {
+  try {
+    if (ev.target.id === 'ack') { S.ack = ev.target.checked; return; }
+    if (ev.target.id === 'officeProject') { S.office = { id: ev.target.value || null, out: {} }; return render(); }
+  } catch (e) { fail(e); }
+});
+
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button'); if (!b || b.type === 'submit') return;
+  try {
+    S.msg = '';
+    if (b.id === 'acceptBtn') {
+      if (!$('c1').checked) { $('cerr').textContent = 'Please accept the terms to continue.'; return; }
+      await api('POST', '/consents', { consentKey: 'platform_terms', version: '2026-11-29' });
+      if ($('c2')?.checked) await api('POST', '/consents', { consentKey: 'brain_learning', version: '2026-11-29' });
+      return boot();
+    }
+    if (b.id === 'logout') { key = ''; try { sessionStorage.removeItem('cph_key'); } catch {} location.reload(); return; }
+    if (b.dataset.tab) {
+      S.tab = b.dataset.tab;
+      if (S.tab === 'prices') { S.prices = null; render(); const [plans, lib] = await Promise.all([api('GET', '/plans'), api('GET', '/library')]); S.prices = { plans, lib }; }
+      if (S.tab === 'office' || S.tab === 'design') S.projects = await api('GET', '/projects');
+      if (S.tab === 'homes') { S.homes = await api('GET', '/homes'); S.home = null; }
+      if (S.tab === 'loans') S.loans = await api('GET', '/loans');
+      return render();
+    }
+    if (b.dataset.step) { S.step = b.dataset.step; S.preview = null; await loadStep(); return render(); }
+    if (b.id === 'newProject') {
+      const budget = cents($('f-budget').value); if (!budget) { S.msg = 'Enter a budget.'; return render(); }
+      const r = await api('POST', '/projects', { budgetCents: budget, area: $('f-area').value, financing: $('f-fin').value, contact: { name: $('f-name').value, email: $('f-email').value, phone: $('f-phone').value } });
+      S.project = r.project; S.reg = r.register; S.approval = r.approval; S.intel = null; S.fit = null; S.agentLog = []; S.step = 'land'; await loadStep(); return render();
+    }
+    if (b.dataset.open) { await refreshProject(b.dataset.open); S.intel = null; S.fit = null; S.agentLog = []; S.step = S.project.planId ? 'design' : S.project.parcelId ? 'house' : 'land'; await loadStep(); return render(); }
+    if (b.dataset.parcel) { const r = await api('POST', `/projects/${S.project.id}/select`, { parcelId: b.dataset.parcel }); S.project = r.project; S.reg = r.register; S.intel = await api('GET', `/parcels/${b.dataset.parcel}/intel`); S.fit = null; return render(); }
+    if (b.dataset.system) { await api('POST', `/projects/${S.project.id}/structure`, { system: b.dataset.system }); await refreshProject(S.project.id); await loadStep(); return render(); }
+    if (b.dataset.plan) { const r = await api('POST', `/projects/${S.project.id}/select`, { planId: b.dataset.plan }); S.project = r.project; S.reg = r.register; return render(); }
+    if (b.dataset.elev) { const r = await api('POST', `/projects/${S.project.id}/select`, { elevation: b.dataset.elev }); S.project = r.project; S.reg = r.register; return render(); }
+    if (b.dataset.cat !== undefined && b.dataset.item !== undefined) {
+      if (b.dataset.item === '') { const r = await api('POST', `/projects/${S.project.id}/configure`, { category: b.dataset.cat, itemId: null }); S.project = r.project; S.reg = r.register; S.preview = null; return render(); }
+      if (S.project.selections[b.dataset.cat] === b.dataset.item) return;
+      const r = await api('POST', `/projects/${S.project.id}/configure`, { category: b.dataset.cat, itemId: b.dataset.item });
+      S.preview = { kind: 'item', category: b.dataset.cat, itemId: b.dataset.item, label: r.preview.deltaLabel, text: r.preview.deltaCents === null ? 'No price from your book yet — it can be picked but not signed.' : 'New total ' + money(r.preview.newTotalCents) };
+      return render();
+    }
+    if (b.dataset.pkg) { const r = await api('POST', `/projects/${S.project.id}/package`, { level: b.dataset.pkg }); S.preview = { kind: 'pkg', level: b.dataset.pkg, label: r.preview.deltaCents === null ? 'price pending' : (r.preview.deltaCents >= 0 ? '+' : '−') + money(Math.abs(r.preview.deltaCents)), text: `${r.preview.itemsSet} rooms and finishes${r.preview.pendingItems ? `, ${r.preview.pendingItems} without a price yet` : ''}.` }; return render(); }
+    if (b.id === 'pvOk') {
+      const r = S.preview.kind === 'pkg' ? await api('POST', `/projects/${S.project.id}/package`, { level: S.preview.level, confirm: true }) : await api('POST', `/projects/${S.project.id}/configure`, { category: S.preview.category, itemId: S.preview.itemId, confirm: true });
+      S.project = r.project; S.reg = r.register; S.preview = null; return render();
+    }
+    if (b.id === 'pvNo') { S.preview = null; return render(); }
+    if (b.id === 'approveBtn') { await api('POST', `/projects/${S.project.id}/approve`, { acknowledgeOverBudget: !!S.ack }); await refreshProject(S.project.id); return render(); }
+    if (b.dataset.prop) { const r = await api('POST', `/agent/proposals/${b.dataset.prop}/confirm`, {}); S.reg = r.register; await refreshProject(S.project.id); S.agentLog.push({ who: 'a', text: 'Applied.' }); return render(); }
+    if (b.dataset.save) {
+      const [kind, id] = b.dataset.save.split('|'); const raw = $(`pp-${kind}-${id}`).value.trim();
+      await api('POST', '/prices', { kind, id, priceCents: raw === '' ? null : cents(raw), specSheetRef: $(`pr-${kind}-${id}`).value.trim() });
+      const [plans, lib] = await Promise.all([api('GET', '/plans'), api('GET', '/library')]); S.prices = { plans, lib }; S.msg = ''; return render();
+    }
+    if (b.dataset.confirm) { const [kind, id] = b.dataset.confirm.split('|'); await api('POST', '/prices/confirm', { kind, id }); const [plans, lib] = await Promise.all([api('GET', '/plans'), api('GET', '/library')]); S.prices = { plans, lib }; return render(); }
+    if (b.dataset.run) {
+      const id = S.office.id, o = S.office.out, k = b.dataset.run;
+      if (k === 'model') { const r = await api('GET', `/projects/${id}/model`); o.model = { codeCheckPassed: r.codeCheck.ok, violations: r.codeCheck.violations, warnings: r.codeCheck.warnings, quantities: r.model.quantities }; }
+      if (k === 'systems') o.model = (await api('GET', `/projects/${id}/systems`)).map((x) => ({ system: x.name, current: x.current ? 'yes' : '', fits: x.fits ? 'yes' : 'no', buildCostCents: x.buildCostCents, grossMarginPct: x.grossMarginPct, partners: x.manufacturers.length }));
+      if (k === 'takeoff') { const r = await api('POST', `/projects/${id}/takeoff`, {}); o.takeoff = { costCents: r.costCents, revenueCents: r.revenueCents, grossMarginPct: r.grossMarginPct, markupPct: r.markupPct, result: r.reason, lines: r.lines.map((l) => ({ code: l.code, name: l.name, qty: l.qty, totalCents: l.totalCents })) }; }
+      if (k === 'permitNew') { await api('POST', `/projects/${id}/permit-package`, {}); }
+      if (k === 'permitNew' || k === 'permit') { const p = await api('GET', `/projects/${id}/permit-package`); o.permit = { status: p.status, municipality: p.municipalityId, documents: Object.entries(p.required).map(([d, v]) => ({ document: nice(d), attached: v.sha256 ? 'yes' : 'no' })), engineerSeal: p.seal ? 'sealed' : 'not sealed', portalReference: p.portalReference }; }
+      if (k === 'schedNew') { const d = $('startDate').value; if (!d) throw new Error('Pick a start date'); await api('POST', `/projects/${id}/schedule`, { startDate: d }); }
+      if (k === 'shift') await api('POST', `/projects/${id}/schedule/shift`, { workdays: Number($('shiftN').value), reason: 'Back office update' });
+      if (k === 'schedNew' || k === 'shift') { const s = await api('GET', `/projects/${id}/schedule`); o.schedule = { finish: s.finish ?? `pending — set durations for: ${s.pending.join(', ')}`, varianceWorkdays: s.varianceWorkdays, tasks: s.tasks.map((t) => ({ task: t.name, start: t.start, finish: t.finish, workdays: t.durationDays, critical: t.critical ? 'yes' : '' })) }; }
+      if (k === 'qcList') o.qc = (await api('POST', `/projects/${id}/qc/checklist`, {})).map((i) => ({ item: i.label, status: i.status, task: i.taskKey }));
+      if (k === 'qcNext') { const n = await api('GET', `/projects/${id}/qc/next-day`); o.qc = { done: `${n.done} of ${n.total}`, flagged: n.flagged.map((i) => i.label), awaitingApproval: n.awaitingApproval.map((i) => i.label) }; }
+      if (k === 'makers') o.handoff = (await api('GET', '/structural-systems')).map((s) => ({ system: s.name, certifiedPartners: s.certifiedManufacturers.map((m) => m.name).join(', ') || 'none yet' }));
+      return render();
+    }
+    if (b.id === 'importParcel') {
+      const q = $('imp-q').value.trim(); if (!q) return;
+      const isFolio = /^[0-9-]{6,}$/.test(q);
+      const r = await api('POST', '/land/import', { [isFolio ? 'parcelId' : 'address']: q, state: $('imp-st').value.trim(), county: $('imp-co').value.trim().toLowerCase(), area: S.project.intake.area, municipalityId: $('imp-j').value || undefined, zoning: $('imp-z').value.trim() || undefined });
+      S.lots = await api('GET', `/lots?area=${encodeURIComponent(S.project.intake.area)}&budgetCents=${S.project.intake.budgetCents}`);
+      const miss = r.intel.completeness.missing.length ? ` Unknown here (no source yet): ${r.intel.completeness.missing.join(', ')}.` : '';
+      S.msg = (r.envelope?.pending ? `Imported ${r.intel.address}. Not offered yet: ${r.envelope.pending}.` : `Imported ${r.intel.address} — check and verify it before offering it to a buyer.`) + miss;
+      return render();
+    }
+    if (b.dataset.ev) { const [id, n] = b.dataset.ev.split('|'); const v = await api('GET', `/loans/${id}/draws/${n}/evidence`); S.loanOut = { id, v: { draw: v.drawName, percentVerified: v.evidence.percentVerified, verified: v.evidence.verified.map((x) => x.item), flagged: v.evidence.flagged.map((x) => `${x.item} (${x.reason})`), open: v.evidence.open, tasks: v.tasks.map((t) => ({ task: t.name, plannedFinish: t.plannedFinish, finished: t.actualFinish || '', delays: t.delays.map((d) => `${d.workdays}d: ${d.reason}`).join('; ') })), permit: v.permit.status } }; return render(); }
+    if (b.dataset.issue) { const [id, n] = b.dataset.issue.split('|'); const r = await api('POST', `/loans/${id}/draws/${n}/issue`, {}); S.loans = await api('GET', '/loans'); S.msg = `Package issued and sealed (${r.sha256.slice(0, 12)}…).`; return render(); }
+    if (b.dataset.decide) { const [id, n, d] = b.dataset.decide.split('|'); await api('POST', `/loans/${id}/draws/${n}/decision`, { decision: d }); S.loans = await api('GET', '/loans'); return render(); }
+    if (b.dataset.home) { S.home = await api('GET', '/homes/' + b.dataset.home); return render(); }
+    if (b.id === 'addEvent') { await api('POST', `/homes/${S.home.home.id}/events`, { type: $('evType').value, summary: $('evSum').value }); S.home = await api('GET', '/homes/' + S.home.home.id); return render(); }
+    if (b.id === 'handover') { const r = await api('POST', `/homes/${S.home.home.id}/handover/warranty-run`, {}); S.home = await api('GET', '/homes/' + S.home.home.id); S.msg = `${r.generated.length} registration sheet(s) generated.`; return render(); }
+  } catch (e) { fail(e); }
+});
+
+const ro = new ResizeObserver(() => drawSite());
+new MutationObserver(() => { const f = document.querySelector('.fig'); if (f && !f.dataset.obs) { f.dataset.obs = '1'; ro.observe(f); } }).observe(document.body, { childList: true, subtree: true });
+boot().then(async () => { if (S.tab === 'design' && S.me) { try { S.projects = await api('GET', '/projects'); render(); } catch {} } });
+}
+</script>
+</body>
+</html>
