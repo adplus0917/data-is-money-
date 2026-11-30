@@ -84,9 +84,19 @@ require("./access-bridge")(app, { db });
 
 /* ---------- vault: uploads to the staging bucket + team vault API (when configured) ---------- */
 const vault = require("./vault-routes")(app, { db, auth, limiter });
+/* ---------- Door 1: one-link cloud connect (seller's own Drive/Dropbox,
+   read-only OAuth, server-to-server pull into staging). Mounts disabled
+   unless DOOR1_ENABLED=1 + token/state secrets are set. ---------- */
+require("./cloud/routes")(app, { db, limiter });
 const { audit } = require("../vault/lib/audit");
 const log = (entry) => (db.pool ? audit(db.pool, entry).catch(e => console.error("audit", e.message)) : Promise.resolve());
 require("./console-routes")(app, { db, limiter, log });
+
+/* ---------- built-in smart agent (Nov 30 2026, Miguel's direction:
+   every site we build carries the same agent inside it) ----------
+   POST /api/agent/chat + GET /api/agent/status — see
+   server/agent-routes.js and server/agent/ (core + DATA adapter). */
+require("./agent-routes")(app, { db, limiter, log });
 
 /* ---------- crew uploads: public /u/<token> photo/video upload links
    into the Backblaze B2 crewuploads bucket (isolated router; disabled

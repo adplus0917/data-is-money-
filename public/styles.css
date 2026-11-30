@@ -159,6 +159,15 @@ td select{min-height:40px;border-radius:8px;background:var(--field);border:1px s
 .chatemail{padding:0 12px 14px}
 .chatemail input,.chatemail textarea{width:100%;font-size:15px;padding:9px 11px;border:1.5px solid var(--line);border-radius:10px;background:var(--field);margin-top:8px}
 .chatemail textarea{min-height:76px}
+/* --- built-in smart agent widget (Nov 30 2026): bottom-LEFT, so it
+   never collides with the rule-based chat button (bottom-right) --- */
+.agentbtn{position:fixed;left:18px;bottom:18px;z-index:70;background:var(--bg2);color:var(--gold);border:1.5px solid var(--gold);border-radius:999px;min-height:54px;padding:0 22px;font-weight:700;font-size:16px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.agentpanel{left:18px;right:auto}
+.agentnote{padding:9px 14px;font-size:13.5px;color:var(--mute);border-bottom:1px solid var(--line);background:var(--bg)}
+.agentact{display:block;margin-top:8px;background:var(--gold);color:#10203c;border:0;border-radius:999px;min-height:40px;padding:6px 16px;font-weight:700;font-size:14px;cursor:pointer}
+@media(max-width:600px){.agentbtn{left:12px;bottom:12px;width:54px;height:54px;min-height:54px;padding:0;border-radius:50%}
+.agentbtn .agent-tx{display:none}
+.agentpanel{left:12px;right:auto}}
 @media(max-width:600px){.chatpanel{right:12px;bottom:12px}
 /* Mobile: the chat collapses to a round bubble (label hidden, aria-label
    keeps the name) and the funnel gets bottom clearance, so the bubble can

@@ -8,6 +8,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "validate": "node scripts/validate-engine.js",
+    "test:agent": "node --test tests/agent/agent.test.js",
     "ingest": "node vault/ingest-worker.js",
     "builder": "node vault/viewing-builder.js",
     "dataroom": "node vault/dataroom/server.js",

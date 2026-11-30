@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// psql shim — the embedded-postgres binaries ship initdb/pg_ctl/postgres
+// but NO psql client, and this machine has no system PostgreSQL. e2e.js
+// shells out to `psql -h localhost -p 5433 -U postgres dp2 -At -c "..."`,
+// so this shim implements exactly that subset on top of the `pg` driver
+// (a dependency of embedded-postgres, present in ../node_modules):
+//   psql -h <host> -p <port> -U <user> <dbname> [-A] [-t] [-At] -c <sql>
+//   psql ... -f <file>
+// Output: tuples only, no headers/footers, columns joined with "|",
+// NULL as empty string, objects as JSON — matching `psql -At` for the
+// scalar/json queries the harness makes. Errors go to stderr prefixed
+// with "ERROR: " (the audit tamper checks grep stderr for "append-only",
+// which comes from the trigger's exception message, passed through
+// verbatim). Like real psql: a multi-statement -c/-f is executed
+// statement by statement and execution CONTINUES past an error (the
+// file's remaining statements still run — ops/db-roles.sql relies on
+// this when roles already exist); the exit code is 1 only when a
+// single-statement -c fails, or every statement failed.
+const fs = require("fs");
+const { Client } = require("pg");
+
+function splitStatements(sql) {
+  // The harness's SQL has no semicolons inside string literals or
+  // dollar-quoted bodies in -c/-f inputs, so splitting on ";" at line
+  // ends (or end of input) is safe here.
+  return sql.split(/;\s*(?:\r?\n|$)/).map((s) => s.trim()).filter(Boolean);
+}
+
+(async () => {
+  const args = process.argv.slice(2);
+  let host = "localhost", port = 5433, user = "postgres", db = null, sql = null, file = null;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "-h") host = args[++i];
+    else if (a === "-p") port = Number(args[++i]);
+    else if (a === "-U") user = args[++i];
+    else if (a === "-c") sql = args[++i];
+    else if (a === "-f") file = args[++i];
+    else if (a.startsWith("-")) { /* -At/-A/-t/-q etc: tuples-only is our only mode */ }
+    else if (!db) db = a;
+  }
+  if (file) sql = fs.readFileSync(file, "utf8");
+  if (!sql) { console.error("ERROR: psql shim needs -c <sql> or -f <file>"); process.exit(2); }
+  const statements = splitStatements(sql);
+  const client = new Client({ host, port, user, database: db || "postgres" });
+  let failures = 0;
+  try {
+    await client.connect();
+    for (const stmt of statements) {
+      try {
+        const r = await client.query(stmt);
+        if (r && r.rows) {
+          for (const row of r.rows) {
+            console.log(Object.values(row).map((v) =>
+              v == null ? "" : v instanceof Date ? v.toISOString() : typeof v === "object" ? JSON.stringify(v) : String(v)
+            ).join("|"));
+          }
+        }
+      } catch (e) {
+        failures++;
+        console.error("ERROR: " + (e.message || e));
+      }
+    }
+    await client.end();
+  } catch (e) {
+    console.error("ERROR: " + (e.message || e));
+    try { await client.end(); } catch {}
+    process.exit(1);
+  }
+  if (failures && (statements.length === 1 || failures === statements.length)) process.exit(1);
+})();

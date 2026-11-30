@@ -37,8 +37,28 @@ services:
         value: hola@dataismoney.ai
       - key: SMTP_APP_PASSWORD
         sync: false          # App Password on the hola@ Google account; set by hand in the Render dashboard (or via the Render API once generated), never in the repo
+      - key: DOOR1_ENABLED
+        value: "0"           # flip to "1" only after ops/DOOR1-GO-LIVE.md is complete
+      - key: DOOR1_PUBLIC_BASE_URL
+        value: https://dataismoney.ai
+      - key: DOOR1_TOKEN_KEY
+        sync: false          # base64 32-byte AES key for OAuth tokens at rest; set by hand, never in the repo
+      - key: DOOR1_STATE_SECRET
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: DROPBOX_APP_KEY
+        sync: false
+      - key: DROPBOX_APP_SECRET
+        sync: false
       - key: LEAD_INTAKE_TOKEN
         sync: false          # token for the Meta instant-form lead intake (POST /api/intake/meta); set by hand in the Render dashboard, never in the repo
+      - key: ANTHROPIC_API_KEY
+        sync: false          # DP-Vault key for the built-in smart agent (POST /api/agent/chat); Miguel creates it in his own Anthropic account, set by hand in the Render dashboard, never in the repo. Unset = agent answers from the curated knowledge base only.
+      - key: ANTHROPIC_MODEL
+        value: claude-sonnet-4-5
 databases:
   - name: data-patrimonio-db
     plan: basic-256mb

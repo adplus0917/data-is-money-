@@ -555,3 +555,61 @@ CREATE INDEX IF NOT EXISTS worker_access_log_worker_idx ON worker_access_log (wo
 -- (a refused master open carries the vault file's UUID); INTEGER silently
 -- dropped those rows from worker_access_log (Nov 27 2026 verification fix).
 ALTER TABLE worker_access_log ALTER COLUMN file_id TYPE text;
+
+-- ============================================================
+-- DOOR 1 — one-link cloud connect (Nov 29 2026). A seller connects
+-- their own Google Drive / Dropbox with READ-ONLY OAuth; our pull
+-- worker copies the selected folders server-to-server into staging,
+-- after which the standard vault pipeline (ingest → master /
+-- quarantine) takes over via ordinary upload_files rows.
+-- Tokens are stored ONLY as AES-256-GCM ciphertext (server/cloud/
+-- tokens.js); never in plaintext, never in logs.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS cloud_connections (
+  id            uuid PRIMARY KEY,
+  folio         text NOT NULL REFERENCES submissions(folio) ON DELETE RESTRICT,
+  provider      text NOT NULL CHECK (provider IN ('google','dropbox','mock')),
+  account_label text,
+  status        text NOT NULL DEFAULT 'connected' CHECK (status IN ('connected','revoked','error')),
+  token_cipher  text NOT NULL DEFAULT '',
+  scopes        text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  last_pull_at  timestamptz,
+  UNIQUE (folio, provider)
+);
+CREATE TABLE IF NOT EXISTS cloud_pulls (
+  id           uuid PRIMARY KEY,
+  folio        text NOT NULL REFERENCES submissions(folio) ON DELETE RESTRICT,
+  connection_id uuid NOT NULL REFERENCES cloud_connections(id) ON DELETE RESTRICT,
+  status       text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','failed','halted')),
+  total_files  integer NOT NULL DEFAULT 0,
+  total_bytes  bigint NOT NULL DEFAULT 0,
+  done_files   integer NOT NULL DEFAULT 0,
+  done_bytes   bigint NOT NULL DEFAULT 0,
+  error        text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  started_at   timestamptz,
+  finished_at  timestamptz
+);
+CREATE INDEX IF NOT EXISTS cloud_pulls_folio_idx ON cloud_pulls (folio, created_at DESC);
+-- The transfer manifest for a pull: one row per source file, with the
+-- SHA-256 computed while the bytes streamed server-to-server. Ingest
+-- re-computes the hash from staging and must match sha256_upload —
+-- the same three-hash rule as every other door.
+CREATE TABLE IF NOT EXISTS cloud_pull_files (
+  id             uuid PRIMARY KEY,
+  pull_id        uuid NOT NULL REFERENCES cloud_pulls(id) ON DELETE CASCADE,
+  source_id      text NOT NULL,
+  source_path    text NOT NULL,
+  name           text NOT NULL,
+  ext            text NOT NULL DEFAULT '',
+  size_bytes     bigint,
+  state          text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','copying','staged','skipped','failed')),
+  detail         text,
+  upload_file_id uuid,
+  sha256         text,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cloud_pull_files_pull_idx ON cloud_pull_files (pull_id, state, created_at);
