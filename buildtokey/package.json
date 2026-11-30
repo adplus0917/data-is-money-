@@ -1,0 +1,20 @@
+{
+  "name": "cph-platform",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Coastal Pointe platform — all 20 modules, land to keys to lifetime Home Record. Zero runtime dependencies.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --no-warnings src/server.ts",
+    "demo": "CP_DEMO=1 node --no-warnings src/server.ts",
+    "test": "node --no-warnings --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
+  }
+}

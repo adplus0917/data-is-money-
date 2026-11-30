@@ -1,0 +1,26 @@
+# Render settings for the BuildToKey test site (service created via the Render API).
+# Mirrors the data-patrimonio pattern: GitHub repo -> Render web service, starter plan.
+services:
+  - type: web
+    name: buildtokey
+    runtime: node
+    plan: starter
+    rootDir: buildtokey
+    buildCommand: npm install --no-audit --no-fund
+    startCommand: npm start
+    healthCheckPath: /health
+    disk:
+      name: buildtokey-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: CP_DB
+        value: /var/data/cph.db
+      - key: CP_BLOBS
+        value: /var/data/blobs
+      - key: CP_DEMO
+        value: "1"
+      - key: CP_ADMIN_KEY
+        sync: false
