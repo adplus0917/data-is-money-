@@ -1,0 +1,55 @@
+// 17 — Warranty tickets. Homeowner (or builder) opens a ticket on the house;
+// the builder routes it to themselves or to the manufacturer; every step lands
+// in the Home Record.
+
+import { one, run } from '../core/db.ts';
+import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newId, now, requireFields } from '../core/http.ts';
+import { appendHomeEvent, assertTenantHasBlob, observe } from '../core/repo.ts';
+import { homeAccess } from './19-home-record.ts';
+
+function ticket(c: any) {
+  const t = need(one(c.db, 'SELECT id, tenant_id, home_id, json, status FROM warranty_tickets WHERE id = ?', c.params[0]), 'Ticket');
+  homeAccess(c.db, c.auth, t.home_id);
+  return { ...t, data: JSON.parse(t.json) };
+}
+
+export function mount(app: App) {
+  app.post('/homes/:id/warranty-tickets', 'any', (c) => {
+    requireFields(c.body, ['category', 'description']);
+    const { home, isBuilder, isOwner } = homeAccess(c.db, c.auth, c.params[0]);
+    if (!isBuilder && !isOwner) throw forbidden();
+    if (c.body.photoSha256) assertTenantHasBlob(c.db, c.auth.tenantId, c.body.photoSha256);
+    const id = newId('wt');
+    const data = { category: String(c.body.category).slice(0, 40), description: String(c.body.description).slice(0, 4000), photoSha256: c.body.photoSha256 ?? null, openedBy: c.auth.accountId, routedTo: 'builder', manufacturerTenantId: null, resolution: null };
+    run(c.db, 'INSERT INTO warranty_tickets (id, tenant_id, home_id, json, status, updated_at) VALUES (?,?,?,?,?,?)', id, home.tenant_id, home.id, JSON.stringify(data), 'open', now());
+    appendHomeEvent(c.db, home.id, 'warranty_opened', { ticketId: id, category: data.category }, c.auth.accountId, isBuilder);
+    observe(c.db, c.auth.tenantId, 'warranty_ticket', null, { category: data.category });
+    return { id, status: 'open', ...data };
+  });
+
+  app.post('/warranty-tickets/:id/route', BUILDER_ROLES, (c) => {
+    const t = ticket(c);
+    if (t.tenant_id !== c.auth.tenantId) throw forbidden();
+    if (t.status === 'closed') throw new HttpError(409, 'Ticket is closed');
+    if (c.body.to === 'manufacturer') {
+      need(one(c.db, "SELECT 1 FROM tenants WHERE id = ? AND kind = 'manufacturer'", c.body.manufacturerTenantId), 'Manufacturer');
+      t.data.routedTo = 'manufacturer'; t.data.manufacturerTenantId = c.body.manufacturerTenantId;
+    } else if (c.body.to === 'builder') { t.data.routedTo = 'builder'; t.data.manufacturerTenantId = null; }
+    else throw bad('to must be builder or manufacturer');
+    run(c.db, 'UPDATE warranty_tickets SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(t.data), 'routed', now(), t.id);
+    appendHomeEvent(c.db, t.home_id, 'warranty_routed', { ticketId: t.id, to: t.data.routedTo }, c.auth.accountId, true);
+    return { id: t.id, status: 'routed', routedTo: t.data.routedTo };
+  });
+
+  app.post('/warranty-tickets/:id/close', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['resolution']);
+    const t = ticket(c);
+    if (t.tenant_id !== c.auth.tenantId) throw forbidden();
+    t.data.resolution = String(c.body.resolution).slice(0, 4000);
+    run(c.db, 'UPDATE warranty_tickets SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(t.data), 'closed', now(), t.id);
+    appendHomeEvent(c.db, t.home_id, 'warranty_closed', { ticketId: t.id, resolution: t.data.resolution }, c.auth.accountId, true);
+    return { id: t.id, status: 'closed' };
+  });
+
+  app.get('/warranty-tickets/:id', 'any', (c) => { const t = ticket(c); return { id: t.id, homeId: t.home_id, status: t.status, ...t.data }; });
+}
