@@ -15,7 +15,7 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS tenants (
   id TEXT PRIMARY KEY, name TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('builder','sub','supplier','manufacturer','lender')),
+  kind TEXT NOT NULL CHECK (kind IN ('builder','sub','supplier','manufacturer','lender','vendor','household')),
   settings_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL
 );
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS tenants (
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
   email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL CHECK (role IN ('builder_owner','builder_staff','engineer','homeowner','sub','supplier','manufacturer','lender')),
+  role TEXT NOT NULL CHECK (role IN ('builder_owner','builder_staff','engineer','homeowner','sub','supplier','manufacturer','lender','vendor')),
   api_key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
 );
 
@@ -146,7 +146,8 @@ CREATE TABLE IF NOT EXISTS warranty_regs (id TEXT PRIMARY KEY, tenant_id TEXT NO
 
 -- 19. Home Record: belongs to the house; events append-only and hash-chained.
 CREATE TABLE IF NOT EXISTS home_records (
-  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, parcel_id TEXT NOT NULL, project_id TEXT NOT NULL UNIQUE,
+  -- project_id is NULL for an existing home claimed by its owner (no build on the platform)
+  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, parcel_id TEXT NOT NULL, project_id TEXT UNIQUE,
   owner_account_id TEXT, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS home_events (
@@ -190,6 +191,117 @@ CREATE TABLE IF NOT EXISTS land_sources (
   label TEXT NOT NULL, config_json TEXT NOT NULL, verified_at TEXT, added_by TEXT NOT NULL, added_at TEXT NOT NULL
 );
 
+-- 23. Proof lock (G3): every job photo/video is tied to ONE lot and ONE permit.
+CREATE TABLE IF NOT EXISTS proofs (
+  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, sha256 TEXT NOT NULL,
+  status TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS proofs_sha ON proofs(sha256);
+CREATE TRIGGER IF NOT EXISTS proof_one_lot_only BEFORE INSERT ON proofs
+  WHEN NEW.status = 'locked' AND EXISTS (SELECT 1 FROM proofs WHERE sha256 = NEW.sha256 AND status = 'locked' AND project_id <> NEW.project_id)
+  BEGIN SELECT RAISE(ABORT, 'Photo lock: this file is already proof for another lot'); END;
+CREATE TRIGGER IF NOT EXISTS proofs_no_update BEFORE UPDATE ON proofs BEGIN SELECT RAISE(ABORT, 'Photo lock: proof records are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS proofs_no_delete BEFORE DELETE ON proofs BEGIN SELECT RAISE(ABORT, 'Photo lock: proof records are append-only'); END;
+
+-- 24. Inspections (G4 + G7)
+CREATE TABLE IF NOT EXISTS municipal_inspections (
+  municipality_id TEXT PRIMARY KEY, json TEXT NOT NULL, source TEXT NOT NULL, source_as_of TEXT NOT NULL, verified_at TEXT
+);
+CREATE TABLE IF NOT EXISTS inspection_templates (id TEXT NOT NULL, tenant_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS project_inspections (
+  project_id TEXT NOT NULL, code TEXT NOT NULL, tenant_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL,
+  updated_at TEXT NOT NULL, PRIMARY KEY (project_id, code)
+);
+CREATE TABLE IF NOT EXISTS inspection_events (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, code TEXT NOT NULL, json TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS inspection_events_append_only_u BEFORE UPDATE ON inspection_events BEGIN SELECT RAISE(ABORT, 'Inspection gate: history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS inspection_events_append_only_d BEFORE DELETE ON inspection_events BEGIN SELECT RAISE(ABORT, 'Inspection gate: history is append-only'); END;
+
+-- 25. Liens + waivers (G5)
+CREATE TABLE IF NOT EXISTS liens (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('open','released')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS liens_no_delete BEFORE DELETE ON liens BEGIN SELECT RAISE(ABORT, 'Ledger: lien records are kept'); END;
+CREATE TABLE IF NOT EXISTS lien_waivers (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+
+-- 26/27. Purchasing + accounting (G1, G2): PO, bill and job cost are ONE record chain.
+CREATE TABLE IF NOT EXISTS purchase_orders (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bills (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, po_id TEXT, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('open','approved','paid','void')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS invoices (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('sent','paid','void')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS journal (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, project_id TEXT, entry_id TEXT NOT NULL,
+  account TEXT NOT NULL, cost_code TEXT, debit_cents INTEGER NOT NULL DEFAULT 0, credit_cents INTEGER NOT NULL DEFAULT 0,
+  memo TEXT, ref_kind TEXT NOT NULL, ref_id TEXT NOT NULL, at TEXT NOT NULL,
+  CHECK (debit_cents >= 0 AND credit_cents >= 0 AND (debit_cents = 0 OR credit_cents = 0))
+);
+CREATE TRIGGER IF NOT EXISTS journal_no_update BEFORE UPDATE ON journal BEGIN SELECT RAISE(ABORT, 'Ledger: journal entries are append-only — post a reversing entry'); END;
+CREATE TRIGGER IF NOT EXISTS journal_no_delete BEFORE DELETE ON journal BEGIN SELECT RAISE(ABORT, 'Ledger: journal entries are append-only — post a reversing entry'); END;
+
+-- 09. Per-municipality permit document checklists (G14)
+CREATE TABLE IF NOT EXISTS municipal_permit_checklists (municipality_id TEXT PRIMARY KEY, json TEXT NOT NULL, source TEXT NOT NULL, source_as_of TEXT NOT NULL, verified_at TEXT);
+
+-- 06. Build path commit (G15): the branch happens AFTER the permit is issued.
+CREATE TABLE IF NOT EXISTS build_path_commits (project_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, path TEXT NOT NULL, committed_at TEXT NOT NULL, committed_by TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS build_path_commit_final BEFORE UPDATE ON build_path_commits BEGIN SELECT RAISE(ABORT, 'R7: the committed build path is final — use a change order'); END;
+
+-- 28. Platform settings (Miguel's decisions: tier prices, storage per tier) + leads
+CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS leads (id TEXT PRIMARY KEY, json TEXT NOT NULL, created_at TEXT NOT NULL);
+
+-- G8. Warranty programs on a home (e.g. a 2-10 structural warranty). Builder enters the terms.
+CREATE TABLE IF NOT EXISTS warranty_programs (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, home_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+-- G9. Job close-outs (cost per sq ft source) — builder's own; the Brain only gets an anonymous band.
+CREATE TABLE IF NOT EXISTS job_closeouts (project_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+-- G16. Render jobs queued by the agent or the builder.
+CREATE TABLE IF NOT EXISTS render_jobs (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS design_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL, account_id TEXT NOT NULL, created_at TEXT NOT NULL);
+
+-- 29. Vendor network, products, bookings, the split at the click (G18, G19, G21, G25)
+CREATE TABLE IF NOT EXISTS vendor_profiles (tenant_id TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, category TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS project_products (project_id TEXT NOT NULL, category TEXT NOT NULL, product_id TEXT NOT NULL, quantity REAL, set_at TEXT NOT NULL, PRIMARY KEY (project_id, category));
+CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, service TEXT NOT NULL, buyer_tenant_id TEXT NOT NULL, buyer_account_id TEXT NOT NULL, vendor_tenant_id TEXT NOT NULL,
+  project_id TEXT, home_id TEXT, status TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS seal_requests (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, tenant_id TEXT NOT NULL, discipline TEXT NOT NULL, status TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS permit_routes (project_id TEXT PRIMARY KEY, route TEXT NOT NULL, booking_id TEXT, set_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS payment_splits (id TEXT PRIMARY KEY, ref_kind TEXT NOT NULL, ref_id TEXT NOT NULL, payer_tenant_id TEXT NOT NULL, vendor_tenant_id TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL, platform_fee_cents INTEGER NOT NULL, vendor_cents INTEGER NOT NULL, royalty_bps INTEGER NOT NULL, contract_ref TEXT NOT NULL,
+  provider TEXT NOT NULL, provider_ref TEXT NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, CHECK (platform_fee_cents + vendor_cents = amount_cents));
+CREATE TRIGGER IF NOT EXISTS payment_splits_append_only_u BEFORE UPDATE ON payment_splits BEGIN SELECT RAISE(ABORT, 'Payment splits are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS payment_splits_append_only_d BEFORE DELETE ON payment_splits BEGIN SELECT RAISE(ABORT, 'Payment splits are append-only'); END;
+CREATE TABLE IF NOT EXISTS rebate_accruals (id INTEGER PRIMARY KEY AUTOINCREMENT, manufacturer_tenant_id TEXT NOT NULL, product_id TEXT NOT NULL, ref_kind TEXT NOT NULL, ref_id TEXT NOT NULL,
+  purchase_cents INTEGER NOT NULL, rebate_cents INTEGER NOT NULL, rebate_bps INTEGER NOT NULL, contract_ref TEXT NOT NULL, at TEXT NOT NULL);
+-- 30. Energy pre-check (G20)
+CREATE TABLE IF NOT EXISTS energy_limits (jurisdiction TEXT PRIMARY KEY, json TEXT NOT NULL, source TEXT NOT NULL, source_as_of TEXT NOT NULL, verified_at TEXT);
+CREATE TABLE IF NOT EXISTS energy_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, json TEXT NOT NULL, at TEXT NOT NULL);
+-- 31. Field: crews + outbox (G22), site orders + CO (G23), warranty walks (G24)
+CREATE TABLE IF NOT EXISTS task_crews (project_id TEXT NOT NULL, task_key TEXT NOT NULL, json TEXT NOT NULL, last_told_start TEXT, PRIMARY KEY (project_id, task_key));
+CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT, kind TEXT NOT NULL, to_addr TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,
+  dedupe_key TEXT NOT NULL UNIQUE, status TEXT NOT NULL, provider_ref TEXT, error TEXT, created_at TEXT NOT NULL, sent_at TEXT);
+CREATE TABLE IF NOT EXISTS site_orders (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS certificates_of_occupancy (project_id TEXT PRIMARY KEY, json TEXT NOT NULL, recorded_at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS co_final BEFORE UPDATE ON certificates_of_occupancy BEGIN SELECT RAISE(ABORT, 'A recorded CO is final'); END;
+CREATE TABLE IF NOT EXISTS warranty_walks (id TEXT PRIMARY KEY, home_id TEXT NOT NULL, tenant_id TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL);
+-- 32. Maintenance marketplace (G25)
+CREATE TABLE IF NOT EXISTS home_products (id TEXT PRIMARY KEY, home_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS maintenance_log (id INTEGER PRIMARY KEY AUTOINCREMENT, home_id TEXT NOT NULL, home_product_id TEXT NOT NULL, task TEXT NOT NULL, done_on TEXT NOT NULL, json TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS maintenance_log_append_only BEFORE UPDATE ON maintenance_log BEGIN SELECT RAISE(ABORT, 'Maintenance log is append-only'); END;
+CREATE TABLE IF NOT EXISTS service_plans (id TEXT PRIMARY KEY, vendor_tenant_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plan_subscriptions (id TEXT PRIMARY KEY, home_id TEXT NOT NULL, plan_id TEXT NOT NULL, vendor_tenant_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+-- 33. Outdoor living (G26)
+CREATE TABLE IF NOT EXISTS outdoor_rules (municipality_id TEXT PRIMARY KEY, json TEXT NOT NULL, source TEXT NOT NULL, source_as_of TEXT NOT NULL, verified_at TEXT);
+CREATE TABLE IF NOT EXISTS outdoor_checks (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, json TEXT NOT NULL, at TEXT NOT NULL);
+-- 34. Free door
+CREATE TABLE IF NOT EXISTS email_verifications (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, created_at TEXT NOT NULL, verified_at TEXT);
+
+-- 35. Claim your home (existing houses)
+CREATE TABLE IF NOT EXISTS claims (id TEXT PRIMARY KEY, parcel_key TEXT NOT NULL, account_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','disputed','verified','rejected')), json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS claim_leads (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL, resolved_at TEXT, resolution TEXT);
+-- 36. Resale report: the owner shares; buyers pay for timed access
+CREATE TABLE IF NOT EXISTS report_shares (home_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS report_sales (id TEXT PRIMARY KEY, home_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, json TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL);
+-- Brain guard: what was refused (key + reason only — never the refused value)
+CREATE TABLE IF NOT EXISTS brain_quarantine (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, problems_json TEXT NOT NULL, at TEXT NOT NULL);
+
 -- 20. Brain: anonymized aggregate inputs. NO tenant, account, project or parcel ids — by design.
 CREATE TABLE IF NOT EXISTS brain_observations (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, area TEXT, payload_json TEXT NOT NULL, month TEXT NOT NULL
@@ -199,7 +311,42 @@ CREATE TABLE IF NOT EXISTS brain_observations (
 export function openDb(path: string): DB {
   const db = new DatabaseSync(path);
   db.exec(SCHEMA);
+  if (migrate(db)) db.exec(SCHEMA); // re-create triggers and indexes on rebuilt tables
   return db;
+}
+
+// ---------- Migrations ----------
+// CREATE TABLE IF NOT EXISTS never changes a table that already exists, so a database made by
+// an earlier version keeps its old rules (e.g. the v1 test site's tenants table rejects 'vendor').
+// For these tables, when the stored definition differs from the current one, the table is rebuilt
+// with the current definition and every row copied over (SQLite's documented 12-step procedure).
+const REBUILDABLE = ['tenants', 'accounts', 'home_records'];
+const norm = (s: string) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ IF NOT EXISTS/i, '').trim().replace(/;$/, '');
+
+export function migrate(db: DB): string[] {
+  const rebuilt: string[] = [];
+  for (const table of REBUILDABLE) {
+    const want = SCHEMA.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`))?.[0];
+    const have = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as any)?.sql;
+    if (!want || !have || norm(want) === norm(have)) continue;
+    const oldCols = (db.prepare(`PRAGMA table_info(${table})`).all() as any[]).map((c) => c.name);
+    db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      db.exec('BEGIN');
+      db.exec(norm(want).replace(`CREATE TABLE ${table} (`, `CREATE TABLE ${table}__new (`));
+      const newCols = new Set((db.prepare(`PRAGMA table_info(${table}__new)`).all() as any[]).map((c) => c.name));
+      const cols = oldCols.filter((c) => newCols.has(c)).join(', ');
+      db.exec(`INSERT INTO ${table}__new (${cols}) SELECT ${cols} FROM ${table}`);
+      db.exec(`DROP TABLE ${table}`);
+      db.exec(`ALTER TABLE ${table}__new RENAME TO ${table}`);
+      const bad = db.prepare('PRAGMA foreign_key_check').all();
+      if (bad.length) throw new Error(`Migration of ${table} broke ${bad.length} references`);
+      db.exec('COMMIT');
+      rebuilt.push(table);
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    finally { db.exec('PRAGMA foreign_keys = ON'); }
+  }
+  return rebuilt;
 }
 
 const depth = new WeakMap<DB, number>();

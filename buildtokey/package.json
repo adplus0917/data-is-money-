@@ -1,9 +1,9 @@
 {
   "name": "cph-platform",
-  "version": "0.2.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
-  "description": "Coastal Pointe platform — all 20 modules, land to keys to lifetime Home Record. Zero runtime dependencies.",
+  "description": "BuildToKey — 36 modules, land to keys to lifetime Home Record. Zero runtime dependencies.",
   "engines": {
     "node": ">=22.18"
   },

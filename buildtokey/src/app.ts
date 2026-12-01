@@ -28,8 +28,22 @@ import * as m19 from './modules/19-home-record.ts';
 import * as m20 from './modules/20-brain.ts';
 import * as m21 from './modules/21-agent.ts';
 import * as m22 from './modules/22-lender.ts';
+import * as m23 from './modules/23-proof.ts';
+import * as m24 from './modules/24-inspections.ts';
+import * as m25 from './modules/25-liens.ts';
+import * as m26 from './modules/26-purchasing.ts';
+import * as m27 from './modules/27-accounting.ts';
+import * as m28 from './modules/28-site.ts';
+import * as m29 from './modules/29-vendors.ts';
+import * as m30 from './modules/30-energy.ts';
+import * as m31 from './modules/31-field.ts';
+import * as m32 from './modules/32-maintenance.ts';
+import * as m33 from './modules/33-outdoor.ts';
+import * as m34 from './modules/34-free.ts';
+import * as m35 from './modules/35-claim.ts';
+import * as m36 from './modules/36-report.ts';
 
-export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22];
+export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36];
 
 export function createApp(opts: { dbPath: string; blobDir: string; adminKey: string }) {
   if (!opts.adminKey || opts.adminKey.length < 16) throw new Error('CP_ADMIN_KEY must be set (16+ characters)');
@@ -44,7 +58,13 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
   const webPath = fileURLToPath(new URL('./web/index.html', import.meta.url));
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
-    if (req.method === 'GET' && (path === '/' || path === '/app' || path === '/index.html')) {
+    const mode = process.env.CP_SITE_MODE === 'public' ? 'public' : 'private';
+    if (req.method === 'GET' && (path === '/' || path === '/pricing')) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'" });
+      res.end(m28.renderSite(db, mode, path === '/pricing' && mode === 'public' ? 'pricing' : 'home'));
+      return;
+    }
+    if (req.method === 'GET' && (path === '/app' || path === '/index.html')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" });
       res.end(readFileSync(webPath));
       return;
