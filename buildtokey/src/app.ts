@@ -60,7 +60,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     const mode = process.env.CP_SITE_MODE === 'public' ? 'public' : 'private';
-    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/accounting': 'accounting', '/permitting': 'permitting', '/warranty': 'warranty', '/contact': 'contact' };
+    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/accounting': 'accounting', '/permitting': 'permitting', '/warranty': 'warranty', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations' };
     if (req.method === 'GET' && path in PAGES) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'" });
       res.end(m28.renderSite(db, mode, mode === 'public' ? PAGES[path] : 'home'));

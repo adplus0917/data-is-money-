@@ -39,11 +39,11 @@ function chatRateLimit(ip: string) {
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const TIER_LABEL: Record<string, string> = { free: 'Free', builder: 'Builder', pro: 'Pro', full: 'Full' };
 
-export type SitePage = 'home' | 'pricing' | 'land' | 'design' | 'build' | 'accounting' | 'permitting' | 'warranty' | 'contact';
+export type SitePage = 'home' | 'pricing' | 'land' | 'design' | 'build' | 'accounting' | 'permitting' | 'warranty' | 'contact' | 'mission' | 'locations';
 
 // The six areas, in Miguel's confirmed order. Copy rule: only capabilities the
 // platform actually has (modules 01–36) — no invented features, no prices.
-const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; icon: string; title: string; img: string; tint: string; line: string; desc: string; points: Array<[string, string]> }> = [
+const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; icon: string; title: string; img: string; tint: string; line: string; desc: string; points: Array<[string, string]>; items: Array<[string, string]> }> = [
   {
     key: 'land', path: '/land', tab: 'Land', grad: 'linear-gradient(135deg,#0e7c86,#38a3d1)', title: 'Land',
     img: '/assets/land.jpg', tint: '#e2f2ec', line: 'Know the lot before you buy it — folio, zoning, flood zone, and what can really be built there.',
@@ -54,6 +54,20 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
       ['What fits, what doesn’t', 'Setbacks, lot coverage and buildable area computed from the loaded rules, so the design stage only works with a lot that can hold the house.'],
       ['Rules with sources', 'Municipal rules are loaded with their sources and never guessed. When no rules are loaded for a city, the platform says so instead of inventing them.'],
       ['Future use is the moat', 'Zoning, utilities and what the land can become — checked now, not discovered after closing.'],
+    ],
+    items: [
+      ['Parcel lookup', 'Folio, lot size, zoning and flood zone from the county’s own records.'],
+      ['Zoning districts, per municipality', 'Each city’s districts encoded as platform data, loaded with their sources.'],
+      ['Setback check', 'Front, side and rear setbacks computed for the specific lot.'],
+      ['Lot coverage check', 'How much of the lot the house, pool and hardscape may cover.'],
+      ['Buildable envelope', 'The legal area a house can actually sit in — computed, never eyeballed.'],
+      ['Flood zone check', 'The parcel’s flood zone from county records, before you buy.'],
+      ['Lot & teardown inventory', 'Candidate lots filtered by budget and must-have filters.'],
+      ['Plan fit test', 'Only plans the parcel legally holds are ever offered for it.'],
+      ['Pool & waterfront rules', 'Pool setbacks, coverage and seawall distance are their own rule layer.'],
+      ['Human verification', 'Imported parcel data is verified by a person, not trusted blind.'],
+      ['Future-use check', 'What the land can become — zoning and utilities, checked now.'],
+      ['A source on every rule', 'When no rules are loaded for a city, the platform says so instead of guessing.'],
     ],
   },
   {
@@ -67,6 +81,20 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
       ['One honest price sheet', 'Every choice prices from the builder’s own spec sheet. A total stays blank until every line is confirmed — the platform never fills in a price of its own.'],
       ['Changes are proposed, never silent', 'The built-in agent can propose a change and show its price effect. Nothing applies until a person confirms it.'],
     ],
+    items: [
+      ['Plan library', 'Builder-owned plans, offered only where they legally fit.'],
+      ['Fit engine', 'Each plan tested against the lot’s deterministic buildable envelope.'],
+      ['Parametric CAD model', 'Our own engine masses the house on the real lot and checks the envelope.'],
+      ['3D export', 'The model exports as OBJ for any 3D viewer.'],
+      ['Exterior style swaps', 'Different exteriors on the same floor plan.'],
+      ['Structural system choice', 'Wood panels, concrete panels or steel — the pick routes the numbers.'],
+      ['Configurator', 'Every selection priced from the builder’s own spec sheet.'],
+      ['The price register', 'One live sheet; the total stays blank until every line is confirmed.'],
+      ['Change proposals', 'The agent proposes a change with its price effect; a person confirms it.'],
+      ['Approval freeze', 'Approval freezes the register and gives birth to the Home Record.'],
+      ['Change orders', 'After approval, changes go through a change order — never a silent edit.'],
+      ['Energy pre-check', 'The chosen windows, doors and assemblies checked against the code limits.'],
+    ],
   },
   {
     key: 'build', path: '/build', tab: 'Build', grad: 'linear-gradient(135deg,#2fa36b,#0e7c86)', title: 'Build',
@@ -78,6 +106,20 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
       ['Proof locked to the lot + permit', 'Photo and 360 evidence is locked to the specific lot and permit with GPS and time, then checked against the design’s own element register.'],
       ['Purchasing on the same rails', 'Takeoff, orders and deliveries tie back to the same price register the buyer approved — no second set of numbers.'],
       ['Four build paths, one record', 'Stick, concrete panel, metal or wood panel — the paths branch after the permit issues, and every path writes into the same home record.'],
+    ],
+    items: [
+      ['Critical-path schedule', 'Our own scheduling engine, on workdays, from the builder’s templates.'],
+      ['Schedule templates', 'Durations come from the builder — a missing duration is never guessed.'],
+      ['CSV export', 'The schedule exports for other tools.'],
+      ['Proof lock', 'Every photo and video carries GPS + timestamp from the file, locked to one lot and one permit.'],
+      ['Helmet 360° QC', 'The checklist is generated from the frozen register and the CAD model.'],
+      ['Second-person approval', 'The crew checks items with a photo; a second person approves.'],
+      ['Municipal inspection gates', 'Each city’s required inspections, loaded in advance with their sources.'],
+      ['Builder inspection checklists', 'The builder’s own checklists run alongside the city’s.'],
+      ['Subs & suppliers marketplace', 'Posted labor and material prices — builders order inside the platform.'],
+      ['Manufacturer handoff', 'Approved projects routed to certified partners; panel schedules cut from our CAD.'],
+      ['Field operations', 'Who is on which task, with automatic messages to the crew.'],
+      ['Stop-work & CO tracking', 'Enforcement orders and the Certificate of Occupancy, kept on the record.'],
     ],
   },
   {
@@ -91,6 +133,20 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
       ['Margin you control', 'The builder’s margin is theirs: applied in their numbers, changed only by them, and every change is audited.'],
       ['Close-out that teaches', 'Finished jobs freeze their real cost per square foot, so the next estimate starts from what building actually cost.'],
     ],
+    items: [
+      ['Double-entry journal', 'Append-only — corrections are reversing entries, never edits.'],
+      ['Bills & bill pay', 'Bills attach to the purchase order and the job cost in one chain.'],
+      ['Invoices & receipts', 'Issued and reconciled on the same project record.'],
+      ['Job costing', 'Budget vs. actual against the very lines the buyer approved.'],
+      ['Purchase orders for every line', 'Generated from the takeoff and tracked draft → sent → received.'],
+      ['Needed-by dates', 'From the live schedule, so materials land when the job needs them.'],
+      ['Takeoff quantities', 'From our own CAD model, costed from the builder’s cost book.'],
+      ['Margin engine', 'Checked against the builder’s own definition; a miss flags the builder, never the buyer’s total.'],
+      ['Append-only price history', 'Who changed a price, when, and from what to what — it cannot be rewritten.'],
+      ['Permit + lien watch', 'Before any draw, the project is checked against the outside world.'],
+      ['Metered storage', 'Content-addressed: the same file uploaded twice is stored and billed once.'],
+      ['Accounts & roles', 'Tenant-scoped access for every seat; API keys shown once and stored hashed.'],
+    ],
   },
   {
     key: 'permitting', path: '/permitting', tab: 'Permitting & Lender Proof', grad: 'linear-gradient(135deg,#0e7c86,#2fa36b)', title: 'Permitting & Lender Proof',
@@ -102,6 +158,20 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
       ['Permitted square footage, locked', 'The permitted plan locks at issuance. Verified built area is compared against it before a draw releases.'],
       ['Draws against verified work', 'Percent complete is machine-checked against verified field evidence and the frozen register the loan was underwritten on.'],
       ['The final 5% waits for the CO', 'The last draw releases only with the certificate of occupancy in hand. No front-end money, no draw on promises.'],
+    ],
+    items: [
+      ['Permit package assembly', 'The package assembles from the city’s own checklist.'],
+      ['Site plan', 'Drawn from the real parcel and the placed model.'],
+      ['Floor plans & elevations', 'From the same CAD model the buyer approved.'],
+      ['Energy calculations', 'On the actual called-out products, against the jurisdiction’s limits.'],
+      ['Product approvals', 'The chosen products’ approvals, included in the package.'],
+      ['Pool permit', 'A separate pool permit number where the city issues one.'],
+      ['Engineer of record', 'A licensed PE seals the structural and wind design.'],
+      ['Permit-submission routes', 'The preferred-vendor network knows each city’s submission route.'],
+      ['Permit watch', 'Issued? Rejected? City comments still open? Checked before draws.'],
+      ['Draw verification', 'Each draw is verified from the platform’s own evidence.'],
+      ['Frozen register check', 'Draws compare against the register the loan was underwritten on.'],
+      ['The final 5% waits for the CO', 'The last draw releases only with the Certificate of Occupancy in hand.'],
     ],
   },
   {
@@ -115,10 +185,35 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
       ['Local service, plugged in', 'Homeowners book plugged-in local service companies in the platform; the work is written back into the record as a verified event.'],
       ['Claim your home', 'Own a home that is not in the system yet? Claim it against the county’s parcel records — a person reviews the proof, and a claimed home is never handed to a second claimant.'],
     ],
+    items: [
+      ['Warranty tickets', 'Opened on the house and routed to the builder or the manufacturer — every step on the record.'],
+      ['Warranty registration', 'Every installed appliance and system registered with its maker.'],
+      ['Signed registration sheets', 'The signed sheet and the send confirmation live in the Home Record.'],
+      ['The Home Record', 'The “Carfax for houses” — born complete at approval, tamper-evident for life.'],
+      ['The record transfers at sale', 'The record belongs to the house, not to the owner.'],
+      ['Maintenance calendar', 'Every product in the house carries its life expectancy and its routine.'],
+      ['Due & wearing-out view', 'The homeowner sees what is due and what is wearing out.'],
+      ['Service marketplace', 'Preferred local service companies, booked inside the platform.'],
+      ['Scheduled warranty walks', 'Warranty walks are scheduled and tracked like any other field work.'],
+      ['Claim your home', 'An existing house gets its free Home Record and maintenance calendar.'],
+      ['Resale report', 'The owner can share a timed, identity-free report built from the verified record.'],
+      ['The Delete Rule', 'Delete your working copy anytime — the canonical record is never purged.'],
+    ],
   },
 ];
 
 const iconSvg = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const uIcon = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+// Header utility row (Wayfair-style): account entries. Orders, Saved and Cart
+// are account features of the platform — they route to the sign-in/app, where
+// a signed-in user finds their projects/orders, saved lots and homes, and
+// their selections. There is no public store or checkout, and none is faked.
+const UTIL_ITEMS: Array<{ label: string; icon: string }> = [
+  { label: 'Orders', icon: '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/>' },
+  { label: 'Saved', icon: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>' },
+  { label: 'Cart', icon: '<circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.6 12.4a1 1 0 0 0 1 .6h8.9a1 1 0 0 0 1-.8L20.5 7H6"/>' },
+  { label: 'Sign in', icon: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>' },
+];
 
 const chatWidget = `
 <div id="brain" class="brain">
@@ -132,6 +227,7 @@ const chatWidget = `
 <script>
 {const btn=document.getElementById('brainBtn'),panel=document.getElementById('brainPanel'),log=document.getElementById('brainLog'),form=document.getElementById('brainForm'),input=document.getElementById('brainInput');
 btn.addEventListener('click',()=>{panel.hidden=!panel.hidden;if(!panel.hidden)input.focus();});
+document.querySelectorAll('[data-brain-open]').forEach((el)=>{el.addEventListener('click',(e)=>{e.preventDefault();panel.hidden=false;panel.scrollIntoView({block:'nearest'});input.focus();});});
 const add=(cls,text)=>{const d=document.createElement('div');d.className='bm '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;};
 form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;add('me',q);input.value='';try{const r=await fetch('/api/v1/public/brain-chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q})});const j=await r.json();add('bot',r.ok?j.answer:(j.error||'Something went wrong — try the Contact page.'));}catch(_){add('bot','I could not answer just now — please try the Contact page.');}});}
 </script>`;
@@ -199,12 +295,37 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
     pageDesc = 'Contact the BuildToKey team — homeowners, builders and lenders.';
     pageUrl = 'https://buildtokey.com/contact';
     body = `<section class="band"><h1>Contact us</h1><p class="lede">Homeowner, builder or lender — tell us what you need and it goes straight to the team.</p>${leadForm('cf', false, 'How can we help?')}</section>`;
+  } else if (page === 'mission') {
+    pageTitle = `Our Mission — ${cfg.brand}`;
+    pageDesc = 'BuildToKey’s mission: one honest price, transparency at every step, and the record of the home kept for life — homeowners, builders and lenders on one system.';
+    pageUrl = 'https://buildtokey.com/mission';
+    body = `<section class="band"><h1>Our mission</h1><p class="lede">Building a home is the biggest purchase of a person’s life, and it runs on phone calls, paper and trust-me numbers. BuildToKey exists to change that: one system, from the land to the lifetime record, where every number names its source.</p><div class="points">
+      <div class="point"><h3>One honest price</h3><p>Every price on a project comes from the builder’s own spec sheet, and the total stays blank until every line is confirmed. The platform never fills in a number of its own.</p></div>
+      <div class="point"><h3>Transparency at every step</h3><p>Proof is locked to the lot and the permit, price changes are append-only history, and draws are checked against verified work. What happened is what the record says — for everyone on the job.</p></div>
+      <div class="point"><h3>The record of the home, for life</h3><p>A home’s verified history is born at approval and never stops: permits, inspections, equipment, warranties and service, kept for the life of the house and transferred at sale.</p></div>
+      <div class="point"><h3>One system for everyone</h3><p>Homeowners, builders and lenders work from the same record instead of three versions of the truth — the same land check, the same price sheet, the same proof.</p></div>
+      <div class="point"><h3>Rules with sources, never guesses</h3><p>Municipal rules, inspections and energy limits are loaded with their sources and verified by people. When the platform does not know, it says so.</p></div>
+      <div class="point"><h3>Built around how homes are really built</h3><p>Land first. The permitting package as its own full stage. Only then the build paths — and after move-in, warranty and service on the same record.</p></div>
+    </div></section>
+         <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
+  } else if (page === 'locations') {
+    pageTitle = `Locations — ${cfg.brand}`;
+    pageDesc = 'BuildToKey starts in Florida and the southern states, and expands nationwide — municipality by municipality, as each city’s rules are loaded with their sources.';
+    pageUrl = 'https://buildtokey.com/locations';
+    body = `<section class="band"><h1>Locations</h1><p class="lede">BuildToKey starts where we build: Florida and the southern states first, then nationwide — one municipality at a time, because a city only opens when its rules, inspections and checklists are loaded with their sources.</p><div class="points">
+      <div class="point"><h3>Florida — first market</h3><p>Live now. County parcel records, zoning, flood zones and municipal rules for the Tampa Bay area and beyond — the platform’s home ground.</p></div>
+      <div class="point"><h3>The southern states — expanding</h3><p>Next: the South, state by state and city by city, on the same rule: no city opens until its data is loaded and verified.</p></div>
+      <div class="point"><h3>Nationwide — the roadmap</h3><p>The goal is every municipality in the country on one system of record for building a home — land, permit, build and lifetime record.</p></div>
+      <div class="point"><h3>Our office</h3><p>Coastal Pointe Homes — the builder behind BuildToKey’s first homes.<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p></div>
+    </div></section>
+         <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
   } else if (page === 'home') {
     pageTitle = `${cfg.brand} — From land to keys, one honest price`;
     pageDesc = 'BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.';
     body = `<section class="hero-photo"><div class="hero-photo-inner"><p class="kicker">Land · Design · Build · Accounting · Permits · Warranty</p><h1>From land to keys,<br>one honest price.</h1><p class="hero-sub">${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p class="hero-actions"><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a> <a class="btn light-ghost" href="/app">Sign in</a></p></div></section>
          <section class="band"><h2 class="band-h">Everything in one place</h2><p class="lede tiles-lede">Six areas, one platform — everything happens right here, from the lot to the lifetime record.</p>${photoTiles}</section>
          <section class="band doors"><div><h2>Homeowners</h2><p>Know what you can build before you buy, see every price before you pick it, and keep your home’s full history.</p></div><div><h2>Builders</h2><p>Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin.</p></div><div><h2>Lenders</h2><p>Draws released against verified work, with the schedule and the reasons in plain view.</p></div></section>
+         <section class="band brain-band"><h2 class="band-h">Meet the Brain — the AI that works the whole platform</h2><p class="lede">Every BuildToKey project carries the Brain: it learns from every photo, upload and outcome, proposes changes together with their price effect — and never sets a price. Ask it anything about the platform, right here on this page.</p><p><button class="btn pri" type="button" data-brain-open>Ask the Brain</button> <a class="btn" href="/mission">Our mission</a></p></section>
          <section class="band cta"><h2>Start with the land.</h2><p>Every home in BuildToKey starts with a parcel check — what the lot is, what the rules allow, what can really be built.</p><p><a class="btn pri" href="/land">See how Land works</a></p></section>`;
   } else {
     const a = AREAS.find((x) => x.key === page)!;
@@ -213,6 +334,7 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
     pageUrl = `https://buildtokey.com${a.path}`;
     body = `<section class="hero area-hero" style="background:${a.grad}"><span class="hero-icon">${iconSvg(a.icon)}</span><h1>${esc(a.tab)}</h1><p>${esc(a.desc)}</p><p><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a></p></section>
          <section class="band"><div class="points">${a.points.map(([h, p]) => `<div class="point"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
+         <section class="band"><h2 class="band-h">Everything in ${esc(a.tab)}</h2><p class="lede catalog-lede">The real checks, documents, steps and tools in this area — the catalog grows as builders load their own sheets, checklists and prices.</p><div class="catalog">${a.items.map(([h, p]) => `<div class="cat-item"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
   }
   // SEO head (public mode only — private mode keeps the bare noindex head).
@@ -223,7 +345,8 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
       + `<meta property="og:type" content="website"><meta property="og:site_name" content="${brand}"><meta property="og:title" content="${esc(pageTitle)}"><meta property="og:description" content="${esc(pageDesc)}"><meta property="og:url" content="${pageUrl}">`
       + `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(pageTitle)}"><meta name="twitter:description" content="${esc(pageDesc)}">`;
   })();
-  const nav = priv ? '' : `<div class="strip"></div><nav class="tabs" aria-label="Platform areas">${AREAS.map((a) => `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a></nav>`;
+  const nav = priv ? '' : `<div class="strip"></div><nav class="tabs" aria-label="Platform areas">${AREAS.map((a) => `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
+  const util = priv ? '<a class="btn pri signin" href="/app">Sign in</a>' : `<nav class="util" aria-label="Account">${UTIL_ITEMS.map((u) => `<a href="/app">${uIcon(u.icon)}<span>${u.label}</span></a>`).join('')}</nav>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${seo}${priv ? `<title>${esc(cfg.brand)}</title>` : ''}
 <style>:root{color-scheme:light;--bg:#f6faf8;--surface:#fff;--ink:#0e2f36;--mute:#52707a;--line:#d8e8e2;--teal:#0e7c86;--sea:#2fa36b;--sky:#38a3d1;--sand:#f2e7c9}*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
 .strip{height:6px;background:linear-gradient(90deg,var(--teal),var(--sky),var(--sea),#e0a83c)}
@@ -231,6 +354,17 @@ header.site{background:var(--surface);border-bottom:1px solid var(--line);paddin
 .brandrow{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 .brand{color:var(--ink);text-decoration:none;font-weight:800;font-size:24px;letter-spacing:-.01em}.brand small{display:block;font-weight:600;font-size:13.5px;color:var(--teal);letter-spacing:0}
 .signin{white-space:nowrap}
+nav.util{display:flex;gap:6px;flex-wrap:wrap}
+nav.util a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--ink);text-decoration:none;font-size:12.5px;font-weight:600;padding:6px 10px;border-radius:10px}
+nav.util a:hover{background:#eef7f2;color:var(--teal)}
+nav.util svg{width:22px;height:22px}
+nav.tabs a.ai-tools{color:var(--teal);font-weight:700}
+.catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.cat-item{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.cat-item h3{margin:0 0 5px;font-size:16.5px;color:var(--teal)}
+.cat-item p{margin:0;color:var(--mute);font-size:14.5px;line-height:1.45}
+.catalog-lede{margin:-8px 0 20px}
+.brain-band{background:linear-gradient(120deg,#e8f6f0,#e3f2fb)}
 nav.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-top:12px}
 nav.tabs a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:9px 13px;border-radius:9px 9px 0 0;border:1px solid transparent;border-bottom:none}
 nav.tabs a:hover{background:#eef7f2}
@@ -278,7 +412,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .bm{padding:9px 12px;border-radius:12px;font-size:14.5px;line-height:1.45;max-width:88%}.bm.bot{background:#eef7f2;align-self:flex-start}.bm.me{background:var(--teal);color:#fff;align-self:flex-end}
 .brain-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.brain-form input{flex:1;font:15px system-ui;min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:9px}
 </style></head>
-<body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to keys, one honest price.</small></a><a class="btn pri signin" href="/app">Sign in</a></div>${nav}</header>${body}
+<body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to keys, one honest price.</small></a>${util}</div>${nav}</header>${body}
 <footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to keys, one honest price.</footer>
 ${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${priv ? '' : chatWidget}</body></html>`;
 }
