@@ -8,7 +8,9 @@ export type Money = number; // integer cents
 
 export type Level = 'entry' | 'mid' | 'high';
 
-export type StructuralSystem = 'wood_panel' | 'concrete_panel' | 'steel';
+// The four build paths (spec 12C): stick-built on site, or plans sent to a concrete-panel,
+// all-metal or wood-panel manufacturer.
+export type StructuralSystem = 'stick_built' | 'wood_panel' | 'concrete_panel' | 'steel';
 
 export interface Provenance {
   source: string;     // e.g. "Regrid parcel feed", "Hillsborough County LDC", "DEMO SAMPLE"

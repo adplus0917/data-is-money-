@@ -5,7 +5,7 @@
 import { approve, registerFor } from '../core/register.ts';
 import { one, run, tx } from '../core/db.ts';
 import { App, BUILDER_ROLES, HttpError, newId, now } from '../core/http.ts';
-import { appendHomeEvent, catalogFor, homeForProject, loadProject, observe, saveProject } from '../core/repo.ts';
+import { appendHomeEvent, catalogFor, homeForProject, loadProject, observe, saveProject, tenantSettings } from '../core/repo.ts';
 
 function rootProjectId(db: any, id: string): string {
   let cur = id;
@@ -17,9 +17,12 @@ function rootProjectId(db: any, id: string): string {
   return cur;
 }
 
+import { poolCleared } from './33-outdoor.ts';
 export function mount(app: App) {
   app.post('/projects/:id/approve', BUILDER_ROLES, (c) => {
     const p = loadProject(c.db, c.auth, c.params[0]);
+    if (tenantSettings(c.db, p.builderId).pricePerPath && !p.selections.build_path) throw new HttpError(422, 'Choose the build path first', ['Choose the build path (stick-built or a panel manufacturer)']);
+    if (p.selections.pool && !poolCleared(c.db, p.id)) throw new HttpError(422, 'Place the pool first', ['The pool has not passed the pool / waterfront rules for this lot — run the outdoor check']);
     const cat = catalogFor(c.db, p);
     const approved = approve(p, cat, { acknowledgeOverBudget: !!c.body.acknowledgeOverBudget });
     const reg = approved.approvedRegister!;

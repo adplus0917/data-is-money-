@@ -8,7 +8,7 @@ import { loadParcel, type ParcelRecord, type ZoningDistrict } from '../core/repo
 import { HttpError } from '../core/http.ts';
 import { LAYERS, NoSourceError, SourceDownError, addSource, coverage, landIntel, listSources, markVerified, type LandIntel } from './land-providers/registry.ts';
 
-async function lookup(db: DB, b: { state?: string; county?: string; parcelId?: string; folio?: string; address?: string; municipality?: string }): Promise<LandIntel> {
+export async function lookup(db: DB, b: { state?: string; county?: string; parcelId?: string; folio?: string; address?: string; municipality?: string }): Promise<LandIntel> {
   if (!b.state || !b.county) throw bad('state and county are required (e.g. FL, hillsborough)');
   let intel: LandIntel | null;
   try {
@@ -113,7 +113,7 @@ export function mount(app: App) {
     return { id: src.id, verified: true, result: r };
   });
 
-  app.get('/land/lookup', BUILDER_ROLES, async (c) => {
+  app.get('/land/lookup', [...BUILDER_ROLES, 'homeowner'], async (c) => {
     const q = c.url.searchParams;
     return lookup(c.db, { state: q.get('state') ?? undefined, county: q.get('county') ?? undefined, parcelId: q.get('parcelId') ?? q.get('folio') ?? undefined, address: q.get('address') ?? undefined, municipality: q.get('municipality') ?? undefined });
   });
@@ -129,7 +129,7 @@ export function mount(app: App) {
     if (!it.lotWidthFt || !it.lotDepthFt) throw new HttpError(422, 'The county record has no lot geometry — enter the lot dimensions by hand');
     const zoningFromLayer = it.zoningSourceMunicipality === municipalityId || (!it.zoningSourceMunicipality && it.zoningCode) ? it.zoningCode : null;
     const zoning = c.body.zoning ?? zoningFromLayer;
-    const rec: ParcelRecord & { intel: LandIntel; zoningSourceNote: string } = {
+    const rec: ParcelRecord & { intel: LandIntel; zoningSourceNote: string; centroid: { lon: number; lat: number } | null } = {
       id: `${it.state.toLowerCase()}-${it.county}-${it.parcelId}`.replace(/[^a-z0-9-]/gi, ''), apn: it.parcelId,
       address: `${it.address}${it.mailingCity ? ', ' + it.mailingCity : ''}`, area: c.body.area,
       municipalityId, zoning: zoning ?? 'UNKNOWN',
@@ -139,7 +139,7 @@ export function mount(app: App) {
       floodZone: it.floodZone ?? 'UNKNOWN', baseFloodElevationFt: it.baseFloodElevationFt,
       hoaId: c.body.hoaId ?? null, futureLandUse: it.futureLandUse ?? c.body.futureLandUse ?? 'unknown', easementsSqFt: 0,
       source: it.layers.filter((l) => l.source && l.status === 'found').map((l) => l.source).filter((v, i, arr) => arr.indexOf(v) === i).join('; '),
-      sourceAsOf: it.fetchedAt.slice(0, 10), intel: it,
+      sourceAsOf: it.fetchedAt.slice(0, 10), intel: it, centroid: it.centroid,
       zoningSourceNote: c.body.zoning ? 'Entered by staff for this jurisdiction' : zoningFromLayer ? 'From the zoning layer for this jurisdiction' : 'Zoning not yet available for this jurisdiction',
     };
     importParcels(c.db, [rec]);

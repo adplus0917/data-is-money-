@@ -3,10 +3,11 @@
 
 import { envelope, planFits, planFitsUnder } from '../core/envelope.ts';
 import { configure, previewChange, registerFor, removeOption, tradeoffs, canApprove } from '../core/register.ts';
-import { one, run, tx } from '../core/db.ts';
+import { all, one, run, tx } from '../core/db.ts';
 import { App, BUILDER_ROLES, HttpError, bad, cents, need, newId, now, requireFields } from '../core/http.ts';
 import { catalogFor, loadProject, observe, saveProject, tenantSettings } from '../core/repo.ts';
 import type { Intake, Level, Project } from '../core/types.ts';
+import { assertFreeLimit } from './34-free.ts';
 
 const LEVELS: Level[] = ['entry', 'mid', 'high'];
 
@@ -117,6 +118,7 @@ export function mount(app: App) {
 
   // ---------- Projects: intake → select → configure ----------
   app.post('/projects', BUILDER_ROLES, (c) => {
+    assertFreeLimit(c.db, c.auth.tenantId);
     const b = c.body as Intake;
     requireFields(b, ['budgetCents', 'area', 'contact']);
     cents(b.budgetCents, 'budgetCents');
@@ -182,6 +184,7 @@ export function mount(app: App) {
       return withRegister(c, p);
     }
     if (c.body.category === 'pool' && p.parcelId && !envelope(need(cat.parcels.get(p.parcelId), 'Parcel')).poolFits) throw new HttpError(422, 'No room for a pool on this parcel');
+    if (c.body.category === 'build_path') throw bad('Choose the build path in the build-path step (structure)');
     const preview = previewChange(p, cat, c.body.category, c.body.itemId);
     if (!c.body.confirm) return { preview };
     p = configure(p, cat, c.body.category, c.body.itemId);
@@ -195,21 +198,38 @@ export function mount(app: App) {
   app.post('/projects/:id/package', BUILDER_ROLES, (c) => {
     let p: Project = loadProject(c.db, c.auth, c.params[0]);
     assertDraft(p);
-    if (!LEVELS.includes(c.body.level)) throw bad('level must be entry, mid or high');
     const cat = catalogFor(c.db, p);
-    const cats = Array.isArray(c.body.categories) ? c.body.categories : [...new Set([...cat.library.values()].map((i) => i.category))];
     let next = p;
     const set: string[] = [];
-    for (const category of cats) {
-      const item = [...cat.library.values()].find((i) => i.category === category && i.level === c.body.level);
-      if (item) { next = configure(next, cat, category, item.id); set.push(item.id); }
+    let packageName: string | null = null;
+    if (c.body.packageId) {
+      // Builder-defined named package (names and contents are the builder's — settings.packages).
+      const pk = (tenantSettings(c.db, p.builderId).packages ?? []).find((x: any) => x.id === c.body.packageId);
+      if (!pk) throw bad('Unknown package');
+      packageName = pk.name;
+      for (const id of pk.itemIds) {
+        const item = cat.library.get(id);
+        if (item && item.category !== 'build_path') { next = configure(next, cat, item.category, item.id); set.push(item.id); }
+      }
+    } else {
+      if (!LEVELS.includes(c.body.level)) throw bad('Pick a package, or a level (entry, mid or high)');
+      const cats = (Array.isArray(c.body.categories) ? c.body.categories : [...new Set([...cat.library.values()].map((i) => i.category))]).filter((k: string) => k !== 'build_path');
+      for (const category of cats) {
+        const item = [...cat.library.values()].find((i) => i.category === category && i.level === c.body.level);
+        if (item) { next = configure(next, cat, category, item.id); set.push(item.id); }
+      }
     }
     const before = registerFor(p, cat), after = registerFor(next, cat);
     const pending = set.filter((id) => cat.library.get(id)!.priceCents === null).length;
-    const preview = { itemsSet: set.length, pendingItems: pending, deltaCents: pending ? null : after.totalCents - before.totalCents };
+    const preview = { packageName, itemsSet: set.length, pendingItems: pending, deltaCents: pending ? null : after.totalCents - before.totalCents };
     if (!c.body.confirm) return { preview };
     saveProject(c.db, next);
     return { preview, ...withRegister(c, next) };
+  });
+
+  app.get('/packages', BUILDER_ROLES, (c) => {
+    const lib = new Map(all(c.db, 'SELECT id, json FROM library_items WHERE tenant_id = ?', c.auth.tenantId).map((r) => [r.id, JSON.parse(r.json).name]));
+    return (tenantSettings(c.db, c.auth.tenantId).packages ?? []).map((x: any) => ({ ...x, items: x.itemIds.map((id: string) => ({ id, name: lib.get(id) ?? null })) }));
   });
 
   app.get('/projects/:id/register', BUILDER_ROLES, (c) => withRegister(c, loadProject(c.db, c.auth, c.params[0])));
