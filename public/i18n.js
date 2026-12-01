@@ -128,8 +128,8 @@ es:[["","Partes y objeto","Data Is Money LLC, operando como DATA Patrimonio (\"l
 
 
 /* team-panel sign-in and server messages */
-Object.assign(T.en,{loginT:"Team sign-in",loginS:"Enter the team password to see submissions and feedback.",pw:"Password",signIn:"Sign in",badPw:"Wrong password, or too many tries. Wait a minute and try again.",logout:"Sign out",netErr:"Can't reach the server. Check your connection and try again.",upToken:"This upload link has expired. Contact us and we'll send a new one."});
-Object.assign(T.es,{loginT:"Acceso del equipo",loginS:"Escribe la contraseña del equipo para ver solicitudes y comentarios.",pw:"Contraseña",signIn:"Entrar",badPw:"Contraseña incorrecta o demasiados intentos. Espera un minuto y vuelve a intentar.",logout:"Salir",netErr:"No podemos conectar con el servidor. Revisa tu conexión e intenta de nuevo.",upToken:"Este enlace de carga venció. Contáctanos y te enviamos uno nuevo."});
+Object.assign(T.en,{loginT:"Team sign-in",loginS:"Sign in with your own @dataismoney.ai email and password to see submissions and feedback.",em:"Email",pw:"Password",signIn:"Sign in",badPw:"Wrong email or password, or too many tries. Wait a minute and try again.",logout:"Sign out",netErr:"Can't reach the server. Check your connection and try again.",upToken:"This upload link has expired. Contact us and we'll send a new one."});
+Object.assign(T.es,{loginT:"Acceso del equipo",loginS:"Entra con tu correo @dataismoney.ai y tu contraseña para ver solicitudes y comentarios.",em:"Correo electrónico",pw:"Contraseña",signIn:"Entrar",badPw:"Correo o contraseña incorrectos, o demasiados intentos. Espera un minuto y vuelve a intentar.",logout:"Salir",netErr:"No podemos conectar con el servidor. Revisa tu conexión e intenta de nuevo.",upToken:"Este enlace de carga venció. Contáctanos y te enviamos uno nuevo."});
 
 /* soft launch (Nov 24 2026): top navigation windows, prominent comment
    button, Security/Vault + FAQ + Contact windows, live chat widget */
