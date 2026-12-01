@@ -13,6 +13,7 @@ import { appendHomeEvent, catalogFor, loadProject, observe, saveProject } from '
 import { homeAccess } from './19-home-record.ts';
 import { shiftSchedule } from './11-schedule.ts';
 import { runWarrantyHandover } from './18-warranty-reg.ts';
+import { watch } from './25-liens.ts';
 import type { Level } from '../core/types.ts';
 
 // ---------- Tools: the only things the agent can do ----------
@@ -22,6 +23,9 @@ export const TOOLS = [
   { name: 'shift_schedule', description: 'Move the build schedule by a number of workdays (positive = behind). A week is 5 workdays.', input_schema: { type: 'object', properties: { projectId: { type: 'string' }, workdays: { type: 'integer' }, reason: { type: 'string' }, taskKey: { type: 'string' } }, required: ['projectId', 'workdays', 'reason'] } },
   { name: 'open_warranty_ticket', description: 'Open a warranty ticket on a home for the homeowner.', input_schema: { type: 'object', properties: { homeId: { type: 'string' }, category: { type: 'string' }, description: { type: 'string' } }, required: ['homeId', 'category', 'description'] } },
   { name: 'create_option', description: 'Create a new option in the builder library (never with a price — the builder prices it).', input_schema: { type: 'object', properties: { category: { type: 'string' }, section: { type: 'string' }, name: { type: 'string' }, level: { type: 'string', enum: ['entry', 'mid', 'high'] } }, required: ['category', 'name', 'level'] } },
+  { name: 'set_finish_detail', description: 'Write a design note on one category of a project (color, finish, placement). Never a price — if the note changes cost the builder must price it.', input_schema: { type: 'object', properties: { projectId: { type: 'string' }, category: { type: 'string' }, note: { type: 'string' } }, required: ['projectId', 'category', 'note'] } },
+  { name: 'request_render', description: 'Queue a rendering of the current design (exterior or a room) for the builder to produce.', input_schema: { type: 'object', properties: { projectId: { type: 'string' }, view: { type: 'string' }, note: { type: 'string' } }, required: ['projectId', 'view'] } },
+  { name: 'run_permit_lien_watch', description: 'Check a project for permit, inspection and lien problems and list anything that blocks a draw.', input_schema: { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'] } },
   { name: 'run_warranty_handover', description: 'At handover, generate every missing warranty registration sheet for a home and queue it for signature.', input_schema: { type: 'object', properties: { homeId: { type: 'string' } }, required: ['homeId'] } },
 ] as const;
 
@@ -70,6 +74,27 @@ function execTool(c: any, name: ToolName, input: any): any {
         JSON.stringify({ section: input.section ?? '', name: input.name, level: input.level, isDefault: false }));
       return { itemId: id, price: 'unset — the builder sets it from their spec sheet' };
     }
+    case 'set_finish_detail': {
+      if (!isBuilder) throw forbidden();
+      const p = loadProject(c.db, c.auth, input.projectId);
+      const cat = String(input.category).slice(0, 40), note = String(input.note).slice(0, 1000);
+      if (/\$\s?\d|\d+\s?(dollars|usd)/i.test(note)) return { error: 'Design notes never carry prices — the builder prices any change' };
+      run(c.db, 'INSERT INTO design_notes (tenant_id, project_id, category, note, account_id, created_at) VALUES (?,?,?,?,?,?)', c.auth.tenantId, p.id, cat, note, c.auth.accountId, now());
+      return { saved: true, category: cat, note, price: 'unchanged — if this note changes cost, the builder prices it' };
+    }
+    case 'request_render': {
+      if (!isBuilder) throw forbidden();
+      const p = loadProject(c.db, c.auth, input.projectId);
+      const id = newId('rnd');
+      run(c.db, 'INSERT INTO render_jobs (id, tenant_id, project_id, json, status, created_at) VALUES (?,?,?,?,?,?)', id, c.auth.tenantId, p.id,
+        JSON.stringify({ view: String(input.view).slice(0, 60), note: String(input.note ?? '').slice(0, 500), elevation: p.elevation, selections: p.selections, requestedBy: c.auth.accountId }), 'queued', now());
+      return { renderJobId: id, status: 'queued' };
+    }
+    case 'run_permit_lien_watch': {
+      if (!isBuilder) throw forbidden();
+      const p = loadProject(c.db, c.auth, input.projectId);
+      return watch(c.db, p.id, c.auth.tenantId);
+    }
     case 'run_warranty_handover': {
       if (!isBuilder) throw forbidden();
       const r = runWarrantyHandover(c, input.homeId);
@@ -104,6 +129,18 @@ export function parseCommand(text: string, ctx: { projectId?: string; homeId?: s
   if (ctx.homeId && /warranty|garant[ií]a|leak|broken|not working|fuga|roto|no funciona|ticket/.test(t)) {
     const category = WARRANTY_CATS.find(([re]) => re.test(t))?.[1] ?? 'general';
     calls.push({ name: 'open_warranty_ticket', input: { homeId: ctx.homeId, category, description: text.slice(0, 4000) } });
+  }
+  if (ctx.projectId && /\b(render|rendering|renderizado)\b/.test(t)) {
+    const view = /kitchen|cocina/.test(t) ? 'kitchen' : /bath|baño/.test(t) ? 'bathroom' : /living|sala/.test(t) ? 'living room' : 'exterior';
+    calls.push({ name: 'request_render', input: { projectId: ctx.projectId, view, note: text.slice(0, 200) } });
+  }
+  if (ctx.projectId && /\b(permit|lien|inspection|draw|permiso|grav[aá]men|inspecci[oó]n|desembolso)\b/.test(t) && /\b(check|watch|status|problem|revisa|estado|problema)/.test(t)) {
+    calls.push({ name: 'run_permit_lien_watch', input: { projectId: ctx.projectId } });
+  }
+  const fin = t.match(/\b(?:make|paint|set|pon|pinta|haz)\s+(?:the\s+|el\s+|la\s+|los\s+|las\s+)?([a-zñ]+)\s+(?:in\s+|en\s+|to\s+)?(.{3,80})$/);
+  if (ctx.projectId && fin && !calls.length) {
+    const cat = ctx.categories.find((k) => k.startsWith(fin[1].replace(/s$/, ''))) ?? fin[1];
+    calls.push({ name: 'set_finish_detail', input: { projectId: ctx.projectId, category: cat, note: fin[2].trim() } });
   }
   if (ctx.homeId && /handover|registration|registro/.test(t) && !calls.length) calls.push({ name: 'run_warranty_handover', input: { homeId: ctx.homeId } });
   if (ctx.projectId && !calls.length && /\b(price|total|register|cost|precio|cu[aá]nto)\b/.test(t)) calls.push({ name: 'show_register', input: { projectId: ctx.projectId } });
@@ -163,6 +200,9 @@ function describe(a: { tool: string; result: any }): string {
     case 'show_register': return `Total ${money(r.totalCents)} of ${money(r.budgetCents)} budget${r.pending.length ? `; ${r.pending.length} price(s) pending` : ''}.`;
     case 'create_option': return `Option created. Price is unset until you enter it from your spec sheet.`;
     case 'run_warranty_handover': return `${r.generated} registration sheet(s) generated and waiting for signature.`;
+    case 'set_finish_detail': return `Noted on ${r.category}: "${r.note}". Price unchanged — the builder prices any change.`;
+    case 'request_render': return `Rendering queued (${r.renderJobId}).`;
+    case 'run_permit_lien_watch': { const bl = r.filter((f: any) => f.severity === 'block'); return bl.length ? `${bl.length} thing(s) block a draw: ${bl.map((f: any) => f.message).join('; ')}.` : 'Nothing blocks a draw right now.'; }
     default: return 'Done.';
   }
 }

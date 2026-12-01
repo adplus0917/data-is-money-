@@ -13,8 +13,11 @@ import { all, one, run } from '../core/db.ts';
 import { App, HttpError, RawResponse, bad, cents, forbidden, need, newId, now, requireFields, sha256 } from '../core/http.ts';
 import { appendHomeEvent, homeForProject, loadProject, readBlob, tenantSettings } from '../core/repo.ts';
 import { scheduleOf } from './11-schedule.ts';
+import { isLockedProof } from './23-proof.ts';
+import { drawGates } from './25-liens.ts';
 
-interface DrawLine { name: string; taskKeys: string[]; amountCents: number | null }
+// final: the last draw (retainage) — it does not move without the Certificate of Occupancy (G23).
+interface DrawLine { name: string; taskKeys: string[]; amountCents: number | null; final?: boolean }
 interface LoanData { loanNumber: string; borrowerAuthorizationRef: string; draws: DrawLine[] }
 
 function loanFor(c: any, id: string) {
@@ -41,7 +44,9 @@ export function drawEvidence(c: any, loan: any, drawNo: number) {
   const items = all(c.db, 'SELECT id, status, json FROM qc_items WHERE project_id = ? AND tenant_id = ?', loan.project_id, loan.builder_tenant_id)
     .map((r) => ({ id: r.id, status: r.status, ...JSON.parse(r.json) }))
     .filter((i: any) => draw.taskKeys.includes(i.taskKey));
-  const approved = items.filter((i: any) => i.status === 'approved');
+  // Only work proved by a photo LOCKED to this lot and permit counts (G3).
+  const approved = items.filter((i: any) => i.status === 'approved' && isLockedProof(c.db, loan.project_id, i.photoSha256));
+  const approvedUnlocked = items.filter((i: any) => i.status === 'approved' && !isLockedProof(c.db, loan.project_id, i.photoSha256));
   const permit = one(c.db, 'SELECT json FROM permit_packages WHERE project_id = ?', loan.project_id);
   return {
     loanNumber: loan.data.loanNumber, drawNo, drawName: draw.name, amountCents: draw.amountCents,
@@ -53,10 +58,13 @@ export function drawEvidence(c: any, loan: any, drawNo: number) {
       percentVerified: items.length ? Math.round((approved.length / items.length) * 100) : null,
       verified: approved.map((i: any) => ({ item: i.label, photoSha256: i.photoSha256, approvedAt: i.approvedAt })),
       flagged: items.filter((i: any) => i.status === 'flagged').map((i: any) => ({ item: i.label, reason: i.reasonCode })),
+      approvedWithoutLockedProof: approvedUnlocked.map((i: any) => i.label),
       open: items.filter((i: any) => i.status === 'open' || i.status === 'checked').map((i: any) => i.label),
     },
     permit: permit ? (({ status, permitNumber }) => ({ status, permitNumber }))(JSON.parse(permit.json)) : { status: 'none' },
-    method: 'Verified from the platform record: approved price sheet, schedule, and photo-proved checklist items approved by a second person. Not an inspection report.',
+    // No passed inspection, no permit, an open lien or a missing waiver → no draw (G4, G5).
+    gates: drawGates(c.db, loan.project_id, loan.builder_tenant_id, draw.taskKeys, !!draw.final),
+    method: 'Verified from the platform record: approved price sheet, schedule, and checklist items approved by a second person with a photo locked by GPS and time to this lot and permit. Not an inspection report.',
   };
 }
 
@@ -82,7 +90,7 @@ export function mount(app: App) {
     if (!Array.isArray(c.body.draws) || !c.body.draws.length) throw bad('draws must list at least one draw');
     const draws: DrawLine[] = c.body.draws.map((d: any, i: number) => {
       if (!d?.name || !Array.isArray(d.taskKeys) || !d.taskKeys.length) throw bad(`Draw ${i + 1} needs a name and schedule taskKeys`);
-      return { name: String(d.name), taskKeys: d.taskKeys.map(String), amountCents: d.amountCents == null ? null : cents(d.amountCents, `draws[${i}].amountCents`) };
+      return { name: String(d.name), taskKeys: d.taskKeys.map(String), amountCents: d.amountCents == null ? null : cents(d.amountCents, `draws[${i}].amountCents`), final: d.final === true || i === c.body.draws.length - 1 };
     });
     const id = newId('loan');
     const data: LoanData = { loanNumber: String(c.body.loanNumber), borrowerAuthorizationRef: String(c.body.borrowerAuthorizationRef), draws };
@@ -108,6 +116,7 @@ export function mount(app: App) {
     const pending = one(c.db, 'SELECT 1 FROM draw_packages WHERE loan_id = ? AND draw_no = ? AND decision IS NULL', loan.id, n);
     if (pending) throw new HttpError(409, 'A package for this draw is waiting for the lender');
     const ev = drawEvidence(c, loan, n);
+    if (!ev.gates.ok) throw new HttpError(409, 'Draw blocked — no pass, no draw, no pay', ev.gates.flags.filter((f) => f.severity === 'block').map((f) => f.message));
     const body = JSON.stringify(ev);
     const hash = sha256(body);
     const id = newId('draw');
