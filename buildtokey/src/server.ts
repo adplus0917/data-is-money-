@@ -1,5 +1,5 @@
 import { one } from './core/db.ts';
-import { createApp } from './app.ts';
+import { createApp, MODULES } from './app.ts';
 import { seedDemo } from './demo.ts';
 
 const adminKey = process.env.CP_ADMIN_KEY ?? '';
@@ -11,4 +11,4 @@ if (process.env.CP_DEMO === '1' && !one(db, "SELECT 1 FROM tenants WHERE id = 'c
 }
 
 const port = Number(process.env.PORT ?? 3000);
-server.listen(port, () => console.log(`CPH platform — 20 modules — http://localhost:${port}/api/v1/health`));
+server.listen(port, () => console.log(`CPH platform — ${MODULES.length} modules — http://localhost:${port}/api/v1/health`));
