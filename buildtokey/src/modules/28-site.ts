@@ -611,6 +611,8 @@ export function parcelReport(db: any, intel: LandIntel) {
   const sbF = sfact('setback_front_ft'), sbS = sfact('setback_side_ft'), sbR = sfact('setback_rear_ft');
   if (sbF && sbS && sbR) facts.push({ label: 'Setbacks', value: `Front ${sbF.value} ft · rear ${sbR.value} ft · sides ${sbS.value} ft`, source: cite(sbF) });
   else if (rules) facts.push({ label: 'Setbacks', value: `Front ${rules.setbacksFt.front} ft · rear ${rules.setbacksFt.rear} ft · sides ${rules.setbacksFt.side} ft`, source: rulesSource ?? undefined });
+  else if (intel.zoningCode === 'PD') facts.push({ label: 'Setbacks', value: null, source: layer('zoning')?.source ?? undefined, note: 'Zoning is PD (Planned Development): this parcel’s setbacks and standards are set by its own approved planned-development ordinance (City of Tampa), not by the standard district table — so no table numbers are quoted. The district itself is confirmed by the source named here.' });
+  else if (intel.zoningCode) facts.push({ label: 'Setbacks', value: null, source: layer('zoning')?.source ?? undefined, note: `District ${intel.zoningCode} is confirmed by the source named here, but its cited standards are not in the loaded rule pack yet — no numbers are quoted until they are.` });
   else facts.push({ label: 'Setbacks', value: null, note: 'The setback rules for this district are not loaded yet — no source.' });
 
   // The rest of the cited district standards, each with its citation — and an
