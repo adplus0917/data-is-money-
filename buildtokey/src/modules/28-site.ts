@@ -6,6 +6,13 @@
 // Tier prices, included storage and any comparison figures are Miguel's to set in
 // admin (platform_settings) — the code holds none. Checkout records an intent; payment
 // processing connects on Miguel's go (no card data ever touches this server).
+//
+// Public redesign (Miguel, Nov 30 2026): bright coastal look (teal / sky / sea
+// green / sand, light backgrounds), the six platform areas as real navigation
+// with their own landing pages, a Contact page on the same lead flow, and a
+// public "Ask the Brain" chat. The public chat is a SCOPED guide: it answers
+// platform questions from the fixed knowledge below — no tools, no tenant
+// data, no access to the authenticated agent (module 21 stays behind login).
 
 import { all, one, run } from '../core/db.ts';
 import { App, HttpError, bad, newId, now, requireFields } from '../core/http.ts';
@@ -22,47 +29,233 @@ function rateLimit(ip: string) {
   if (list.length >= 5) throw new HttpError(429, 'Too many requests — try again in a minute');
   list.push(t); hits.set(ip, list);
 }
+const chatHits = new Map<string, number[]>();
+function chatRateLimit(ip: string) {
+  const t = Date.now(), list = (chatHits.get(ip) ?? []).filter((x) => t - x < 60_000);
+  if (list.length >= 20) throw new HttpError(429, 'One moment — too many questions at once. Try again in a minute.');
+  list.push(t); chatHits.set(ip, list);
+}
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const TIER_LABEL: Record<string, string> = { free: 'Free', builder: 'Builder', pro: 'Pro', full: 'Full' };
 
-export function renderSite(db: any, mode: string, page: 'home' | 'pricing'): string {
+export type SitePage = 'home' | 'pricing' | 'land' | 'design' | 'build' | 'accounting' | 'permitting' | 'warranty' | 'contact';
+
+// The six areas, in Miguel's confirmed order. Copy rule: only capabilities the
+// platform actually has (modules 01–36) — no invented features, no prices.
+const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; icon: string; title: string; desc: string; points: Array<[string, string]> }> = [
+  {
+    key: 'land', path: '/land', tab: 'Land', grad: 'linear-gradient(135deg,#0e7c86,#38a3d1)', title: 'Land',
+    icon: '<path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+    desc: 'Know the lot before you buy it. BuildToKey checks the parcel against the county’s own records and the municipality’s rules, and tells you what can really be built there.',
+    points: [
+      ['The real parcel', 'Folio, lot size, zoning and flood zone from the county’s records — the same lookup verified live on real Florida parcels.'],
+      ['What fits, what doesn’t', 'Setbacks, lot coverage and buildable area computed from the loaded rules, so the design stage only works with a lot that can hold the house.'],
+      ['Rules with sources', 'Municipal rules are loaded with their sources and never guessed. When no rules are loaded for a city, the platform says so instead of inventing them.'],
+      ['Future use is the moat', 'Zoning, utilities and what the land can become — checked now, not discovered after closing.'],
+    ],
+  },
+  {
+    key: 'design', path: '/design', tab: 'Design & Renderings', grad: 'linear-gradient(135deg,#38a3d1,#7cc4e8)', title: 'Design & Renderings',
+    icon: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4z"/><path d="M13.5 6.5l3 3"/>',
+    desc: 'Design a house that fits the lot it will sit on. Pick from the plan library, see renderings of your choices, and watch one live price sheet — built from the builder’s own numbers.',
+    points: [
+      ['Fits the lot, by construction', 'The fit engine tests each plan against the lot’s deterministic buildable envelope. A plan that fails a setback is named as failing — the engine never fudges it.'],
+      ['Renderings of your design', 'Exterior and room renderings are queued from the actual design and its selections, so what you see is the house being priced.'],
+      ['One honest price sheet', 'Every choice prices from the builder’s own spec sheet. A total stays blank until every line is confirmed — the platform never fills in a price of its own.'],
+      ['Changes are proposed, never silent', 'The built-in agent can propose a change and show its price effect. Nothing applies until a person confirms it.'],
+    ],
+  },
+  {
+    key: 'build', path: '/build', tab: 'Build', grad: 'linear-gradient(135deg,#2fa36b,#0e7c86)', title: 'Build',
+    icon: '<path d="M4 21h16"/><path d="M6 21V10l6-6 6 6v11"/><path d="M10 21v-5h4v5"/>',
+    desc: 'The build runs on verified proof, not phone calls. Schedules move from what is proven on site, and every step is checked against the model before the walls close.',
+    points: [
+      ['Schedules that move themselves', 'Verified progress from site walks recomputes the schedule; affected trades are messaged — due tomorrow, or a no-show with the reason asked.'],
+      ['Proof locked to the lot + permit', 'Photo and 360 evidence is locked to the specific lot and permit with GPS and time, then checked against the design’s own element register.'],
+      ['Purchasing on the same rails', 'Takeoff, orders and deliveries tie back to the same price register the buyer approved — no second set of numbers.'],
+      ['Four build paths, one record', 'Stick, concrete panel, metal or wood panel — the paths branch after the permit issues, and every path writes into the same home record.'],
+    ],
+  },
+  {
+    key: 'accounting', path: '/accounting', tab: 'Accounting', grad: 'linear-gradient(135deg,#e0a83c,#2fa36b)', title: 'Accounting',
+    icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/>',
+    desc: 'Every dollar on the job, in the open. Job costs, bills and draws live next to the price register, and every price change leaves an audit trail.',
+    points: [
+      ['Job costing from the register', 'Costs book against the same lines the buyer approved, so budget vs. actual is one view, not a spreadsheet rebuilt at month end.'],
+      ['A price history that cannot be rewritten', 'Every price change is append-only history — who changed it, when, and from what to what.'],
+      ['Margin you control', 'The builder’s margin is theirs: applied in their numbers, changed only by them, and every change is audited.'],
+      ['Close-out that teaches', 'Finished jobs freeze their real cost per square foot, so the next estimate starts from what building actually cost.'],
+    ],
+  },
+  {
+    key: 'permitting', path: '/permitting', tab: 'Permitting & Lender Proof', grad: 'linear-gradient(135deg,#0e7c86,#2fa36b)', title: 'Permitting & Lender Proof',
+    icon: '<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
+    desc: 'The permitting package is its own full stage — and the proof a lender draws against comes from the same system of record, not from a separate inspection trip.',
+    points: [
+      ['A real permit package', 'The package assembles from the city’s own checklist — site plan, floor plans, elevations, energy calculations, product approvals — each item sourced, with a separate pool permit where the city issues one.'],
+      ['Permitted square footage, locked', 'The permitted plan locks at issuance. Verified built area is compared against it before a draw releases.'],
+      ['Draws against verified work', 'Percent complete is machine-checked against verified field evidence and the frozen register the loan was underwritten on.'],
+      ['The final 5% waits for the CO', 'The last draw releases only with the certificate of occupancy in hand. No front-end money, no draw on promises.'],
+    ],
+  },
+  {
+    key: 'warranty', path: '/warranty', tab: 'Warranty & Service', grad: 'linear-gradient(135deg,#7cc4e8,#e0a83c)', title: 'Warranty & Service',
+    icon: '<path d="M12 20.5s-8-4.9-8-10.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 3.1c0 5.5-8 10.4-8 10.4z"/>',
+    desc: 'The record never stops at move-in. Warranties are registered for the owner, maintenance runs on a calendar like a car’s, and the home’s verified history follows it for life.',
+    points: [
+      ['Warranties registered at handover', 'At closing, the platform registers the AC, appliances and water heater from the as-built equipment list — warranty time starts at registration, not at manufacture.'],
+      ['A maintenance calendar for the house', 'Filters, pressure washing, sealing — due dates seeded from the home’s own products and their life expectancy, with reminders before they lapse.'],
+      ['Local service, plugged in', 'Homeowners book plugged-in local service companies in the platform; the work is written back into the record as a verified event.'],
+      ['Claim your home', 'Own a home that is not in the system yet? Claim it against the county’s parcel records — a person reviews the proof, and a claimed home is never handed to a second claimant.'],
+    ],
+  },
+];
+
+const iconSvg = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+const chatWidget = `
+<div id="brain" class="brain">
+  <div id="brainPanel" class="brain-panel" hidden>
+    <div class="brain-head"><strong>Ask the Brain</strong><span>BuildToKey’s guide — ask about the platform</span></div>
+    <div id="brainLog" class="brain-log"><div class="bm bot">Hi — I’m the Brain. Ask me about Land, Design &amp; Renderings, Build, Accounting, Permitting &amp; Lender Proof, or Warranty &amp; Service.</div></div>
+    <form id="brainForm" class="brain-form"><input id="brainInput" maxlength="500" placeholder="Ask about BuildToKey…" autocomplete="off"><button class="btn pri" type="submit">Ask</button></form>
+  </div>
+  <button id="brainBtn" class="brain-btn" type="button">Ask the Brain</button>
+</div>
+<script>
+{const btn=document.getElementById('brainBtn'),panel=document.getElementById('brainPanel'),log=document.getElementById('brainLog'),form=document.getElementById('brainForm'),input=document.getElementById('brainInput');
+btn.addEventListener('click',()=>{panel.hidden=!panel.hidden;if(!panel.hidden)input.focus();});
+const add=(cls,text)=>{const d=document.createElement('div');d.className='bm '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;};
+form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;add('me',q);input.value='';try{const r=await fetch('/api/v1/public/brain-chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q})});const j=await r.json();add('bot',r.ok?j.answer:(j.error||'Something went wrong — try the Contact page.'));}catch(_){add('bot','I could not answer just now — please try the Contact page.');}});}
+</script>`;
+
+// ---------- Public Brain: scoped platform Q&A (no tools, no tenant data) ----------
+const BRAIN_TOPICS: Array<{ re: RegExp; answer: string }> = [
+  { re: /price|pricing|cost|how much|package|tier|subscription/, answer: 'Packages and what each one includes are on the Pricing page. Prices are set at launch by the company — I don’t quote figures here, and the platform itself never invents a price: every number on a project comes from the builder’s own spec sheet.' },
+  { re: /land|lot|parcel|zoning|flood|setback|acre|buildable/, answer: 'Land is step one. BuildToKey checks the parcel against the county’s own records — folio, lot size, zoning, flood zone — and the municipality’s loaded rules for setbacks and buildable area, then says what can really be built there. Rules are always shown with their sources, never guessed. See the Land page for the full picture.' },
+  { re: /design|render|plan|floor ?plan|studio|configur/, answer: 'In Design & Renderings you pick a plan that the fit engine has tested against your lot’s buildable envelope, see renderings of the actual design, and price every choice on one live sheet from the builder’s own numbers. The total stays blank until every line is confirmed. See the Design & Renderings page.' },
+  { re: /build|construct|schedule|photo|360|proof|progress/, answer: 'During the Build, photo and 360 evidence is locked to the lot and permit and checked against the design’s element register. Verified progress moves the schedule automatically and messages the affected trades. See the Build page.' },
+  { re: /account|billing|invoice|margin|budget|job cost/, answer: 'Accounting books every cost against the same price register the buyer approved — budget vs. actual in one view, an append-only price history, and the builder’s margin under the builder’s control. See the Accounting page.' },
+  { re: /permit|lender|draw|loan|inspect|certificate of occupancy|\bco\b|bank/, answer: 'Permitting is its own stage: the package assembles from the city’s own checklist. For lenders, draws are checked against verified work and the frozen register — permitted square footage is locked at issuance, and the final 5% releases only with the certificate of occupancy in hand. See Permitting & Lender Proof.' },
+  { re: /warrant|service|maintenance|filter|pressure wash|repair/, answer: 'After move-in, the platform registers the home’s equipment warranties at handover, runs a maintenance calendar (filters, pressure washing, sealing) with reminders, and lets the owner book plugged-in local service companies — the work is written back into the home’s record. See Warranty & Service.' },
+  { re: /record|history|carfax|resale|sell my|claim/, answer: 'Every home gets a lifelong record, born the moment its price register freezes: permits, inspections, verified photos, equipment and service history. Owners can claim an existing home against county parcel records, and can share a timed, identity-free resale report generated from the verified record.' },
+  { re: /sign ?up|get started|join|start|account|register/, answer: 'Use “Get started” on the Pricing page to request access, or the Contact page and the team will set you up. Homeowners, builders and lenders each get their own view of the same record.' },
+  { re: /contact|human|person|call|email|phone|talk/, answer: 'You can reach the team through the Contact page — leave your name, email and what you need, and it goes straight to the team’s lead list.' },
+  { re: /data|privacy|who owns|sell.*data|secure/, answer: 'Project data belongs to the project’s own people: builders keep their prices and margin, homeowners keep their home’s record. The platform’s learning uses anonymized patterns only — never a builder’s identity or prices.' },
+  { re: /who|what is buildtokey|about/, answer: 'BuildToKey is one platform from land to keys: it checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, runs the build on verified proof, handles permitting and lender proof, and keeps the home’s record for life — warranty and service included.' },
+  { re: /hello|hi|hey|hola/, answer: 'Hi — ask me anything about how BuildToKey works: Land, Design & Renderings, Build, Accounting, Permitting & Lender Proof, or Warranty & Service.' },
+];
+const BRAIN_FALLBACK = 'I answer questions about the BuildToKey platform — Land, Design & Renderings, Build, Accounting, Permitting & Lender Proof, and Warranty & Service. For anything else, the Contact page reaches the team directly.';
+
+export function brainAnswer(raw: unknown): string {
+  const q = String(raw ?? '').slice(0, 500).trim();
+  if (!q) return 'Ask me anything about how BuildToKey works.';
+  // Public guide never takes personal details in chat — send those to Contact.
+  if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(q) || /(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/.test(q))
+    return 'Please don’t put personal details in this chat — the Contact page is the safe way to reach the team, and they’ll come back to you directly.';
+  const t = q.toLowerCase();
+  for (const topic of BRAIN_TOPICS) if (topic.re.test(t)) return topic.answer;
+  return BRAIN_FALLBACK;
+}
+
+export function renderSite(db: any, mode: string, page: SitePage): string {
   const cfg = siteConfig(db);
   const priv = mode !== 'public';
   const price = (t: string) => t === 'free' ? 'Free' : cfg.tiers?.[t]?.offered === false ? `<small>${esc(cfg.tiers[t].note ?? 'Coming soon')}</small>` : cfg.tiers?.[t]?.monthlyCents != null ? `$${Math.round(cfg.tiers[t].monthlyCents / 100).toLocaleString('en-US')}<small>/month</small>` : '<small>Price at launch</small>';
   const storage = (t: string) => cfg.tiers?.[t]?.includedGb != null ? `${cfg.tiers[t].includedGb} GB storage included` : 'Storage included — amount at launch';
-  const body = priv
-    ? `<section class="hero"><h1>${esc(cfg.brand)}</h1><p>Private test site. Access is by invitation.</p><p><a class="btn pri" href="/app">Sign in</a></p></section>`
-    : page === 'pricing'
-      ? `<section class="band"><h1>Pricing</h1><div class="tiers">${TIERS.map((t) => `<div class="tier"><h2>${TIER_LABEL[t]}</h2><p class="p">${price(t)}</p><p>${esc(storage(t))}</p><ul>${({ free: ['Land check for any address', 'Design your house on the real lot', 'Your home’s lifetime record'], builder: ['Land check + lot fit', 'Live price sheet with your prices', 'Signed approvals + records'], pro: ['Everything in Builder', 'Takeoff, purchasing + accounting', 'Permits, schedule + site photo proof'], full: ['Everything in Pro', 'Built-in agent + learning', 'Homeowner logins, warranty + lender access'] } as any)[t].map((x: string) => `<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>
-         <h2 id="start">Get started</h2><form id="f" class="form"><input name="name" placeholder="Your name" required><input name="email" type="email" placeholder="Email" required><input name="company" placeholder="Company"><select name="tier">${TIERS.map((t) => `<option value="${t}">${TIER_LABEL[t]}</option>`).join('')}</select><textarea name="message" placeholder="How many homes a year?"></textarea><button class="btn pri" type="submit">Request access</button><p id="m" role="status"></p></form></section>`
-      : `<section class="hero"><h1>From land to keys,<br>one honest price.</h1><p>${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p><a class="btn pri" href="/pricing#start">Get started</a> <a class="btn" href="/app">Sign in</a></p></section>
-         <section class="band doors"><div><h2>Homeowners</h2><p>Know what you can build before you buy, see every price before you pick it, and keep your home’s full history.</p></div><div><h2>Builders</h2><p>Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin.</p></div><div><h2>Lenders</h2><p>Draws released against verified work, with the schedule and the reasons in plain view.</p></div></section>`;
+
+  const leadForm = (id: string, withTier: boolean, msgPlaceholder: string) => `<form id="${id}" class="form"><input name="name" placeholder="Your name" required><input name="email" type="email" placeholder="Email" required><input name="company" placeholder="Company">${withTier ? `<select name="tier">${TIERS.map((t) => `<option value="${t}">${TIER_LABEL[t]}</option>`).join('')}</select>` : `<input type="hidden" name="tier" value="free">`}<textarea name="message" placeholder="${msgPlaceholder}"></textarea><button class="btn pri" type="submit">${withTier ? 'Request access' : 'Send to the team'}</button><p id="${id}m" role="status"></p></form>`;
+  const leadScript = (id: string, okMsg: string) => `<script>{const f=document.getElementById('${id}');f.addEventListener('submit',async(e)=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const r=await fetch('/api/v1/public/checkout-intent',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});const j=await r.json();document.getElementById('${id}m').textContent=r.ok?'${okMsg}':(j.error||'Something went wrong');});}</script>`;
+
+  const areaTiles = `<div class="tiles">${AREAS.map((a) => `<a class="tile" href="${a.path}"><span class="tile-art" style="background:${a.grad}">${iconSvg(a.icon)}</span><span class="tile-body"><strong>${esc(a.tab)}</strong><span>${esc(a.points[0][0])} — ${esc(a.points[0][1].split('.')[0].toLowerCase())}.</span></span></a>`).join('')}</div>`;
+
+  let body: string;
+  let pageTitle: string;
+  let pageDesc: string;
+  let pageUrl = 'https://buildtokey.com/';
+  if (priv) {
+    body = `<section class="hero"><h1>${esc(cfg.brand)}</h1><p>Private test site. Access is by invitation.</p><p><a class="btn pri" href="/app">Sign in</a></p></section>`;
+    pageTitle = `${cfg.brand}`;
+    pageDesc = '';
+  } else if (page === 'pricing') {
+    pageTitle = `Pricing — ${cfg.brand}`;
+    pageDesc = 'BuildToKey packages: land check and lot fit, a live price sheet with the builder’s own prices, permits, schedule, site photo proof, and the home’s lifetime record.';
+    pageUrl = 'https://buildtokey.com/pricing';
+    body = `<section class="band"><h1>Pricing</h1><div class="tiers">${TIERS.map((t) => `<div class="tier"><h2>${TIER_LABEL[t]}</h2><p class="p">${price(t)}</p><p>${esc(storage(t))}</p><ul>${({ free: ['Land check for any address', 'Design your house on the real lot', 'Your home’s lifetime record'], builder: ['Land check + lot fit', 'Live price sheet with your prices', 'Signed approvals + records'], pro: ['Everything in Builder', 'Takeoff, purchasing + accounting', 'Permits, schedule + site photo proof'], full: ['Everything in Pro', 'Built-in agent + learning', 'Homeowner logins, warranty + lender access'] } as any)[t].map((x: string) => `<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>
+         <h2 id="start">Get started</h2>${leadForm('f', true, 'How many homes a year?')}</section>`;
+  } else if (page === 'contact') {
+    pageTitle = `Contact us — ${cfg.brand}`;
+    pageDesc = 'Contact the BuildToKey team — homeowners, builders and lenders.';
+    pageUrl = 'https://buildtokey.com/contact';
+    body = `<section class="band"><h1>Contact us</h1><p class="lede">Homeowner, builder or lender — tell us what you need and it goes straight to the team.</p>${leadForm('cf', false, 'How can we help?')}</section>`;
+  } else if (page === 'home') {
+    pageTitle = `${cfg.brand} — From land to keys, one honest price`;
+    pageDesc = 'BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.';
+    body = `<section class="hero"><p class="kicker">Land · Design · Build · Accounting · Permits · Warranty</p><h1>From land to keys,<br>one honest price.</h1><p>${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p><a class="btn pri" href="/pricing#start">Get started</a> <a class="btn" href="/contact">Contact us</a> <a class="btn" href="/app">Sign in</a></p></section>
+         <section class="band"><h2 class="band-h">Everything in one place</h2>${areaTiles}</section>
+         <section class="band doors"><div><h2>Homeowners</h2><p>Know what you can build before you buy, see every price before you pick it, and keep your home’s full history.</p></div><div><h2>Builders</h2><p>Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin.</p></div><div><h2>Lenders</h2><p>Draws released against verified work, with the schedule and the reasons in plain view.</p></div></section>
+         <section class="band cta"><h2>Start with the land.</h2><p>Every home in BuildToKey starts with a parcel check — what the lot is, what the rules allow, what can really be built.</p><p><a class="btn pri" href="/land">See how Land works</a></p></section>`;
+  } else {
+    const a = AREAS.find((x) => x.key === page)!;
+    pageTitle = `${a.tab} — ${cfg.brand}`;
+    pageDesc = a.desc;
+    pageUrl = `https://buildtokey.com${a.path}`;
+    body = `<section class="hero area-hero" style="background:${a.grad}"><span class="hero-icon">${iconSvg(a.icon)}</span><h1>${esc(a.tab)}</h1><p>${esc(a.desc)}</p><p><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a></p></section>
+         <section class="band"><div class="points">${a.points.map(([h, p]) => `<div class="point"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
+         <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
+  }
   // SEO head (public mode only — private mode keeps the bare noindex head).
   // Copy rule: title/description reuse only words already on the page itself.
   const seo = priv ? '<meta name="robots" content="noindex, nofollow">' : (() => {
     const brand = esc(cfg.brand);
-    const title = page === 'pricing' ? `Pricing — ${brand}` : `${brand} — From land to keys, one honest price`;
-    const desc = page === 'pricing'
-      ? 'BuildToKey packages: land check and lot fit, a live price sheet with the builder’s own prices, permits, schedule, site photo proof, and the home’s lifetime record.'
-      : 'BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.';
-    const url = page === 'pricing' ? 'https://buildtokey.com/pricing' : 'https://buildtokey.com/';
-    return `<title>${title}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${url}">`
-      + `<meta property="og:type" content="website"><meta property="og:site_name" content="${brand}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}">`
-      + `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}">`;
+    return `<title>${esc(pageTitle)}</title><meta name="description" content="${esc(pageDesc)}"><link rel="canonical" href="${pageUrl}">`
+      + `<meta property="og:type" content="website"><meta property="og:site_name" content="${brand}"><meta property="og:title" content="${esc(pageTitle)}"><meta property="og:description" content="${esc(pageDesc)}"><meta property="og:url" content="${pageUrl}">`
+      + `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(pageTitle)}"><meta name="twitter:description" content="${esc(pageDesc)}">`;
   })();
+  const nav = priv ? '' : `<div class="strip"></div><nav class="tabs" aria-label="Platform areas">${AREAS.map((a) => `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a></nav>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${seo}${priv ? `<title>${esc(cfg.brand)}</title>` : ''}
-<style>:root{color-scheme:light dark;--bg:light-dark(#fff,#0e171d);--ink:light-dark(#14202b,#e6edf0);--mute:light-dark(#5a6772,#9aa9b3);--line:light-dark(#d5dde2,#2a3a44);--blue:light-dark(#1d5fd1,#74a6ff)}*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
-header{display:flex;justify-content:space-between;align-items:center;padding:16px max(5vw,16px);border-bottom:2px solid var(--ink)}header a{color:inherit;text-decoration:none;font-weight:700}nav a{margin-left:18px;font-weight:600}
-.hero{padding:clamp(48px,9vw,120px) max(5vw,16px);max-width:1100px}.hero h1{font-size:clamp(38px,6vw,64px);line-height:1.04;margin:0 0 16px;letter-spacing:-.02em}.hero p{max-width:640px;color:var(--mute)}
-.band{padding:clamp(28px,5vw,64px) max(5vw,16px);border-top:1px solid var(--line)}.doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:28px}
-.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:8px;border:1.5px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;background:var(--bg);font-size:16px;cursor:pointer}.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
-.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:16px 0 32px}.tier{border:2px solid var(--line);border-radius:10px;padding:18px}.tier .p{font-size:32px;font-weight:700;margin:4px 0}.tier small{font-size:15px;color:var(--mute);font-weight:500}
-.form{display:grid;gap:10px;max-width:520px}.form input,.form select,.form textarea{font:16px system-ui;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1px solid var(--line)}</style></head>
-<body><header><a href="/">${esc(cfg.brand)}</a><nav>${priv ? '' : '<a href="/pricing">Pricing</a>'}<a href="/app">Sign in</a></nav></header>${body}
-<footer>© ${new Date().getFullYear()} ${esc(cfg.brand)}</footer>
-${!priv && page === 'pricing' ? `<script>{const f=document.getElementById('f');f.addEventListener('submit',async(e)=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const r=await fetch('/api/v1/public/checkout-intent',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});const j=await r.json();document.getElementById('m').textContent=r.ok?'Thanks — we will contact you to set up your account.':(j.error||'Something went wrong');});}</script>` : ''}</body></html>`;
+<style>:root{color-scheme:light;--bg:#f6faf8;--surface:#fff;--ink:#0e2f36;--mute:#52707a;--line:#d8e8e2;--teal:#0e7c86;--sea:#2fa36b;--sky:#38a3d1;--sand:#f2e7c9}*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
+.strip{height:6px;background:linear-gradient(90deg,var(--teal),var(--sky),var(--sea),#e0a83c)}
+header.site{background:var(--surface);border-bottom:1px solid var(--line);padding:14px max(5vw,16px) 0}
+.brandrow{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.brand{color:var(--ink);text-decoration:none;font-weight:800;font-size:24px;letter-spacing:-.01em}.brand small{display:block;font-weight:600;font-size:13.5px;color:var(--teal);letter-spacing:0}
+.signin{white-space:nowrap}
+nav.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-top:12px}
+nav.tabs a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:9px 13px;border-radius:9px 9px 0 0;border:1px solid transparent;border-bottom:none}
+nav.tabs a:hover{background:#eef7f2}
+nav.tabs a.on{background:var(--bg);border-color:var(--line);color:var(--teal)}
+.hero{padding:clamp(44px,8vw,96px) max(5vw,16px);max-width:1100px}.hero h1{font-size:clamp(38px,6vw,64px);line-height:1.04;margin:0 0 16px;letter-spacing:-.02em}.hero p{max-width:640px;color:var(--mute)}
+.hero .kicker{font-weight:700;color:var(--teal);letter-spacing:.06em;text-transform:uppercase;font-size:13px;margin:0 0 14px}
+.area-hero{max-width:none;color:#fff}.area-hero p{color:#eafaf5;max-width:720px}.area-hero h1{color:#fff}
+.hero-icon{display:inline-flex;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,.18);align-items:center;justify-content:center;margin-bottom:18px}.hero-icon svg{width:32px;height:32px}
+.band{padding:clamp(28px,5vw,56px) max(5vw,16px);border-top:1px solid var(--line)}.band-h{margin:0 0 20px;font-size:26px}
+.lede{max-width:640px;color:var(--mute)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.tile{display:flex;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;text-decoration:none;color:var(--ink);align-items:flex-start}
+.tile:hover{border-color:var(--teal)}
+.tile-art{flex:0 0 54px;width:54px;height:54px;border-radius:12px;display:flex;align-items:center;justify-content:center}.tile-art svg{width:29px;height:29px}
+.tile-body strong{display:block;font-size:17px;margin-bottom:2px}.tile-body span{color:var(--mute);font-size:14.5px;line-height:1.4;display:block}
+.points{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.point{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}.point h3{margin:0 0 6px;font-size:18px;color:var(--teal)}.point p{margin:0;color:var(--mute)}
+.doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:28px}.doors>div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}.doors h2{margin-top:0;color:var(--teal)}.doors p{color:var(--mute);margin-bottom:0}
+.cta{background:linear-gradient(120deg,#e8f6f0,#e3f2fb)}.cta h2{margin-top:0}.cta p{color:var(--mute);max-width:640px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:9px;border:1.5px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;background:var(--surface);font-size:16px;cursor:pointer}.btn.pri{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn.light{background:#fff;border-color:#fff;color:var(--teal)}.btn.light-ghost{background:transparent;border-color:rgba(255,255,255,.75);color:#fff}
+.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:16px 0 32px}.tier{background:var(--surface);border:2px solid var(--line);border-radius:12px;padding:18px}.tier .p{font-size:32px;font-weight:700;margin:4px 0}.tier small{font-size:15px;color:var(--mute);font-weight:500}
+.form{display:grid;gap:10px;max-width:520px}.form input,.form select,.form textarea{font:16px system-ui;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
+footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1px solid var(--line);background:var(--surface)}
+.brain{position:fixed;right:18px;bottom:18px;z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.brain-btn{background:linear-gradient(120deg,var(--teal),var(--sea));color:#fff;border:none;border-radius:999px;padding:13px 20px;font:600 15.5px system-ui;cursor:pointer;box-shadow:0 8px 22px rgba(14,124,134,.35)}
+.brain-panel{width:min(350px,calc(100vw - 36px));background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 44px rgba(14,47,54,.22);overflow:hidden}
+.brain-head{background:linear-gradient(120deg,var(--teal),var(--sky));color:#fff;padding:12px 16px}.brain-head strong{display:block;font-size:16px}.brain-head span{font-size:13px;opacity:.92}
+.brain-log{max-height:320px;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.bm{padding:9px 12px;border-radius:12px;font-size:14.5px;line-height:1.45;max-width:88%}.bm.bot{background:#eef7f2;align-self:flex-start}.bm.me{background:var(--teal);color:#fff;align-self:flex-end}
+.brain-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.brain-form input{flex:1;font:15px system-ui;min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:9px}
+</style></head>
+<body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to keys, one honest price.</small></a><a class="btn pri signin" href="/app">Sign in</a></div>${nav}</header>${body}
+<footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to keys, one honest price.</footer>
+${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${priv ? '' : chatWidget}</body></html>`;
 }
 
 export function mount(app: App) {
@@ -83,6 +276,15 @@ export function mount(app: App) {
       name: String(c.body.name).slice(0, 120), email: String(c.body.email).slice(0, 200).toLowerCase(), company: String(c.body.company ?? '').slice(0, 200),
       tier: c.body.tier, message: String(c.body.message ?? '').slice(0, 2000) }), now());
     return { received: true, next: 'We will contact you to activate your account.' };
+  });
+
+  // Public Brain chat — scoped platform Q&A only (see brainAnswer). No tools,
+  // no tenant data, no writes; rate-limited per IP.
+  app.post('/public/brain-chat', 'public', (c) => {
+    if (process.env.CP_SITE_MODE !== 'public') throw new HttpError(403, 'Chat opens at public launch');
+    chatRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
+    requireFields(c.body, ['question']);
+    return { answer: brainAnswer(c.body.question) };
   });
 
   // Miguel's decisions live here, not in code: tier prices, included storage, overage price.
