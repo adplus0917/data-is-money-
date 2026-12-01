@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.ts';
 import { seedDemo } from '../src/demo.ts';
+import { stage3 } from './helpers/stage3.ts';
 
 const ADMIN = 'test-admin-key-0123456789';
 
@@ -29,7 +30,7 @@ async function boot(dir: string) {
   return { ...a, call };
 }
 
-test('all 22 modules, land to keys to lifetime record', async (t) => {
+test('all modules, land to keys to lifetime record', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'cph-'));
   let s = await boot(dir);
   const { ownerKey } = seedDemo(s.db);
@@ -40,7 +41,7 @@ test('all 22 modules, land to keys to lifetime record', async (t) => {
   await agree(O, 'brain_learning');
 
   await t.test('health + auth', async () => {
-    assert.equal(ok(await s.call(null, 'GET', '/health')).modules, 22);
+    assert.equal(ok(await s.call(null, 'GET', '/health')).modules, 36);
     assert.equal((await s.call(null, 'GET', '/lots')).status, 401);
     assert.equal((await s.call('cpk_wrong', 'GET', '/lots')).status, 401);
   });
@@ -286,6 +287,8 @@ test('all 22 modules, land to keys to lifetime record', async (t) => {
     assert.equal((await s.call(O, 'POST', `/projects/${pid}/permit-package/seal`, { licenseNumber: 'x', sealedDesignSha256: photoSha })).status, 403, 'builder cannot seal');
     const sealed = await upload(engKey, 'structural-sealed.pdf', 'SEALED WIND DESIGN');
     assert.equal(ok(await s.call(engKey, 'POST', `/projects/${pid}/permit-package/seal`, { licenseNumber: 'PE00000', sealedDesignSha256: sealed.sha256 })).status, 'sealed');
+    assert.equal((await s.call(O, 'POST', `/projects/${pid}/permit-package/submitted`, { portalReference: 'PORTAL-123' })).status, 409, 'no civil/truss/energy seals, no submission');
+    await stage3({ call: s.call, admin: ADMIN, owner: O, engKey, engId, pid, parcelId: 'p-a', tag: 'pt' });
     ok(await s.call(O, 'POST', `/projects/${pid}/permit-package/submitted`, { portalReference: 'PORTAL-123' }));
     assert.equal(ok(await s.call(O, 'POST', `/projects/${pid}/permit-package/decision`, { result: 'issued', permitNumber: 'BLD-1' })).status, 'issued');
   });
@@ -387,7 +390,7 @@ test('all 22 modules, land to keys to lifetime record', async (t) => {
     const LK = lender.owner.apiKey;
     await agree(LK);
     const body = { lenderTenantId: lender.tenantId, loanNumber: 'CL-1001', borrowerAuthorizationRef: 'Signed borrower authorization (test)',
-      draws: [{ name: 'Foundation + structure', taskKeys: ['foundation', 'structure'], amountCents: null }, { name: 'Trim + stairs', taskKeys: ['interior_trim'], amountCents: null }] };
+      draws: [{ name: 'Foundation + structure', taskKeys: ['foundation', 'structure'], amountCents: null }, { name: 'Trim + stairs', taskKeys: ['interior_trim'], amountCents: null }, { name: 'Final (retainage)', taskKeys: ['interior_trim'], amountCents: null }] };
     const off = await s.call(O, 'POST', `/projects/${pid}/loans`, body);
     assert.equal(off.status, 403, 'channel is off by default');
     assert.equal((await s.call(ADMIN, 'PUT', '/admin/tenants/coastal-pointe/lender-channel', { enabled: true })).status, 400, 'needs a counsel review reference');
@@ -400,11 +403,20 @@ test('all 22 modules, land to keys to lifetime record', async (t) => {
     const d1 = ok(await s.call(LK, 'GET', `/loans/${loan.id}/draws/1/evidence`));
     assert.ok(d1.evidence.flagged.some((f: any) => f.reason === 'missing'), 'the missing framing shows up');
     assert.ok(d1.tasks.find((t: any) => t.key === 'structure').delays.some((d: any) => d.reason.includes('helmet walk')), 'delay reasons travel with the draw');
+    // No pass, no draw, no pay: without the city's inspection list the draw is blocked.
+    const blocked = await s.call(O, 'POST', `/loans/${loan.id}/draws/2/issue`, {});
+    assert.equal(blocked.status, 409);
+    assert.match(JSON.stringify(blocked.json), /no pass, no draw/);
+    const muni = ok(await s.call(O, 'GET', '/parcels/p-a/intel')).parcel.municipalityId;
+    ok(await s.call(ADMIN, 'POST', '/admin/municipal-inspections', { municipalityId: muni, source: 'TEST list', sourceAsOf: '2026-11-01', verified: true,
+      inspections: [{ code: 'trim', name: 'Final trim', taskKeys: ['interior_trim'] }, { code: 'footing', name: 'Footing', taskKeys: ['foundation'] }] }));
+    ok(await s.call(O, 'POST', `/projects/${pid}/inspections/init`, {}));
+    assert.equal((await s.call(O, 'POST', `/loans/${loan.id}/draws/2/issue`, {})).status, 409, 'inspection not passed yet');
+    ok(await s.call(O, 'POST', `/projects/${pid}/inspections/trim/result`, { result: 'passed', cityRecordRef: 'TPA-INSP-1', inspectedOn: '2026-11-20' }));
     const iss = ok(await s.call(O, 'POST', `/loans/${loan.id}/draws/2/issue`, {}));
-    assert.equal(iss.package.evidence.percentVerified, 100);
+    assert.equal(iss.package.evidence.percentVerified, 0, 'a QC video is not a GPS-locked photo — it does not count');
+    assert.ok(iss.package.evidence.approvedWithoutLockedProof.length >= 1);
     assert.equal((await s.call(O, 'POST', `/loans/${loan.id}/draws/2/issue`, {})).status, 409, 'one package waits at a time');
-    const photo = iss.package.evidence.verified[0].photoSha256;
-    assert.equal((await s.call(LK, 'GET', `/loans/${loan.id}/proofs/${photo}`)).status, 200);
     assert.equal((await s.call(LK, 'GET', `/loans/${loan.id}/proofs/${'0'.repeat(64)}`)).status, 404);
     assert.equal((await s.call(O, 'POST', `/loans/${loan.id}/draws/2/decision`, { decision: 'approved' })).status, 403, 'only the lender decides');
     ok(await s.call(LK, 'POST', `/loans/${loan.id}/draws/2/decision`, { decision: 'approved', note: 'Released' }));
