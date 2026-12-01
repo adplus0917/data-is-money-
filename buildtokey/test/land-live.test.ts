@@ -35,6 +35,14 @@ const ROUTES: Record<string, any> = {
   'hazards.fema.gov': feat({ FLD_ZONE: 'X', ZONE_SUBTY: 'AREA OF MINIMAL FLOOD HAZARD', STATIC_BFE: -9999 }),
   'city-limits.test': NONE,
   'city-zoning.test': feat({ ZONE: 'RS-60', DESC: 'Residential Single Family' }),
+  // Seeded Dec 1, 2026: City of Tampa GIS utility service areas + the
+  // Tampa-network mains used by the nearest-main lookup (no mains near
+  // the test parcel in the recorded responses).
+  'UtilityWater/MapServer/1': feat({ SERVICEBY: 'City of Tampa Water Service Area' }),
+  'UtilitySewer/MapServer/7': feat({ SERVICEBY: 'City of Tampa Sewer Service Area' }),
+  'UtilitySewer/MapServer/6': NONE,
+  'UtilitySewer/MapServer/5': NONE,
+  'COT_WATER': NONE,
   'water.test': feat({ UTILITY: 'County Water' }),
   'flu.test': feat({ FLU: 'R-6' }),
   'codecases.test': NONE,
@@ -65,7 +73,8 @@ test('nationwide land intelligence: most specific source wins, every layer repor
     const by = (l: any[]) => Object.fromEntries(l.map((x: any) => [x.layer, x]));
     assert.equal(by(cov).flood.level, 'county');
     assert.equal(by(cov).zoning.level, 'municipality');
-    assert.equal(by(cov).water_service.source, null);
+    assert.equal(by(cov).water_service.source, 'Water Service Area — City of Tampa GIS (OpenData/UtilityWater)', 'utility service areas seeded Dec 1, 2026');
+    assert.equal(by(cov).sewer_service.source, 'Sewer Service Area — City of Tampa GIS (OpenData/UtilitySewer)');
     cov = (await call(O, 'GET', '/land/coverage?state=TX&county=travis')).json.layers;
     assert.equal(by(cov).flood.level, 'national', 'FEMA NFHL covers every state');
     assert.equal(by(cov).parcel.source, null);
@@ -77,7 +86,8 @@ test('nationwide land intelligence: most specific source wins, every layer repor
     assert.equal(look.floodZone, 'AE');
     assert.equal(look.baseFloodElevationFt, 9);
     assert.equal(look.zoningCode, null, 'the unincorporated-county zoning layer is not used when the jurisdiction is unknown');
-    assert.ok(look.completeness.missing.includes('water_service'));
+    assert.ok(!look.completeness.missing.includes('water_service'), 'water service area source is seeded (Dec 1, 2026)');
+    assert.ok(look.completeness.missing.includes('future_land_use'));
     const need = await call(O, 'POST', '/land/import', { state: 'FL', county: 'hillsborough', folio: '0026923068', area: 'odessa' });
     assert.equal(need.status, 422);
     let imp = await call(O, 'POST', '/land/import', { state: 'FL', county: 'hillsborough', folio: '0026923068', area: 'odessa', municipalityId: 'hillsborough-unincorporated' });
@@ -104,7 +114,7 @@ test('nationwide land intelligence: most specific source wins, every layer repor
     assert.equal(it.water, 'public');
     assert.equal(it.futureLandUse, 'R-6');
     assert.equal(it.codeEnforcementOpenCases, 0);
-    assert.equal(it.completeness.found, 7, 'everything but sewer answered');
+    assert.equal(it.completeness.found, 8, 'every layer answered (sewer service area seeded Dec 1, 2026)');
 
     // Inside city limits → the CITY's zoning source answers, never the county's.
     fakeNet({ 'city-limits.test': feat({ MUNI: 'Tampa' }), 'codecases.test': { features: [{ attributes: { CASE: 'CE-1' } }, { attributes: { CASE: 'CE-2' } }] } });

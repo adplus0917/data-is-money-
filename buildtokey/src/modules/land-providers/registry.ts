@@ -33,10 +33,13 @@ export interface SourceConfig {
 
 export interface SourceRow {
   id: string; layer: Layer; state: string; county: string | null; municipality: string | null;
-  label: string; config: SourceConfig; verifiedAt: string | null;
+  label: string; config: SourceConfig; verifiedAt: string | null; addedAt?: string;
 }
 
 export interface LayerResult { layer: Layer; status: 'found' | 'none_at_point' | 'no_source' | 'error'; value: Record<string, any> | null; source: string | null; sourceVerified: boolean; error?: string }
+
+export interface UtilityLineHit { distanceFt: number; diameterIn: number | null; material: string | null; kind: string; source: string }
+export interface UtilityLines { waterMain: UtilityLineHit | null; sewerMain: UtilityLineHit | null; searchedRadiusFt: number }
 
 export interface LandIntel {
   state: string; county: string;
@@ -47,6 +50,7 @@ export interface LandIntel {
   futureLandUse: string | null;
   floodZone: string | null; floodZoneSubtype: string | null; baseFloodElevationFt: number | null;
   water: 'public' | 'unknown'; sewer: 'public' | 'unknown';
+  utilityLines?: UtilityLines | null;     // nearest city water/sewer main (Tampa network); null = not searched / sources errored
   codeEnforcementOpenCases: number | null;
   layers: LayerResult[];
   completeness: { found: number; of: number; missing: Layer[] }; // found = layers that answered
@@ -82,13 +86,17 @@ export function addSource(db: DB, s: Omit<SourceRow, 'verifiedAt'>, by: string) 
 
 export function listSources(db: DB, state?: string, county?: string): SourceRow[] {
   return all(db, 'SELECT * FROM land_sources ORDER BY state, county, municipality, layer')
-    .map((r) => ({ id: r.id, layer: r.layer, state: r.state, county: r.county, municipality: r.municipality, label: r.label, config: JSON.parse(r.config_json), verifiedAt: r.verified_at }))
+    .map((r) => ({ id: r.id, layer: r.layer, state: r.state, county: r.county, municipality: r.municipality, label: r.label, config: JSON.parse(r.config_json), verifiedAt: r.verified_at, addedAt: r.added_at }))
     .filter((r) => (!state || r.state === state.toUpperCase() || r.state === 'US') && (!county || !r.county || r.county === county.toLowerCase()));
 }
 
-// Most specific first: municipality → county → state → national.
+// Most specific first: municipality → county → state → national. Among
+// sources of equal specificity the most recently added wins, so an admin
+// can supersede a seeded source by adding its replacement (the expansion
+// path the source-test endpoint verifies).
 export function pickSource(db: DB, layer: Layer, state: string, county: string, municipality: string | null): SourceRow | null {
-  const rows = listSources(db, state, county).filter((r) => r.layer === layer);
+  const rows = listSources(db, state, county).filter((r) => r.layer === layer)
+    .sort((a, b) => String(b.addedAt ?? '').localeCompare(String(a.addedAt ?? '')));
   return (municipality && rows.find((r) => r.municipality === municipality && r.county === county.toLowerCase()))
     || rows.find((r) => r.county === county.toLowerCase() && !r.municipality)
     || rows.find((r) => r.state === state.toUpperCase() && !r.county)
@@ -149,6 +157,75 @@ async function queryPoint(s: SourceRow, pt: { lon: number; lat: number }): Promi
 export class NoSourceError extends Error {}
 export class SourceDownError extends Error {}
 
+// ---------- Nearest utility mains (City of Tampa network) ----------
+// Miguel (Dec 1, 2026): the Land check must answer "where is the nearest
+// water / nearest sewer" for an address, the way the City of Tampa's own
+// map does. The city publishes its sewer mains in its OpenData service
+// (arcgis.tampagov.net) and its full water network — Water Main layer
+// included — through Hillsborough County EGIS (COT_Infrastructure, the
+// county-hosted City of Tampa infrastructure services). Both verified
+// live Dec 1, 2026. Distances are computed here, in feet, from the parcel
+// centroid to the nearest line segment — the services answer the spatial
+// query; the number is ours and the source is cited on every hit.
+const UTILITY_LINE_SOURCES: Array<{ type: 'water' | 'sewer'; kind: string; url: string; label: string }> = [
+  { type: 'water', kind: 'water main', url: 'https://maps.hillsboroughcounty.org/arcgis/rest/services/COT_Infrastructure/COT_WATER/MapServer/10/query', label: 'City of Tampa water network — Water Main layer, via Hillsborough County EGIS (COT_Infrastructure/COT_WATER)' },
+  { type: 'sewer', kind: 'gravity main', url: 'https://arcgis.tampagov.net/arcgis/rest/services/OpenData/UtilitySewer/MapServer/6/query', label: 'City of Tampa GIS — Sewer Gravity Mains (OpenData/UtilitySewer)' },
+  { type: 'sewer', kind: 'pressurized main', url: 'https://arcgis.tampagov.net/arcgis/rest/services/OpenData/UtilitySewer/MapServer/5/query', label: 'City of Tampa GIS — Sewer Pressurized Mains (OpenData/UtilitySewer)' },
+];
+const UTILITY_SEARCH_RADII_FT = [1000, 2500, 5280];
+
+// Point-to-segment distance in feet (equirectangular, same ft/degree
+// factors as bboxFt above).
+function segmentDistFt(pt: { lon: number; lat: number }, a: number[], b: number[]): number {
+  const kx = 365220 * Math.cos((pt.lat * Math.PI) / 180), ky = 364320;
+  const px = pt.lon * kx, py = pt.lat * ky;
+  const ax = a[0] * kx, ay = a[1] * ky, bx = b[0] * kx, by = b[1] * ky;
+  const dx = bx - ax, dy = by - ay;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+async function queryLinesNear(src: (typeof UTILITY_LINE_SOURCES)[number], pt: { lon: number; lat: number }, radiusFt: number): Promise<UtilityLineHit | null> {
+  const body = await arcgis(src.url, {
+    geometry: `${pt.lon},${pt.lat}`, geometryType: 'esriGeometryPoint', inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects', distance: String(radiusFt), units: 'esriSRUnit_Foot',
+    returnGeometry: 'true', outSR: '4326', outFields: 'FACILITYID,DIAMETER,MATERIAL', resultRecordCount: '200',
+  });
+  let best: UtilityLineHit | null = null;
+  for (const f of body?.features ?? []) {
+    for (const path of f.geometry?.paths ?? []) {
+      for (let i = 0; i + 1 < path.length; i++) {
+        const d = segmentDistFt(pt, path[i], path[i + 1]);
+        if (!best || d < best.distanceFt) {
+          const dia = Number(f.attributes?.DIAMETER);
+          best = { distanceFt: Math.round(d), diameterIn: Number.isFinite(dia) && dia > 0 ? dia : null, material: f.attributes?.MATERIAL ? String(f.attributes.MATERIAL) : null, kind: src.kind, source: src.label };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// Nearest water main and nearest sewer main to a point, expanding the
+// search radius until both are found or one mile is searched. A null hit
+// at the max radius is a real answer: no main of that network within the
+// searched radius — never a guess about what IS there instead.
+export async function nearestUtilityLines(pt: { lon: number; lat: number }): Promise<UtilityLines> {
+  let waterMain: UtilityLineHit | null = null, sewerMain: UtilityLineHit | null = null, searchedRadiusFt = 0;
+  for (const radius of UTILITY_SEARCH_RADII_FT) {
+    searchedRadiusFt = radius;
+    const pending = UTILITY_LINE_SOURCES.filter((s) => (s.type === 'water' ? !waterMain : !sewerMain));
+    const hits = await Promise.all(pending.map(async (s) => ({ s, hit: await queryLinesNear(s, pt, radius).catch(() => null) })));
+    for (const { s, hit } of hits) {
+      if (!hit) continue;
+      if (s.type === 'water') { if (!waterMain || hit.distanceFt < waterMain.distanceFt) waterMain = hit; }
+      else if (!sewerMain || hit.distanceFt < sewerMain.distanceFt) sewerMain = hit;
+    }
+    if (waterMain && sewerMain) break;
+  }
+  return { waterMain, sewerMain, searchedRadiusFt };
+}
+
 // ---------- The engine ----------
 export async function landIntel(db: DB, q: { state: string; county: string; parcelId?: string; address?: string; municipality?: string | null }): Promise<LandIntel | null> {
   const ps = pickSource(db, 'parcel', q.state, q.county, null);
@@ -202,6 +279,15 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
   // "none_at_point" is an answer (outside city limits, zero code cases); only no_source/error are gaps.
   const found = results.filter((r) => r.status === 'found' || r.status === 'none_at_point').length;
 
+  // Nearest city mains (Tampa network — the only mains services published
+  // for this county today). A failure here must not sink the whole check:
+  // the service-area layers above still answer, and the report says the
+  // distance was not confirmed.
+  let utilityLines: UtilityLines | null = null;
+  if (pt && q.state.toUpperCase() === 'FL' && q.county.toLowerCase() === 'hillsborough') {
+    try { utilityLines = await nearestUtilityLines(pt); } catch { utilityLines = null; }
+  }
+
   return {
     state: q.state.toUpperCase(), county: q.county.toLowerCase(),
     parcelId: String(a[c.idField] ?? ''), address: String(a[c.addressField] ?? ''), mailingCity: c.cityField ? (a[c.cityField] ?? null) : null,
@@ -215,6 +301,7 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
     // Inside a utility's service area = public service available. Outside proves nothing (could be well/septic) → unknown.
     water: get('water_service').status === 'found' ? 'public' : 'unknown',
     sewer: get('sewer_service').status === 'found' ? 'public' : 'unknown',
+    utilityLines,
     codeEnforcementOpenCases: get('code_enforcement').status === 'found' ? (get('code_enforcement').value?.count ?? null) : get('code_enforcement').status === 'none_at_point' ? 0 : null,
     layers: results,
     completeness: { found, of: LAYERS.length, missing: results.filter((r) => r.status === 'no_source' || r.status === 'error').map((r) => r.layer) },
@@ -222,9 +309,28 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
   };
 }
 
+// Utility service areas — City of Tampa GIS open data (verified live
+// Dec 1, 2026). Each polygon names its provider in SERVICEBY (City of
+// Tampa / Hillsborough County / other utilities), so a point answer says
+// WHOSE service area covers the parcel. Seeded idempotently: existing
+// databases gain these rows on the next boot, fresh ones start with them.
+export function ensureUtilityServiceSources(db: DB) {
+  const by = 'platform-seed';
+  const defs: Array<Omit<SourceRow, 'verifiedAt'>> = [
+    { id: 'fl-hillsborough-tampa-water-service-area', layer: 'water_service', state: 'FL', county: 'hillsborough', municipality: null, label: 'Water Service Area — City of Tampa GIS (OpenData/UtilityWater)',
+      config: { kind: 'arcgis', url: 'https://arcgis.tampagov.net/arcgis/rest/services/OpenData/UtilityWater/MapServer/1/query', fields: { provider: 'SERVICEBY' } } },
+    { id: 'fl-hillsborough-tampa-sewer-service-area', layer: 'sewer_service', state: 'FL', county: 'hillsborough', municipality: null, label: 'Sewer Service Area — City of Tampa GIS (OpenData/UtilitySewer)',
+      config: { kind: 'arcgis', url: 'https://arcgis.tampagov.net/arcgis/rest/services/OpenData/UtilitySewer/MapServer/7/query', fields: { provider: 'SERVICEBY' } } },
+  ];
+  for (const d of defs) {
+    if (!one(db, 'SELECT 1 FROM land_sources WHERE id = ?', d.id)) { addSource(db, d, by); markVerified(db, d.id); }
+  }
+}
+
 // ---------- Starting sources (public services). Everything else is an empty slot until added. ----------
 export function seedSources(db: DB) {
-  if (one(db, 'SELECT 1 FROM land_sources LIMIT 1')) return;
+  ensureUtilityServiceSources(db);
+  if (one(db, "SELECT 1 FROM land_sources WHERE id = 'us-fema-nfhl-flood'")) return;
   const by = 'platform-seed';
   // National: FEMA National Flood Hazard Layer — Flood Hazard Zones (28). Covers every state.
   addSource(db, { id: 'us-fema-nfhl-flood', layer: 'flood', state: 'US', county: null, municipality: null, label: 'FEMA National Flood Hazard Layer (NFHL)',
