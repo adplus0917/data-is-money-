@@ -7,6 +7,11 @@
      POST /api/feedback               the feedback box on every step
    ============================================================ */
 (() => {
+/* Affiliate ref (Idea #16): a visitor arriving via /screen?ref=CODE
+   keeps that code for the session, and it rides along on the lead so
+   the server can stamp it permanently (first touch — the server
+   never overwrites an existing stamp). */
+const DP_REF = (() => { try { const r = new URLSearchParams(location.search).get("ref"); if (r && /^[A-Za-z0-9][A-Za-z0-9_-]{3,19}$/.test(r.trim())) sessionStorage.setItem("dp_ref", r.trim().toUpperCase()); return sessionStorage.getItem("dp_ref") || ""; } catch (e) { return ""; } })();
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const usd = n => "$" + Math.round(n).toLocaleString("en-US");
@@ -119,7 +124,7 @@ const API = {
     return this.post("/api/submissions", { answers, contact, manifest: L().man.map((_, i) => a.man.includes(i)), lang, ...(bookingId ? { booking_id: bookingId } : {}) });
   },
   book(body) { return this.post("/api/bookings", body); },
-  lead(body) { return this.post("/api/leads", { ...body, ...(window.__dpTurnstileToken ? { turnstileToken: window.__dpTurnstileToken } : {}) }); },
+  lead(body) { return this.post("/api/leads", { ...body, ...(DP_REF ? { ref: DP_REF } : {}), ...(window.__dpTurnstileToken ? { turnstileToken: window.__dpTurnstileToken } : {}) }); },
   async upload(folio, token, file) {
     const fd = new FormData(); fd.append("files", file);
     const r = await fetch(`/api/submissions/${encodeURIComponent(folio)}/samples`, { method: "POST", headers: { "X-Upload-Token": token }, body: fd });

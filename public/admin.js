@@ -39,6 +39,11 @@ const API = {
   contactMessages() { return this.call("GET", "/api/admin/contact-messages"); },
   bookings() { return this.call("GET", "/api/admin/bookings"); },
   leads() { return this.call("GET", "/api/admin/console/leads"); },
+  affiliates() { return this.call("GET", "/api/admin/console/affiliates"); },
+  affiliateDetail(id) { return this.call("GET", "/api/admin/console/affiliates/" + encodeURIComponent(id) + "/detail"); },
+  affiliateCloseDeal(body) { return this.call("POST", "/api/admin/console/affiliates/deals", body); },
+  affiliatePayout(body) { return this.call("POST", "/api/admin/console/affiliates/payouts", body); },
+  affiliatePayoutPay(id) { return this.call("POST", "/api/admin/console/affiliates/payouts/" + encodeURIComponent(id) + "/pay", {}); },
   staffList() { return this.call("GET", "/api/admin/staff"); },
   setLead(id, patch) { return this.call("PATCH", "/api/admin/console/leads/" + encodeURIComponent(id), patch); },
   setStatus(folio, status) { return this.call("PATCH", "/api/admin/submissions/" + encodeURIComponent(folio), { status }); },
@@ -48,10 +53,11 @@ const API = {
 
 let signedIn = false, rows = [], frows = [], crows = [], mrows = [], brows = [], lrows = [], srows = [], tab = "subs", timer = null, err = "", vaultOn = false;
 let leadScoreFilter = "", leadSort = "score", crmTier = "", crmSort = "score";
+let affrows = [], affDetail = null; // Affiliates tab (Idea #16): its own tab, never mixed into leads/CRM
 fetch("/api/config").then(r => r.json()).then(j => { vaultOn = !!j.vault; if (signedIn) render(); }).catch(() => {});
 
 async function load() {
-  try { [rows, frows, crows, mrows, brows, lrows, srows] = await Promise.all([API.submissions(), API.feedback(), API.chats(), API.contactMessages(), API.bookings(), API.leads(), API.staffList().catch(() => [])]); if (vaultOn && tab === "vault") await VAULT_TAB.load(); err = ""; }
+  try { [rows, frows, crows, mrows, brows, lrows, srows] = await Promise.all([API.submissions(), API.feedback(), API.chats(), API.contactMessages(), API.bookings(), API.leads(), API.staffList().catch(() => [])]); if (vaultOn && tab === "vault") await VAULT_TAB.load(); if (tab === "aff") { affrows = await API.affiliates().catch(() => []); if (affDetail) affDetail = await API.affiliateDetail(affDetail.affiliate.id).catch(() => affDetail); } err = ""; }
   catch (e) { if (e.status === 401) { signedIn = false; clearInterval(timer); } else err = L().netErr; }
   render();
 }
@@ -67,7 +73,7 @@ function panelHTML() {
   const l = L();
   const dt = x => { const d = new Date(x); return isNaN(d) ? "—" : d.toLocaleString(lang === "es" ? "es-US" : "en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
   const pipe = rows.filter(r => r.status !== "Pagado").reduce((s, r) => s + (+r.estimate_high || 0), 0);
-  const tbs = [["subs", l.tabSubs], ["fb", l.tabFb], ["chats", l.tabChats], ["contact", l.tabContact], ["bookings", l.tabBookings], ["leads", l.tabLeads], ["crm", l.tabCRM], ...(vaultOn ? [["vault", VAULT_TAB.label(lang)]] : []), ["how", l.tabHow], ["eng", l.tabEng]].map(([k, t]) => `<button type="button" class="pill" data-tab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("");
+  const tbs = [["subs", l.tabSubs], ["fb", l.tabFb], ["chats", l.tabChats], ["contact", l.tabContact], ["bookings", l.tabBookings], ["leads", l.tabLeads], ["crm", l.tabCRM], ["aff", l.admTabAff], ...(vaultOn ? [["vault", VAULT_TAB.label(lang)]] : []), ["how", l.tabHow], ["eng", l.tabEng]].map(([k, t]) => `<button type="button" class="pill" data-tab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("");
   let body = "";
   if (tab === "subs") body = `<div class="nav" style="margin:0 0 14px"><a class="btn" href="/api/admin/export.csv">${l.exCsv}</a><a class="btn" href="/api/admin/export.csv?table=feedback">CSV · ${l.tabFb}</a><a class="btn" href="/api/admin/export.json">${l.exJson}</a></div>` +
     (rows.length ? `<div class="scroll"><table class="stack"><thead><tr>${l.cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>
@@ -112,7 +118,7 @@ function panelHTML() {
     body = controls + (shown.length ? `<div class="scroll"><table class="stack"><thead><tr>${l.leadCols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${shown.map(x => `<tr>
       <td style="white-space:nowrap">${dt(x.created_at)}</td>
       <td class="n"><b>${esc(x.lead_score ?? "—")}</b></td>
-      <td>${esc(x.name)}</td><td>${esc(x.company_name)}</td><td>${esc(x.phone || "—")}</td><td>${esc(x.email)}</td>
+      <td>${esc(x.name)}</td><td>${esc(x.company_name)}${x.affiliate_code ? `<br><span class="sub">ref · ${esc(x.affiliate_code)}</span>` : ""}</td><td>${esc(x.phone || "—")}</td><td>${esc(x.email)}</td>
       <td>${esc(lab("industry", x.industry))}</td><td>${esc(lab("authority", x.data_authority))}</td><td>${esc(lab("empband", x.employee_band))}</td><td>${esc(lab("yearsband", x.years_band))}</td><td>${esc(lab("position", x.position))}</td>
       <td>${esc(lab("leadsource", x.source))}</td>
       <td><select data-leadassign="${esc(x.id)}" aria-label="Assignee"><option value="" ${!x.assigned_to ? "selected" : ""}>${esc(l.leadUnassigned)}</option>${srows.map(s => `<option value="${esc(s.email)}" ${x.assigned_to === s.email ? "selected" : ""}>${esc(s.name || s.email)}</option>`).join("")}</select></td>
@@ -134,11 +140,43 @@ function panelHTML() {
     body = controlsC + (shownC.length ? `<div class="scroll"><table class="stack"><thead><tr>${l.crmCols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${shownC.map(x => { const c = x.crm || {}; return `<tr>
       <td class="n"><b>${esc(x.lead_score ?? "—")}</b></td>
       <td style="white-space:nowrap">${esc(c.folio || "—")}</td>
-      <td>${esc(x.company_name)}</td><td>${esc(x.name)}</td><td>${esc(x.phone || "—")}</td><td>${esc(x.email)}</td>
+      <td>${esc(x.company_name)}${x.affiliate_code ? `<br><span class="sub">ref · ${esc(x.affiliate_code)}</span>` : ""}</td><td>${esc(x.name)}</td><td>${esc(x.phone || "—")}</td><td>${esc(x.email)}</td>
       <td>${esc(lab("industry", x.industry))}</td><td>${esc(lab("empband", x.employee_band))}</td><td>${esc(lab("yearsband", x.years_band))}</td>
       <td class="n">${c.worth_low != null ? esc(usd(c.worth_low) + " – " + usd(c.worth_high)) : "—"}</td>
       <td>${c.booked ? `${esc(l.crmBooked)} · ${esc(bkDayC(c.appt_date))} · ${esc(l.bkAfternoonH)}` : esc(l.crmNotBooked)}</td>
       <td style="white-space:nowrap">${dt(x.created_at)}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="sub">${l.crmEmpty}</p>`);
+  }
+  if (tab === "aff") {
+    // Affiliates tab (Idea #16, Miguel's direction Nov 30 2026):
+    // affiliates live HERE, in their own tab — not mixed into the
+    // leads/CRM tabs. The list opens one affiliate's whole world:
+    // code, link, stamped leads, closed deals, accruals, payouts.
+    const mc = c => usd(Number(c || 0) / 100);
+    if (!affDetail) {
+      body = `<h3 style="font-size:20px">${esc(l.admAffTitle)}</h3>` + (affrows.length ? `<div class="scroll"><table class="stack"><thead><tr>${l.admAffCols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${affrows.map(a => `<tr>
+        <td><button type="button" class="pill" data-affopen="${esc(a.id)}"><b>${esc(a.code)}</b></button></td><td>${esc(a.name)}</td><td>${esc(a.email)}</td>
+        <td class="n">${esc(a.leads_count ?? 0)}</td><td class="n">${esc(a.closed_deals ?? 0)}</td>
+        <td class="n">${esc(mc(a.accrued_cents))}</td><td class="n">${esc(mc(a.payable_cents))}</td><td class="n">${esc(mc(a.paid_cents))}</td>
+        <td style="white-space:nowrap">${dt(a.created_at)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">${l.admAffEmpty}</p>`);
+    } else {
+      const a = affDetail.affiliate, T = affDetail.totals || {};
+      const leadOpts = affDetail.leads.map(x => `<option value="${esc(x.id)}">${esc(x.company_name || x.name)} · ${dt(x.created_at)}</option>`).join("");
+      body = `<div class="nav" style="margin:0 0 14px"><button type="button" class="pill" data-affback>${esc(l.admAffBack)}</button></div>
+      <h3 style="font-size:20px">${esc(a.name)} · <span style="color:var(--gold,#c9a227)">${esc(a.code)}</span></h3>
+      <p class="sub">${esc(a.email)} · ${esc(affDetail.link)}</p>
+      <div class="kpis"><div><b>${esc(T.leads_count ?? 0)}</b><span>${esc(l.affLeads)}</span></div><div><b>${esc(T.closed_deals ?? 0)}</b><span>${esc(l.affClosed)}</span></div><div><b>${esc(mc(T.accrued_cents))}</b><span>${esc(l.affAccrued)}</span></div><div><b>${esc(mc(T.payable_cents))}</b><span>${esc(l.affPayable)}</span></div><div><b>${esc(mc(T.paid_cents))}</b><span>${esc(l.affPaid)}</span></div></div>
+      <h3>${esc(l.admAffLeads)}</h3>` + (affDetail.leads.length ? `<div class="scroll"><table class="stack"><thead><tr><th>${esc(l.leadCols[0])}</th><th>${esc(l.leadCols[3])}</th><th>${esc(l.leadCols[2])}</th><th>${esc(l.leadCols[13])}</th></tr></thead><tbody>${affDetail.leads.map(x => `<tr><td style="white-space:nowrap">${dt(x.created_at)}</td><td>${esc(x.company_name)}</td><td>${esc(x.name)}</td><td>${esc(x.status)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">${l.admAffNoLeads}</p>`) + `
+      <h3>${esc(l.admAffDeals)}</h3>` + (affDetail.deals.length ? `<div class="scroll"><table class="stack"><thead><tr><th>${esc(l.admAffGross)}</th><th>${esc(l.admAffSeller)}</th><th>${esc(l.admAffData)}</th><th>${esc(l.admAffCut)}</th><th>${esc(l.admAffNet)}</th></tr></thead><tbody>${affDetail.deals.map(d => `<tr><td class="n">${esc(mc(d.gross_cents))}</td><td class="n">${esc(mc(d.seller_cents))}</td><td class="n">${esc(mc(d.data_share_cents))}</td><td class="n">${esc(mc(d.affiliate_cents))}</td><td class="n">${esc(mc(d.data_net_cents))}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">${l.admAffNoDeals}</p>`) + `
+      <form id="affClose" class="card" style="margin-top:14px"><h3>${esc(l.admAffClose)}</h3>
+        <div class="f"><label>${esc(l.admAffLeads)}</label><select id="affLeadSel">${leadOpts}</select></div>
+        <div class="f"><label>${esc(l.admAffAmount)}</label><input id="affAmt" type="number" min="1" step="0.01" required></div>
+        <div class="f"><label>${esc(l.admAffPaidAt)}</label><input id="affPaidAt" type="date"></div>
+        <div class="f"><label>${esc(l.admAffNote)}</label><input id="affNote"></div>
+        <div class="nav"><button class="btn go" type="submit">${esc(l.admAffCloseBtn)}</button></div></form>
+      <h3>${esc(l.admAffPayouts)}</h3>` + (affDetail.payouts.length ? `<div class="scroll"><table class="stack"><tbody>${affDetail.payouts.map(p => `<tr><td>${esc(p.period_month)}</td><td class="n">${esc(mc(p.total_cents))}</td><td>${esc(p.status)}</td><td>${p.status === "pending" ? `<button type="button" class="pill" data-affpay="${esc(p.id)}">${esc(l.admAffPayBtn)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">—</p>`) + `
+      <form id="affPayout" class="card" style="margin-top:14px"><div class="f"><label>${esc(l.admAffPayoutMonth)}</label><input id="affMonth" placeholder="YYYY-MM" required></div>
+        <div class="nav"><button class="btn go" type="submit">${esc(l.admAffPayoutBtn)}</button></div></form>`;
+    }
   }
   if (tab === "vault") body = VAULT_TAB.render(lang);
   if (tab === "how") body = `<h3 style="font-size:20px">${l.pipeT}</h3><div class="hg">${l.pipe.map((h, n) => `<div><i>${n + 1}</i><h3>${h[0]}</h3><p>${h[1]}</p></div>`).join("")}</div>`;
@@ -176,13 +214,25 @@ new MutationObserver(() => { for (const c of document.querySelectorAll(".stack t
 document.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.lang) { lang = b.dataset.lang; try { localStorage.setItem("dp.lang", lang) } catch (x) {} render(); return; }
-  if (b.dataset.tab) { tab = b.dataset.tab; render(); if (tab === "vault") { await VAULT_TAB.load(); render(); } return; }
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); if (tab === "vault") { await VAULT_TAB.load(); render(); } if (tab === "aff") { await load(); } return; }
+  if (b.dataset.affopen) { try { affDetail = await API.affiliateDetail(b.dataset.affopen); } catch (x) { err = L().netErr; } render(); return; }
+  if (b.dataset.affback !== undefined) { affDetail = null; await load(); return; }
+  if (b.dataset.affpay) { b.disabled = true; try { await API.affiliatePayoutPay(b.dataset.affpay); await load(); } catch (x) { err = L().netErr; render(); } return; }
   if (b.dataset.bkzoom) { b.disabled = true; try { await API.zoomBooking(b.dataset.bkzoom); await load(); } catch (x) { err = L().netErr; render(); } return; }
   if (tab === "vault" && await VAULT_TAB.handle(e, lang)) { render(); return; }
   if (b.id === "logout") { await API.logout().catch(() => {}); signedIn = false; clearInterval(timer); render(); }
 });
 document.addEventListener("submit", async e => {
   if (tab === "vault" && e.target.id !== "login") { e.preventDefault(); if (await VAULT_TAB.handle(e, lang)) render(); return; }
+  if (e.target.id === "affClose" || e.target.id === "affPayout") {
+    e.preventDefault();
+    try {
+      if (e.target.id === "affClose") await API.affiliateCloseDeal({ lead_id: Number($("affLeadSel").value), amount: Number($("affAmt").value), paid_at: $("affPaidAt").value || undefined, note: $("affNote").value || undefined });
+      else await API.affiliatePayout({ affiliate_id: affDetail.affiliate.id, month: $("affMonth").value.trim() });
+      err = ""; await load();
+    } catch (x) { err = x.message || L().netErr; render(); }
+    return;
+  }
   if (e.target.id !== "login") return;
   e.preventDefault();
   try { await API.login($("pw").value); signedIn = true; err = ""; await load(); timer = setInterval(load, 30000); }

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Affiliates — Data Is Money</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #0d0f12; color: #e8e6df; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid #262a30; }
+  header .brand { font-weight: 700; letter-spacing: .02em; }
+  header .brand span { color: #c9a227; }
+  header .langs button { margin-left: 6px; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px; }
+  .card { background: #15181d; border: 1px solid #262a30; border-radius: 12px; padding: 18px; margin-bottom: 14px; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 6px 0 10px; }
+  h2 { font-size: 18px; margin: 0 0 10px; }
+  .gold { color: #c9a227; }
+  label { display: block; font-size: 13px; color: #a7a396; margin: 10px 0 4px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #333842; background: #0d0f12; color: #e8e6df; }
+  button { background: #c9a227; color: #141414; border: 0; border-radius: 8px; padding: 10px 18px; font-weight: 700; cursor: pointer; }
+  button.ghost { background: transparent; color: #a7a396; border: 1px solid #333842; font-weight: 600; }
+  button.small { padding: 5px 12px; font-size: 13px; }
+  .err { color: #ff8a7a; font-size: 14px; min-height: 18px; }
+  .muted { color: #a7a396; font-size: 13px; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .step b { color: #c9a227; font-size: 20px; display: block; margin-bottom: 4px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+  .stat b { font-size: 22px; display: block; }
+  .stat span { color: #a7a396; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid #20242a; font-size: 14px; }
+  .linkbox { display: flex; gap: 8px; } .linkbox input { flex: 1; }
+  .hidden { display: none; }
+  .ftc { border-color: #c9a227; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">DATA <span>IS MONEY</span> · Affiliates</div>
+  <div class="langs"><button class="ghost small" id="langEn">EN</button><button class="ghost small" id="langEs">ES</button></div>
+</header>
+<main>
+  <!-- Public pitch (Miguel's copy, Nov 30 2026) -->
+  <section id="pitch">
+    <h1 data-i="affH1"></h1>
+    <p data-i="affSub"></p>
+    <div class="card">
+      <h2 data-i="affHowT"></h2>
+      <div class="steps">
+        <div class="step"><b>1</b><span data-step="0"></span></div>
+        <div class="step"><b>2</b><span data-step="1"></span></div>
+        <div class="step"><b>3</b><span data-step="2"></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i="affSplitT"></h2>
+      <p data-i="affSplit" style="font-size:17px"></p>
+      <p class="gold" data-i="affPromise" style="font-weight:600"></p>
+      <p class="muted" data-i="affW9"></p>
+    </div>
+    <div class="card ftc"><p class="muted" data-i="affFtc" style="margin:0"></p></div>
+  </section>
+
+  <!-- Auth: signup / login -->
+  <section id="authCard" class="card">
+    <div id="signupBox">
+      <h2 data-i="affCta"></h2>
+      <label data-i="affName"></label><input id="suName" autocomplete="name">
+      <label data-i="affEmail"></label><input id="suEmail" type="email" autocomplete="email">
+      <label data-i="affPass"></label><input id="suPass" type="password" autocomplete="new-password">
+      <label data-i="affCode"></label><input id="suCode" autocomplete="off" style="text-transform:uppercase">
+      <p class="muted" data-i="affCodeHint"></p>
+      <p class="err" id="suErr"></p>
+      <button id="suBtn" data-i="affSignup"></button>
+      <p class="muted"><span data-i="affHave"></span> <a href="#" id="toLogin" class="gold" data-i="affLogin"></a></p>
+    </div>
+    <div id="loginBox" class="hidden">
+      <h2 data-i="affLogin"></h2>
+      <label data-i="affEmail"></label><input id="liEmail" type="email" autocomplete="email">
+      <label data-i="affPass"></label><input id="liPass" type="password" autocomplete="current-password">
+      <p class="err" id="liErr"></p>
+      <button id="liBtn" data-i="affLogin"></button>
+      <p class="muted"><span data-i="affNew"></span> <a href="#" id="toSignup" class="gold" data-i="affCta"></a></p>
+    </div>
+  </section>
+
+  <!-- Dashboard -->
+  <section id="dash" class="hidden">
+    <div class="card">
+      <h2><span data-i="affYourCode"></span>: <span class="gold" id="dCode"></span></h2>
+      <label data-i="affYourLink"></label>
+      <div class="linkbox"><input id="dLink" readonly><button class="small" id="dCopy" data-i="affCopy"></button></div>
+      <p class="muted" data-i="affFtc"></p>
+    </div>
+    <div class="stats">
+      <div class="card stat"><b id="dLeads">0</b><span data-i="affLeads"></span></div>
+      <div class="card stat"><b id="dClosed">0</b><span data-i="affClosed"></span></div>
+      <div class="card stat"><b id="dAccrued">$0</b><span data-i="affAccrued"></span></div>
+      <div class="card stat"><b id="dPayable">$0</b><span data-i="affPayable"></span></div>
+      <div class="card stat"><b id="dPaid">$0</b><span data-i="affPaid"></span></div>
+    </div>
+    <div class="card"><h2 data-i="affRecentLeads"></h2><div id="dLeadRows"></div></div>
+    <div class="card"><h2 data-i="affPayouts"></h2><div id="dPayoutRows"></div></div>
+    <button class="ghost" id="dLogout" data-i="affLogout"></button>
+  </section>
+</main>
+<script src="/i18n.js"></script>
+<script src="/affiliate.js"></script>
+</body>
+</html>

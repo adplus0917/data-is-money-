@@ -111,18 +111,40 @@ function postgres(url) {
       return rows;
     },
     /* ----- funnel leads (qualifier questionnaire → CRM calling list) ----- */
+    // Affiliate stamp (Idea #16): a ref code resolves to a real, active
+    // affiliate at creation and is written ONCE. Nothing ever updates it
+    // afterwards (updateLead's whitelist excludes it on purpose).
+    async resolveAffiliate(code) {
+      const c = String(code || "").trim().toUpperCase();
+      if (!/^[A-Z0-9][A-Z0-9_-]{3,19}$/.test(c)) return null;
+      const { rows } = await pool.query(`SELECT id, code FROM affiliates WHERE code=$1 AND active=true`, [c]);
+      return rows[0] || null;
+    },
     async createLead(l) {
+      const aff = l.affiliate_code ? await this.resolveAffiliate(l.affiliate_code) : null;
       const { rows: [r] } = await pool.query(
-        `INSERT INTO leads (source, name, company_name, email, phone, website, industry, data_authority, employee_band, years_band, position, lang, lead_score)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+        `INSERT INTO leads (source, name, company_name, email, phone, website, industry, data_authority, employee_band, years_band, position, lang, lead_score, affiliate_code, affiliate_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
         [l.source || "site_gate", l.name, l.company_name, l.email, l.phone || null, l.website || null,
          l.industry || null, l.data_authority || null, l.employee_band || null, l.years_band || null, l.position || null, l.lang || null,
-         scoreLead(l)]);
+         scoreLead(l), aff ? aff.code : null, aff ? aff.id : null]);
       return r;
+    },
+    // First-touch stamp for a lead captured without a ref that later
+    // proves to carry one: writes ONLY when the stamp is still empty.
+    async stampLeadAffiliate(id, code) {
+      const aff = await this.resolveAffiliate(code);
+      if (!aff) return null;
+      const { rows: [r] } = await pool.query(
+        `UPDATE leads SET affiliate_code=$2, affiliate_id=$3 WHERE id=$1 AND affiliate_code IS NULL RETURNING *`, [id, aff.code, aff.id]);
+      if (r) return r;
+      const { rows } = await pool.query(`SELECT * FROM leads WHERE id=$1`, [id]);
+      return rows[0] || null;
     },
     async listLeads(f = {}) {
       const where = [], v = [];
       if (f.status) { v.push(f.status); where.push(`l.status=$${v.length}`); }
+      if (f.affiliate_code) { v.push(String(f.affiliate_code).toUpperCase()); where.push(`l.affiliate_code=$${v.length}`); }
       if (f.unassigned) where.push(`l.assigned_to IS NULL`);
       else if (f.assigned_to) { v.push(f.assigned_to); where.push(`l.assigned_to=$${v.length}`); }
       const { rows } = await pool.query(
@@ -173,6 +195,124 @@ function postgres(url) {
          WHERE id = (SELECT id FROM leads WHERE lower(email)=lower($1) AND status <> 'booked' ORDER BY created_at DESC LIMIT 1)
          RETURNING *`, [email, bookingId, actor || "funnel"]);
       return r || null;
+    },
+    /* ----- DATA affiliate program (Idea #16, Nov 30 2026) -----
+       Self-service affiliate accounts, the close-only accrual ledger
+       and monthly payout records. Record-keeping only: no money moves
+       through this layer. Split math lives in server/affiliate.js. */
+    async createAffiliate(a) {
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO affiliates (id, name, email, password_hash, code, w9_on_file) VALUES ($1,$2,$3,$4,$5,$6)
+         RETURNING id, name, email, code, active, w9_on_file, created_at`,
+        [a.id, a.name, String(a.email).toLowerCase(), a.password_hash, a.code, !!a.w9_on_file]);
+      return r;
+    },
+    async getAffiliateByEmail(email) {
+      const { rows } = await pool.query(`SELECT * FROM affiliates WHERE email=$1`, [String(email || "").toLowerCase()]);
+      return rows[0] || null;
+    },
+    async getAffiliateByCode(code) {
+      const { rows } = await pool.query(`SELECT * FROM affiliates WHERE code=$1`, [String(code || "").toUpperCase()]);
+      return rows[0] || null;
+    },
+    async getAffiliateById(id) {
+      const { rows } = await pool.query(`SELECT * FROM affiliates WHERE id=$1`, [id]);
+      return rows[0] || null;
+    },
+    async listAffiliates() {
+      const { rows } = await pool.query(
+        `SELECT a.id, a.name, a.email, a.code, a.active, a.w9_on_file, a.created_at,
+           (SELECT count(*)::int FROM leads l WHERE l.affiliate_id=a.id) AS leads_count,
+           (SELECT count(*)::int FROM affiliate_deals d WHERE d.affiliate_id=a.id) AS closed_deals,
+           (SELECT coalesce(sum(amount_cents),0)::bigint FROM affiliate_accruals ac WHERE ac.affiliate_id=a.id AND ac.status='accrued') AS accrued_cents,
+           (SELECT coalesce(sum(amount_cents),0)::bigint FROM affiliate_accruals ac WHERE ac.affiliate_id=a.id AND ac.status='payable') AS payable_cents,
+           (SELECT coalesce(sum(amount_cents),0)::bigint FROM affiliate_accruals ac WHERE ac.affiliate_id=a.id AND ac.status='paid') AS paid_cents
+         FROM affiliates a ORDER BY a.created_at`);
+      return rows.map(r => ({ ...r, accrued_cents: Number(r.accrued_cents), payable_cents: Number(r.payable_cents), paid_cents: Number(r.paid_cents) }));
+    },
+    async affiliateTotals(id) {
+      const { rows: [r] } = await pool.query(
+        `SELECT
+           (SELECT count(*)::int FROM leads WHERE affiliate_id=$1) AS leads_count,
+           (SELECT count(*)::int FROM affiliate_deals WHERE affiliate_id=$1) AS closed_deals,
+           (SELECT coalesce(sum(amount_cents),0)::bigint FROM affiliate_accruals WHERE affiliate_id=$1 AND status='accrued') AS accrued_cents,
+           (SELECT coalesce(sum(amount_cents),0)::bigint FROM affiliate_accruals WHERE affiliate_id=$1 AND status='payable') AS payable_cents,
+           (SELECT coalesce(sum(amount_cents),0)::bigint FROM affiliate_accruals WHERE affiliate_id=$1 AND status='paid') AS paid_cents`, [id]);
+      return { leads_count: r.leads_count, closed_deals: r.closed_deals, accrued_cents: Number(r.accrued_cents), payable_cents: Number(r.payable_cents), paid_cents: Number(r.paid_cents) };
+    },
+    // THE close: an admin marks a deal closed AND DATA paid. The deal
+    // row and (when the lead carries an affiliate) its accrual are
+    // written in ONE transaction — before this moment no accrual can
+    // exist for the deal.
+    async closeAffiliateDeal(d, split) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const { rows: [deal] } = await client.query(
+          `INSERT INTO affiliate_deals (lead_id, folio, affiliate_id, affiliate_code, gross_cents, seller_cents, data_share_cents, affiliate_cents, data_net_cents, paid_at, note, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+          [d.lead_id || null, d.folio || null, d.affiliate_id || null, d.affiliate_code || null,
+           split.gross_cents, split.seller_cents, split.data_share_cents, split.affiliate_cents, split.data_net_cents,
+           d.paid_at || null, d.note || null, d.created_by || null]);
+        let accrual = null;
+        if (d.affiliate_id) {
+          const { rows: [ac] } = await client.query(
+            `INSERT INTO affiliate_accruals (affiliate_id, deal_id, amount_cents) VALUES ($1,$2,$3) RETURNING *`,
+            [d.affiliate_id, deal.id, split.affiliate_cents]);
+          accrual = ac;
+        }
+        await client.query("COMMIT");
+        return { deal, accrual };
+      } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    },
+    async listAffiliateDeals(f = {}) {
+      const w = [], v = [];
+      if (f.affiliate_id) { v.push(f.affiliate_id); w.push(`affiliate_id=$${v.length}`); }
+      if (f.lead_id) { v.push(f.lead_id); w.push(`lead_id=$${v.length}`); }
+      const { rows } = await pool.query(`SELECT * FROM affiliate_deals ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY created_at DESC LIMIT 1000`, v);
+      return rows;
+    },
+    async listAffiliateAccruals(affiliateId) {
+      const { rows } = await pool.query(`SELECT * FROM affiliate_accruals WHERE affiliate_id=$1 ORDER BY id`, [affiliateId]);
+      return rows;
+    },
+    // Monthly payout: bundle the month's 'accrued' entries into one
+    // payout record and flip them to 'payable'. Null when the month
+    // has nothing accrued.
+    async createAffiliatePayout(affiliateId, month, by) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const { rows: entries } = await client.query(
+          `SELECT * FROM affiliate_accruals WHERE affiliate_id=$1 AND status='accrued'
+             AND to_char(accrued_at, 'YYYY-MM')=$2 FOR UPDATE`, [affiliateId, month]);
+        if (!entries.length) { await client.query("ROLLBACK"); return null; }
+        const total = entries.reduce((s, e) => s + Number(e.amount_cents), 0);
+        const { rows: [p] } = await client.query(
+          `INSERT INTO affiliate_payouts (affiliate_id, period_month, total_cents, created_by) VALUES ($1,$2,$3,$4) RETURNING *`,
+          [affiliateId, month, total, by || null]);
+        await client.query(`UPDATE affiliate_accruals SET status='payable', payout_id=$1 WHERE id = ANY($2::bigint[])`, [p.id, entries.map(e => e.id)]);
+        await client.query("COMMIT");
+        return p;
+      } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    },
+    async markAffiliatePayoutPaid(id, by) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const { rows: [p] } = await client.query(
+          `UPDATE affiliate_payouts SET status='paid', paid_at=now(), paid_by=$2 WHERE id=$1 AND status='pending' RETURNING *`, [id, by || null]);
+        if (!p) { await client.query("ROLLBACK"); return null; }
+        await client.query(`UPDATE affiliate_accruals SET status='paid' WHERE payout_id=$1 AND status='payable'`, [id]);
+        await client.query("COMMIT");
+        return p;
+      } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    },
+    async listAffiliatePayouts(affiliateId) {
+      const { rows } = affiliateId
+        ? await pool.query(`SELECT * FROM affiliate_payouts WHERE affiliate_id=$1 ORDER BY id DESC`, [affiliateId])
+        : await pool.query(`SELECT * FROM affiliate_payouts ORDER BY id DESC LIMIT 1000`);
+      return rows;
     },
     /* ----- appointment bookings (screening profile rides along) ----- */
     async createBooking(bk) {
@@ -410,9 +550,15 @@ function jsonFile(dir) {
   let chain = Promise.resolve();
   const locked = fn => (chain = chain.then(fn, fn));            // one write at a time
   const load = () => { let d; try { d = JSON.parse(fs.readFileSync(file, "utf8")); } catch { d = {}; }
-    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [] }, d); };
+    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [] }, d); };
   const save = d => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(d, null, 1)); fs.renameSync(file + ".tmp", file); };
   const strip = s => { const { upload_token_hash, ...r } = s; return r; };
+  const jsonResolve = async (d, code) => {
+    const c = String(code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9_-]{3,19}$/.test(c)) return null;
+    const a = (d.affiliates || []).find(x => x.code === c && x.active !== false);
+    return a ? { id: a.id, code: a.code } : null;
+  };
 
   return {
     kind: "json-file",
@@ -467,18 +613,37 @@ function jsonFile(dir) {
     }),
     async listContactMessages() { return load().contactMessages.slice().reverse(); },
     /* ----- funnel leads (JSON-file mirrors) ----- */
-    createLead: l => locked(() => {
-      const d = load(), r = { id: ++d.ids, created_at: new Date().toISOString(), source: l.source || "site_gate",
+    async resolveAffiliate(code) {
+      const c = String(code || "").trim().toUpperCase();
+      if (!/^[A-Z0-9][A-Z0-9_-]{3,19}$/.test(c)) return null;
+      const a = (load().affiliates || []).find(x => x.code === c && x.active !== false);
+      return a ? { id: a.id, code: a.code } : null;
+    },
+    createLead: l => locked(async () => {
+      const d = load();
+      const aff = l.affiliate_code ? await jsonResolve(d, l.affiliate_code) : null;
+      const r = { id: ++d.ids, created_at: new Date().toISOString(), source: l.source || "site_gate",
         name: l.name, company_name: l.company_name, email: l.email, phone: l.phone || null, website: l.website || null,
         industry: l.industry || null, data_authority: l.data_authority || null, employee_band: l.employee_band || null,
         years_band: l.years_band || null, position: l.position || null, lang: l.lang || null, lead_score: scoreLead(l),
+        affiliate_code: aff ? aff.code : null, affiliate_id: aff ? aff.id : null,
         status: "new", assigned_to: null, booking_id: null, status_updated_at: null, status_updated_by: null };
       d.leads.push(r); save(d); return r;
+    }),
+    stampLeadAffiliate: (id, code) => locked(async () => {
+      const d = load(), r = d.leads.find(x => x.id === Number(id));
+      if (!r) return null;
+      if (!r.affiliate_code) {
+        const aff = await jsonResolve(d, code);
+        if (aff) { r.affiliate_code = aff.code; r.affiliate_id = aff.id; save(d); }
+      }
+      return r;
     }),
     async listLeads(f = {}) {
       const d = load();
       return d.leads.slice().reverse().filter(l =>
         (!f.status || l.status === f.status) &&
+        (!f.affiliate_code || l.affiliate_code === String(f.affiliate_code).toUpperCase()) &&
         (f.unassigned ? !l.assigned_to : !f.assigned_to || l.assigned_to === f.assigned_to)).map(l => {
         const bk = d.bookings.find(b => b.id === l.booking_id && b.status !== "cancelled") || null;
         const sub = d.submissions.slice().reverse().find(s => (s.email || "").toLowerCase() === l.email.toLowerCase()) || null;
@@ -509,6 +674,75 @@ function jsonFile(dir) {
       r.status = "booked"; r.booking_id = bookingId; r.status_updated_at = new Date().toISOString(); r.status_updated_by = actor || "funnel";
       save(d); return r;
     }),
+    /* ----- DATA affiliate program (JSON-file mirrors, Idea #16) ----- */
+    createAffiliate: a => locked(() => {
+      const d = load();
+      const r = { id: a.id, name: a.name, email: String(a.email).toLowerCase(), password_hash: a.password_hash, code: a.code,
+        active: true, w9_on_file: !!a.w9_on_file, created_at: new Date().toISOString() };
+      (d.affiliates = d.affiliates || []).push(r); save(d);
+      const { password_hash, ...pub } = r; return pub;
+    }),
+    async getAffiliateByEmail(email) { return (load().affiliates || []).find(x => x.email === String(email || "").toLowerCase()) || null; },
+    async getAffiliateByCode(code) { return (load().affiliates || []).find(x => x.code === String(code || "").toUpperCase()) || null; },
+    async getAffiliateById(id) { return (load().affiliates || []).find(x => x.id === id) || null; },
+    async affiliateTotals(id) {
+      const d = load(), ac = (d.affiliateAccruals || []).filter(x => x.affiliate_id === id);
+      const sum = st => ac.filter(x => x.status === st).reduce((s, x) => s + Number(x.amount_cents || 0), 0);
+      return {
+        leads_count: d.leads.filter(l => l.affiliate_id === id).length,
+        closed_deals: (d.affiliateDeals || []).filter(x => x.affiliate_id === id).length,
+        accrued_cents: sum("accrued"), payable_cents: sum("payable"), paid_cents: sum("paid"),
+      };
+    },
+    async listAffiliates() {
+      const d = load(), out = [];
+      for (const a of d.affiliates || []) {
+        const { password_hash, ...pub } = a;
+        out.push({ ...pub, ...(await this.affiliateTotals(a.id)) });
+      }
+      return out;
+    },
+    closeAffiliateDeal: (deal, split) => locked(() => {
+      const d = load();
+      const row = { id: ++d.ids, created_at: new Date().toISOString(),
+        lead_id: deal.lead_id || null, folio: deal.folio || null, affiliate_id: deal.affiliate_id || null, affiliate_code: deal.affiliate_code || null,
+        gross_cents: split.gross_cents, seller_cents: split.seller_cents, data_share_cents: split.data_share_cents,
+        affiliate_cents: split.affiliate_cents, data_net_cents: split.data_net_cents,
+        paid_at: deal.paid_at || null, note: deal.note || null, created_by: deal.created_by || null };
+      (d.affiliateDeals = d.affiliateDeals || []).push(row);
+      let accrual = null;
+      if (deal.affiliate_id) {
+        accrual = { id: ++d.ids, affiliate_id: deal.affiliate_id, deal_id: row.id, amount_cents: split.affiliate_cents,
+          status: "accrued", accrued_at: row.created_at, payout_id: null };
+        (d.affiliateAccruals = d.affiliateAccruals || []).push(accrual);
+      }
+      save(d); return { deal: row, accrual };
+    }),
+    async listAffiliateDeals(f = {}) {
+      return (load().affiliateDeals || []).filter(x => (!f.affiliate_id || x.affiliate_id === f.affiliate_id) && (!f.lead_id || x.lead_id === Number(f.lead_id))).slice().reverse();
+    },
+    async listAffiliateAccruals(affiliateId) { return (load().affiliateAccruals || []).filter(x => x.affiliate_id === affiliateId); },
+    createAffiliatePayout: (affiliateId, month, by) => locked(() => {
+      const d = load();
+      const entries = (d.affiliateAccruals || []).filter(x => x.affiliate_id === affiliateId && x.status === "accrued" && String(x.accrued_at).slice(0, 7) === month);
+      if (!entries.length) return null;
+      const p = { id: ++d.ids, affiliate_id: affiliateId, period_month: month,
+        total_cents: entries.reduce((s, x) => s + Number(x.amount_cents || 0), 0),
+        status: "pending", created_by: by || null, created_at: new Date().toISOString(), paid_at: null, paid_by: null };
+      (d.affiliatePayouts = d.affiliatePayouts || []).push(p);
+      for (const e of entries) { e.status = "payable"; e.payout_id = p.id; }
+      save(d); return p;
+    }),
+    markAffiliatePayoutPaid: (id, by) => locked(() => {
+      const d = load(), p = (d.affiliatePayouts || []).find(x => x.id === Number(id));
+      if (!p || p.status !== "pending") return null;
+      p.status = "paid"; p.paid_at = new Date().toISOString(); p.paid_by = by || null;
+      for (const e of d.affiliateAccruals || []) if (e.payout_id === p.id && e.status === "payable") e.status = "paid";
+      save(d); return p;
+    }),
+    async listAffiliatePayouts(affiliateId) {
+      return (load().affiliatePayouts || []).filter(x => !affiliateId || x.affiliate_id === affiliateId).slice().reverse();
+    },
     /* ----- appointment bookings (JSON-file mirrors) ----- */
     createBooking: bk => locked(() => {
       const d = load(), q = bk.qualifiers || {}, r = { id: ++d.ids, created_at: new Date().toISOString(), status: "pending",

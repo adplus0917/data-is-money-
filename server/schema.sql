@@ -632,3 +632,80 @@ CREATE TABLE IF NOT EXISTS cloud_pull_files (
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS cloud_pull_files_pull_idx ON cloud_pull_files (pull_id, state, created_at);
+
+-- ============================================================
+-- DATA AFFILIATE PROGRAM (Idea #16, Nov 30 2026, Miguel's spec).
+-- Self-service affiliates with their OWN personal code; a lead
+-- that arrives through /screen?ref=CODE is stamped with the code
+-- PERMANENTLY (first touch — the column is written at creation
+-- and no update path touches it). Commission accrues ONLY when
+-- an admin marks a deal closed AND DATA paid, at the decided
+-- split of the full amount DATA receives: seller 60% / DATA 40%
+-- / affiliate 5 points out of DATA's 40 (DATA nets 35%). The
+-- ledger below is record-keeping for monthly payouts — no money
+-- moves through the system.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS affiliates (
+  id            uuid PRIMARY KEY,
+  name          text NOT NULL,
+  email         text UNIQUE NOT NULL,
+  password_hash text NOT NULL,               -- scrypt, same as staff_users
+  code          text UNIQUE NOT NULL,        -- the personal code, uppercased
+  active        boolean NOT NULL DEFAULT true,
+  w9_on_file    boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS affiliate_code text;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS affiliate_id uuid REFERENCES affiliates(id);
+CREATE INDEX IF NOT EXISTS leads_affiliate_idx ON leads (affiliate_code, created_at DESC);
+
+-- One row per deal an admin marks closed + DATA paid. The split
+-- columns are integer cents computed by server/affiliate.js.
+CREATE TABLE IF NOT EXISTS affiliate_deals (
+  id               bigserial PRIMARY KEY,
+  lead_id          bigint REFERENCES leads(id),
+  folio            text,
+  affiliate_id     uuid REFERENCES affiliates(id),
+  affiliate_code   text,                     -- snapshot of the stamp at close
+  gross_cents      bigint NOT NULL,          -- full amount DATA received
+  seller_cents     bigint NOT NULL,          -- 60%
+  data_share_cents bigint NOT NULL,          -- 40%
+  affiliate_cents  bigint NOT NULL,          -- 5 points out of DATA's share
+  data_net_cents   bigint NOT NULL,          -- DATA's share minus the affiliate's 5
+  paid_at          date,                     -- the day DATA was paid
+  note             text,
+  created_by       text,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS affiliate_deals_aff_idx ON affiliate_deals (affiliate_id, created_at DESC);
+
+-- The accrual ledger: one entry per closed deal with an affiliate.
+-- accrued → payable (bundled into a monthly payout) → paid.
+CREATE TABLE IF NOT EXISTS affiliate_accruals (
+  id           bigserial PRIMARY KEY,
+  affiliate_id uuid NOT NULL REFERENCES affiliates(id),
+  deal_id      bigint NOT NULL UNIQUE REFERENCES affiliate_deals(id),
+  amount_cents bigint NOT NULL,
+  status       text NOT NULL DEFAULT 'accrued' CHECK (status IN ('accrued','payable','paid')),
+  accrued_at   timestamptz NOT NULL DEFAULT now(),
+  payout_id    bigint
+);
+CREATE INDEX IF NOT EXISTS affiliate_accruals_aff_idx ON affiliate_accruals (affiliate_id, status);
+
+-- Monthly payout records (record-keeping only).
+CREATE TABLE IF NOT EXISTS affiliate_payouts (
+  id           bigserial PRIMARY KEY,
+  affiliate_id uuid NOT NULL REFERENCES affiliates(id),
+  period_month text NOT NULL,                -- YYYY-MM the payout covers
+  total_cents  bigint NOT NULL,
+  status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid')),
+  created_by   text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  paid_at      timestamptz,
+  paid_by      text
+);
+ALTER TABLE affiliate_accruals ADD COLUMN IF NOT EXISTS payout_id bigint;
+DO $$ BEGIN
+  BEGIN ALTER TABLE affiliate_accruals ADD CONSTRAINT affiliate_accruals_payout_fk FOREIGN KEY (payout_id) REFERENCES affiliate_payouts(id);
+  EXCEPTION WHEN duplicate_object THEN NULL; END;
+END $$;

@@ -68,7 +68,12 @@ function checkLead(b, { requireQualifiers = true } = {}) {
   if (err) return { ok: false, error_code: "email_format", error: "That email is not in a valid format. It should look like name@company.com, with no spaces." };
   const q = checkQualifiers(b.qualifiers && typeof b.qualifiers === "object" ? b.qualifiers : b, requireQualifiers);
   if (!q.ok) return { ok: false, error: q.error };
-  return { ok: true, lead: { name, company_name, email, phone: phone || null, website: website || null, ...q.qualifiers } };
+  // Affiliate ref (Idea #16): the tracked link's ?ref=CODE rides along.
+  // Only the SHAPE is validated here — the db layer resolves it to a
+  // real affiliate and stamps the lead permanently (first touch).
+  const refRaw = str(b.ref || b.affiliate_code || "", 24).toUpperCase();
+  const affiliate_code = /^[A-Z0-9][A-Z0-9_-]{3,19}$/.test(refRaw) ? refRaw : null;
+  return { ok: true, lead: { name, company_name, email, phone: phone || null, website: website || null, affiliate_code, ...q.qualifiers } };
 }
 
 

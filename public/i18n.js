@@ -253,3 +253,59 @@ Object.assign(T.es,{
  tabCRM:"CRM",crmCols:["Puntaje","Folio","Empresa","Contacto","Teléfono","Correo","Industria","Empleados","Años","Valor mostrado","Cita","Recibido"],crmShow:"Mostrar",crmAllScores:"Todos los puntajes",crmLow:"7 o menos",crmSortL:"Ordenar",crmSortScore:"Puntaje - mayor primero",crmSortDate:"Más recientes primero",crmBooked:"Reservada",crmNotBooked:"Sin reservar",crmEmpty:"Sin leads todavía. Los leads evaluados aparecen aquí en cuanto llegan.",
  tabLeads:"Leads",leadCols:["Recibido","Puntaje","Nombre","Empresa","WhatsApp / Teléfono","Correo","Industria","¿Puede aprobar?","Empleados","Años","Puesto","Origen","Asignado a","Estado"],leadEmpty:"Sin leads todavía. Los leads del embudo y de los anuncios aparecen aquí en cuanto llegan.",leadUnassigned:"Sin asignar"
 });
+
+/* ---- DATA Affiliate Program (Idea #16, Nov 30 2026) ----
+   Miguel's copy, approved on the call: direct, confident, money-
+   first. The split sentence is the ONE public statement of the
+   split and must stay exact in every surface: seller 60% / DATA
+   40% / affiliate 5 points out of DATA's share (DATA nets 35%). */
+Object.assign(T.en, {
+ affH1:"Your network is worth money. We pay you for it.",
+ affSub:"Every business is sitting on years of emails, invoices, photos and records — data that AI companies pay real money for. Send business owners to us with your personal link. When their deal closes, you get paid.",
+ affHowT:"How it works",
+ affSteps:["Create your free account and pick your personal code.","Share your link anywhere.","When a deal closes and we're paid, your commission lands in your dashboard. Paid monthly."],
+ affSplitT:"The split, plain and simple",
+ affSplit:"Of every closed deal: the seller keeps 60%. DATA keeps 40%. You earn 5 points out of DATA's share — real money on real closings, not clicks, not views.",
+ affPromise:"Your referrals are stamped to your code permanently. First touch, forever yours. No games, no commission on anything that doesn't close.",
+ affCta:"Get my affiliate code",
+ affFtc:"Affiliate disclosure: if you share your link, disclose your relationship — use #ad and tell people you earn a commission when a deal closes. The FTC requires it, and so do we.",
+ affName:"Your name", affEmail:"Email", affPass:"Password (10+ characters)", affCode:"Your personal code (optional — we'll generate one)", affCodeHint:"4–20 letters, numbers, dashes or underscores. This becomes your link.",
+ affSignup:"Create my account", affLogin:"Sign in", affHave:"Already an affiliate?", affNew:"New here?",
+ affYourCode:"Your code", affYourLink:"Your tracked link", affCopy:"Copy link", affCopied:"Copied",
+ affLeads:"Referred leads", affClosed:"Closed deals", affAccrued:"Accrued", affPayable:"Payable", affPaid:"Paid out",
+ affRecentLeads:"Your referred leads", affPayouts:"Payouts", affLogout:"Sign out",
+ affErrCode:"That code can't be used — pick another.", affErrGeneric:"Something went wrong. Try again.",
+ affW9:"Payouts are reported: a W-9 is required before your first payout, and commissions are paid monthly.",
+ admTabAff:"Affiliates", admAffTitle:"Affiliates", admAffEmpty:"No affiliates yet. Affiliates appear here when they create their account on the affiliate page.",
+ admAffCols:["Code","Name","Email","Leads","Closed","Accrued","Payable","Paid","Joined"],
+ admAffBack:"← All affiliates", admAffLeads:"Stamped leads", admAffDeals:"Closed deals", admAffAccruals:"Accrual ledger", admAffPayouts:"Payouts",
+ admAffClose:"Mark a deal closed + DATA paid", admAffAmount:"Amount DATA received ($)", admAffPaidAt:"Date DATA was paid", admAffNote:"Note (optional)", admAffCloseBtn:"Close deal & accrue commission",
+ admAffPayoutMonth:"Payout month (YYYY-MM)", admAffPayoutBtn:"Bundle month into a payout", admAffPayBtn:"Mark paid",
+ admAffNoLeads:"No stamped leads yet.", admAffNoDeals:"No closed deals yet — no commission accrues before a deal closes and DATA is paid.",
+ admAffGross:"Gross", admAffSeller:"Seller 60%", admAffData:"DATA 40%", admAffCut:"Affiliate 5", admAffNet:"DATA net 35%",
+});
+Object.assign(T.es, {
+ affH1:"Tu red vale dinero. Te pagamos por ella.",
+ affSub:"Toda empresa guarda años de correos, facturas, fotos y registros — datos por los que las empresas de IA pagan dinero real. Envíanos dueños de empresas con tu enlace personal. Cuando su trato se cierra, te pagan a ti.",
+ affHowT:"Cómo funciona",
+ affSteps:["Crea tu cuenta gratis y elige tu código personal.","Comparte tu enlace donde quieras.","Cuando un trato se cierra y nos pagan, tu comisión llega a tu panel. Pago mensual."],
+ affSplitT:"El reparto, claro y simple",
+ affSplit:"De cada trato cerrado: el vendedor se queda con el 60%. DATA se queda con el 40%. Tú ganas 5 puntos de la parte de DATA — dinero real en cierres reales, no clics, no vistas.",
+ affPromise:"Tus referidos quedan sellados a tu código para siempre. Primer contacto, tuyos para siempre. Sin juegos, sin comisión por nada que no se cierre.",
+ affCta:"Quiero mi código de afiliado",
+ affFtc:"Divulgación de afiliado: si compartes tu enlace, divulga tu relación — usa #ad y di que ganas una comisión cuando un trato se cierra. La FTC lo exige, y nosotros también.",
+ affName:"Tu nombre", affEmail:"Correo", affPass:"Contraseña (10+ caracteres)", affCode:"Tu código personal (opcional — generamos uno)", affCodeHint:"4–20 letras, números, guiones o guiones bajos. Será tu enlace.",
+ affSignup:"Crear mi cuenta", affLogin:"Entrar", affHave:"¿Ya eres afiliado?", affNew:"¿Nuevo aquí?",
+ affYourCode:"Tu código", affYourLink:"Tu enlace con seguimiento", affCopy:"Copiar enlace", affCopied:"Copiado",
+ affLeads:"Leads referidos", affClosed:"Tratos cerrados", affAccrued:"Acumulado", affPayable:"Por pagar", affPaid:"Pagado",
+ affRecentLeads:"Tus leads referidos", affPayouts:"Pagos", affLogout:"Salir",
+ affErrCode:"Ese código no se puede usar — elige otro.", affErrGeneric:"Algo salió mal. Inténtalo de nuevo.",
+ affW9:"Los pagos se reportan: se requiere un W-9 antes de tu primer pago, y las comisiones se pagan mensualmente.",
+ admTabAff:"Afiliados", admAffTitle:"Afiliados", admAffEmpty:"Sin afiliados todavía. Los afiliados aparecen aquí cuando crean su cuenta en la página de afiliados.",
+ admAffCols:["Código","Nombre","Correo","Leads","Cerrados","Acumulado","Por pagar","Pagado","Desde"],
+ admAffBack:"← Todos los afiliados", admAffLeads:"Leads sellados", admAffDeals:"Tratos cerrados", admAffAccruals:"Libro de comisiones", admAffPayouts:"Pagos",
+ admAffClose:"Marcar un trato cerrado + DATA pagado", admAffAmount:"Monto que DATA recibió ($)", admAffPaidAt:"Fecha en que DATA recibió el pago", admAffNote:"Nota (opcional)", admAffCloseBtn:"Cerrar trato y acumular comisión",
+ admAffPayoutMonth:"Mes de pago (YYYY-MM)", admAffPayoutBtn:"Agrupar el mes en un pago", admAffPayBtn:"Marcar pagado",
+ admAffNoLeads:"Sin leads sellados todavía.", admAffNoDeals:"Sin tratos cerrados todavía — ninguna comisión se acumula antes de que un trato se cierre y DATA reciba el pago.",
+ admAffGross:"Bruto", admAffSeller:"Vendedor 60%", admAffData:"DATA 40%", admAffCut:"Afiliado 5", admAffNet:"DATA neto 35%",
+});

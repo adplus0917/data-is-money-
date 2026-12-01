@@ -91,6 +91,12 @@ require("./cloud/routes")(app, { db, limiter });
 const { audit } = require("../vault/lib/audit");
 const log = (entry) => (db.pool ? audit(db.pool, entry).catch(e => console.error("audit", e.message)) : Promise.resolve());
 require("./console-routes")(app, { db, limiter, log });
+// DATA Affiliate Program (Idea #16): self-service affiliate accounts,
+// the permanent ref stamp on leads, and the close-only accrual ledger.
+// Its admin endpoints live under /api/admin/console/affiliates/* and
+// render in their OWN "Affiliates" tab of the team panel — separate
+// from the leads/CRM tabs by Miguel's direction (Nov 30 2026).
+require("./affiliate-routes")(app, { db, limiter, log });
 
 /* ---------- built-in smart agent (Nov 30 2026, Miguel's direction:
    every site we build carries the same agent inside it) ----------
