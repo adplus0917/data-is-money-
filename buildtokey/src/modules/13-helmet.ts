@@ -7,6 +7,7 @@ import { all, one, run } from '../core/db.ts';
 import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newId, now, requireFields } from '../core/http.ts';
 import { appendHomeEvent, assertTenantHasBlob, homeForProject, loadProject, observe, putBlob } from '../core/repo.ts';
 import { modelForProject } from './04-cad.ts';
+import { isLockedProof } from './23-proof.ts';
 import { QC_TASK_MAP } from '../core/templates.ts';
 import { scheduleOf, shiftSchedule, workdaysBetween } from './11-schedule.ts';
 
@@ -102,8 +103,9 @@ export function mount(app: App) {
     const it = getItem(c);
     if (!['open', 'flagged'].includes(it.status)) throw new HttpError(409, `Item is ${it.status}`);
     assertTenantHasBlob(c.db, c.auth.tenantId, c.body.photoSha256);
-    update(c, it, 'checked', { photoSha256: c.body.photoSha256, note: c.body.note ?? '', checkedBy: c.auth.accountId, checkedAt: now() });
-    return { id: it.id, status: 'checked' };
+    const locked = isLockedProof(c.db, it.projectId, c.body.photoSha256);
+    update(c, it, 'checked', { photoSha256: c.body.photoSha256, proofLocked: locked, note: c.body.note ?? '', checkedBy: c.auth.accountId, checkedAt: now() });
+    return { id: it.id, status: 'checked', proofLocked: locked, note: locked ? 'Photo is locked to this lot and permit' : 'Photo is not locked proof — it will not count toward a lender draw' };
   });
 
   app.post('/qc/items/:id/approve', BUILDER_ROLES, (c) => {

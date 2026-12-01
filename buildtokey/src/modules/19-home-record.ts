@@ -78,19 +78,23 @@ export function mount(app: App) {
   });
 
   // Resale report — where the record pays, as with Carfax.
-  app.get('/homes/:id/report', 'any', (c) => {
-    const { home } = homeAccess(c.db, c.auth, c.params[0]);
-    const ev = events(c.db, home.id);
+  app.get('/homes/:id/report', 'any', (c) => homeReport(c.db, homeAccess(c.db, c.auth, c.params[0]).home));
+}
+
+/** The resale report ("Carfax for the house"). Never carries the owner's identity. */
+export function homeReport(db: any, home: any) {
+  {
+    const ev = events(db, home.id);
     const byType: Record<string, number> = {};
     for (const e of ev) byType[e.type] = (byType[e.type] ?? 0) + 1;
     const origin = ev.find((e) => e.type === 'priced_configuration');
     return {
       homeId: home.id, parcelId: home.parcel_id, builtFromProject: home.project_id, recordStarted: home.created_at,
-      chain: verifyChain(c.db, home.id),
+      chain: verifyChain(db, home.id), claimedExistingHome: !home.project_id,
       bornAtBuild: !!origin, originalTotalCents: origin?.data.register?.totalCents ?? null,
       counts: byType, verifiedShare: ev.length ? Math.round((ev.filter((e) => e.verified).length / ev.length) * 100) : 0,
       alerts: ev.filter((e) => ['flood', 'insurance_claim', 'roof'].includes(e.type)).map((e) => ({ type: e.type, at: e.at, verified: e.verified, summary: e.data.summary })),
       timeline: ev.map((e) => ({ at: e.at, type: e.type, verified: e.verified })),
     };
-  });
+  }
 }

@@ -5,12 +5,16 @@
 import { all, one, run } from '../core/db.ts';
 import { App, BUILDER_ROLES, RawResponse, bad, cents, need, newId, now, requireFields } from '../core/http.ts';
 import { assertTenantHasBlob, putBlob, readBlob, tenantSettings } from '../core/repo.ts';
+import { siteConfig } from './28-site.ts';
+import { tierOf } from '../core/gates.ts';
 
 const GB = 1024 ** 3;
 
 export function meter(db: any, tenantId: string) {
   const used = Number(one(db, 'SELECT COALESCE(SUM(bytes), 0) AS b FROM storage_objects WHERE tenant_id = ?', tenantId).b);
-  const plan = tenantSettings(db, tenantId).storagePlan ?? null;
+  const own = tenantSettings(db, tenantId).storagePlan ?? null;
+  const tierCfg = siteConfig(db).tiers?.[tierOf(db, tenantId)] ?? null;
+  const plan = own ?? (tierCfg?.includedGb != null ? { bytesIncluded: tierCfg.includedGb * GB, overagePriceCentsPerGb: tierCfg.overageCentsPerGb ?? null, specSheetRef: tierCfg.overageCentsPerGb != null ? 'Tier storage set by platform admin' : null } : null);
   const included = plan?.bytesIncluded ?? null;
   const overageBytes = included === null ? null : Math.max(0, used - included);
   const overageCents = overageBytes === null || plan?.overagePriceCentsPerGb == null ? null : Math.ceil((overageBytes / GB) * plan.overagePriceCentsPerGb);
