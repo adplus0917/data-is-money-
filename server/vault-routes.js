@@ -100,10 +100,17 @@ module.exports = function mount(app, { db, auth, limiter }) {
 
   /* ---------- team panel ---------- */
   const A = express.Router();
-  // Team sign-in: the legacy shared-password session, OR a module session
-  // bridged by server/access-bridge.js (req.staff.viaAccess; the bridge has
-  // already lane-checked the 'vault' tab for module sessions).
-  const panelGuard = (req, res, next) => (req.staff && req.staff.viaAccess) ? next() : auth.requireAdmin(req, res, next);
+  // Team sign-in: an individual staff session (dp_staff cookie), the
+  // legacy shared-password session, OR a module session bridged by
+  // server/access-bridge.js (req.staff.viaAccess; the bridge has already
+  // lane-checked the 'vault' tab for module sessions). Dec 1 2026: staff
+  // sessions accepted directly — the panel sign-in is per-person now.
+  const staff = require("./staff");
+  const panelGuard = (req, res, next) => {
+    const w = staff.who(req);
+    if (w) { req.staff = w; return next(); }
+    return auth.requireAdmin(req, res, next);
+  };
   A.use(["/vault", "/submissions"], panelGuard);   // every route in this router needs the team sign-in
 
   // new private upload link for a seller (for the full corpus delivery)
