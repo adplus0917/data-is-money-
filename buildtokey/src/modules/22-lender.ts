@@ -15,6 +15,7 @@ import { appendHomeEvent, homeForProject, loadProject, readBlob, tenantSettings 
 import { scheduleOf } from './11-schedule.ts';
 import { isLockedProof } from './23-proof.ts';
 import { drawGates } from './25-liens.ts';
+import { mountLenderChannel } from './smartlend/channel.ts';
 
 // final: the last draw (retainage) — it does not move without the Certificate of Occupancy (G23).
 interface DrawLine { name: string; taskKeys: string[]; amountCents: number | null; final?: boolean }
@@ -69,6 +70,10 @@ export function drawEvidence(c: any, loan: any, drawNo: number) {
 }
 
 export function mount(app: App) {
+  // Smart Lend channel (/api/v1/lend/*) — ships GATED OFF behind
+  // LENDER_CHANNEL_ENABLED; see smartlend/channel.ts.
+  mountLenderChannel(app);
+
   // Counsel gate — only the platform admin can open the channel for a builder, with a reference to the review.
   app.put('/admin/tenants/:id/lender-channel', 'admin', (c) => {
     requireFields(c.body, ['enabled']);

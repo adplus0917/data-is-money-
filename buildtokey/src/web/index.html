@@ -74,6 +74,9 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .err{color:var(--coral);font-size:14px;min-height:18px}
 .okm{color:var(--ok);font-size:14px}
 .login{max-width:520px;margin:8vh auto;padding:0 16px}
+a.home{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;border:1.5px solid var(--ink);color:var(--ink);font:700 15px system-ui,sans-serif;text-decoration:none}
+a.home.corner{position:fixed;top:12px;right:16px;background:var(--bg);z-index:6}
+.testflag{margin:14px max(4vw,16px) 0;padding:10px 14px;border:2px solid var(--coral);color:var(--coral);border-radius:8px;font-weight:700;font-size:15px}
 .bar{display:none}
 .chain{font-size:13px;overflow-wrap:anywhere}
 @media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}aside{position:static}.lines{max-height:none}.bar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:var(--bg);padding:10px 16px;justify-content:space-between;align-items:center;font-size:14px;z-index:5}.bar b{font-size:24px}}
@@ -106,13 +109,13 @@ const fail = (e) => { S.msg = e.status === 402 ? `${e.message}. Ask Coastal Poin
 
 // ---------- Login + consent ----------
 function loginView(err) {
-  return `<div class="login"><h1>CPH Platform</h1><p class="cap">Sign in with your account key.</p>
+  return `<a class="home corner" href="/">BuildToKey</a><div class="login"><h1>CPH Platform</h1><p class="cap">Sign in with your account key.</p>
   <form id="loginForm"><label for="key">Account key</label><input id="key" autocomplete="off" value="">
   <p class="err">${esc(err || '')}</p><button class="pri" type="submit">Sign in</button></form></div>`;
 }
 function consentView(info) {
   const owner = S.me?.role === 'builder_owner';
-  return `<div class="login"><h1>Before you start</h1>
+  return `<a class="home corner" href="/">BuildToKey</a><div class="login"><h1>Before you start</h1>
   <p>To use the platform you accept the platform terms (version ${esc(info.version)}). Your working files are yours to delete; the platform keeps its permanent record of approved prices, permits and the Home Record.</p>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="c1" style="width:22px;min-height:22px"> I accept the platform terms</label>
   ${owner ? `<label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:8px"><input type="checkbox" id="c2" style="width:22px;min-height:22px"> Let the Brain learn from our jobs (anonymized, never our names, prices or customers)</label>` : ''}
@@ -136,10 +139,10 @@ function render() {
   const builder = ['builder_owner', 'builder_staff'].includes(S.me?.role);
   const lender = S.me?.role === 'lender';
   const vendor = ['vendor', 'manufacturer'].includes(S.me?.role);
-  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['office', 'Back office'], ['homes', 'Home Records'], ['loans', 'Loans']] : lender ? [['loans', 'Loans']] : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
-  const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, vendor: vendorView }[S.tab]();
+  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['office', 'Back office'], ['homes', 'Home Records'], ['loans', 'Loans'], ['lender', 'Lender']] : lender ? [['loans', 'Loans'], ['lender', 'Lender']] : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
+  const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, lender: lenderView, vendor: vendorView }[S.tab]();
   $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
-    <nav class="tabs" aria-label="Sections">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
+    <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}`;
   if (S.tab === 'design') drawSite();
 }
@@ -320,6 +323,69 @@ function loansView() {
     </tbody></table></div>${S.loanOut?.id === l.id ? render_(S.loanOut.v) : ''}</section>`).join('') || '<p class="cap">No loans yet.</p>'}</main></div>`;
 }
 
+// ---------- Lender channel (Smart Lend) — TEST MODE ----------
+// The channel ships OFF: no lender can be activated, no application can be
+// submitted, no draw can be funded until counsel clears the channel and a
+// pilot lender is approved. Everything below is DEMO data showing the
+// screens a lender will work in; the live status line is read from
+// /api/v1/lend/status.
+function lenderView() {
+  const dlr = (n) => '$' + Number(n).toLocaleString('en-US');
+  const st = S.lendStatus;
+  const on = !!(st && st.channel_enabled);
+  const budget = [['Framing', 60000, 30000, 100], ['Roofing', 40000, 0, 100]];
+  const portfolio = [
+    { loan: 'DEMO-A', committed: 100000, drawn: 80000, drawnPct: 80, progress: 30, flag: 'Drawn ahead of progress' },
+    { loan: 'DEMO-B', committed: 100000, drawn: 0, drawnPct: 0, progress: 55, flag: 'Progress ahead of draws' },
+  ];
+  return `<div class="testflag">TEST MODE — demo data only. The lender channel is ${on ? 'ON' : 'OFF'}; nothing on this page is a live lender, loan, rate or offer.</div>
+  <div class="wrap"><main class="full"><h2>Lender channel</h2>
+  <p class="cap">BuildToKey is the platform, never the lender. Lenders bring their own money, licenses and pricing; the platform brings the verified record — land verdict, plans, permits, takeoff — and a draw engine gated on verified work.</p>
+
+  <section class="panel"><h3>Channel status</h3>
+  <div class="ln"><span>Channel (live from /api/v1/lend/status)</span><span>${st ? (on ? '<span class="tag good">ENABLED</span>' : '<span class="tag bad">OFF — channel_disabled</span>') : 'checking…'}</span></div>
+  <div class="ln"><span>Activation gate</span><span>BuildToKey admin + counsel review — both required, in code</span></div>
+  <div class="ln"><span>Funds</span><span>Never held or moved by the platform — lender's own rails</span></div>
+  ${st?.note ? `<p class="cap">${esc(st.note)}</p>` : ''}</section>
+
+  <section class="panel"><h3>Lender onboarding (demo)</h3>
+  <div class="ln"><span>Demo Capital LLC — TEST</span><span><span class="tag">APPLIED</span> <span class="tag">UNDER REVIEW</span> <span class="tag">APPROVED · TEST</span> <span class="tag bad">ACTIVE — locked</span></span></div>
+  <div class="ln"><span>Licenses on file</span><span>FL · LIC-DEMO-1 (demo)</span></div>
+  <p class="cap">A lender moves APPLIED → UNDER REVIEW → APPROVED (test) on its licenses. ACTIVE needs an admin and the counsel gate; neither exists in test mode, so no lender can activate.</p></section>
+
+  <section class="panel"><h3>Loan product (demo — the lender's own numbers)</h3>
+  <div class="scroll"><table><thead><tr><th>Product</th><th>States</th><th>Max LTC</th><th>Max LTARV</th><th>Pre-final cap</th><th>Draw fee</th><th>Inspection fee</th></tr></thead><tbody>
+  <tr><td>Ground-Up FL (TEST)</td><td>FL</td><td class="num">90%</td><td class="num">75%</td><td class="num">90%</td><td class="num">${dlr(250)}</td><td class="num">${dlr(175)}</td></tr>
+  </tbody></table></div>
+  <p class="cap">The platform enforces structure, never pricing: a product cannot publish without the lender's own fee schedule and document checklist. Experience tiers step leverage with verified completed projects (0 → 80% LTC, 3 → 85%, 10 → 90% in this demo).</p></section>
+
+  <section class="panel"><h3>Application intake (demo)</h3>
+  <div class="ln"><span>Coastal Pointe Homes — project record</span><span><b>Completeness 100 / 100</b></span></div>
+  <div class="ln"><span>Sections assembled from the record</span><span>Land verdict · Design model · Permit package · Takeoff budget · Borrower entity docs</span></div>
+  <p class="cap">One click assembles the package from records the platform already verified — no blank forms. A partial record is scored and its gaps listed, never papered over. A decline requires a written reason the borrower sees.</p></section>
+
+  <section class="panel"><h3>Draw engine (demo loan)</h3>
+  <div class="scroll"><table><thead><tr><th>Budget line (locked at closing)</th><th>Budget</th><th>Drawn</th><th>Verified complete</th></tr></thead><tbody>
+  ${budget.map(([n, b, d, v]) => `<tr><td>${n}</td><td class="num">${dlr(b)}</td><td class="num">${dlr(d)}</td><td class="num">${v}%</td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="ln"><span>Drawn so far</span><span>${dlr(30000)} of ${dlr(100000)} holdback</span></div>
+  <div class="ln"><span>Final 5% gate</span><span><span class="tag bad">LOCKED</span> releases only with the Certificate of Occupancy on file — no officer override exists</span></div>
+  <p class="cap">Draws move SUBMITTED → INSPECTION → LENDER REVIEW → APPROVED → FUNDED, capped by verified completion and the pre-final holdback cap. An incomplete evidence pack (360 walk, GPS media, invoices, lien waivers) cannot fund; any other gate override needs a named officer and a written reason in the audit log.</p></section>
+
+  <section class="panel"><h3>Portfolio — verified progress next to drawn (demo)</h3>
+  <div class="scroll"><table><thead><tr><th>Loan</th><th>Committed</th><th>Drawn</th><th>Drawn %</th><th>Verified progress %</th><th>Flag</th></tr></thead><tbody>
+  ${portfolio.map((r) => `<tr><td>${r.loan}</td><td class="num">${dlr(r.committed)}</td><td class="num">${dlr(r.drawn)}</td><td class="num">${r.drawnPct}%</td><td class="num">${r.progress}%</td><td><span class="tag bad">${r.flag}</span></td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="cap">Verified progress is an input from the platform's verification — never derived from draw amounts. A loan 80% drawn and 30% built is exactly the divergence this screen exists to show.</p></section>
+
+  <section class="panel"><h3>Servicing &amp; payoff (demo)</h3>
+  <div class="ln"><span>Drawn / commitment</span><span>${dlr(30000)} of ${dlr(200000)}</span></div>
+  <div class="ln"><span>Interest</span><span>Accrues on drawn funds only — ${dlr(3000)} on ${dlr(30000)} for a year at the lender's demo 10%</span></div>
+  <div class="ln"><span>Payoff model</span><span>${dlr(33250)} = drawn + accrued interest + lender fees (the lender issues the binding figure)</span></div>
+  <p class="cap">Documents live in a per-loan vault — versioned, hash-stamped, never edited in place — and insurance expiries surface as alerts before they can pause a draw.</p></section>
+  </main></div>`;
+}
+
 // ---------- Home Records ----------
 function homesView() {
   const h = S.home;
@@ -409,6 +475,7 @@ document.addEventListener('click', async (ev) => {
       if (S.tab === 'office' || S.tab === 'design') S.projects = await api('GET', '/projects');
       if (S.tab === 'homes') { S.homes = await api('GET', '/homes'); S.home = null; }
       if (S.tab === 'loans') S.loans = await api('GET', '/loans');
+      if (S.tab === 'lender' && !S.lendStatus) { try { S.lendStatus = await api('GET', '/lend/status'); } catch { S.lendStatus = { channel_enabled: false, note: '' }; } }
       return render();
     }
     if (b.dataset.step) { S.step = b.dataset.step; S.preview = null; await loadStep(); return render(); }
