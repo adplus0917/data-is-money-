@@ -289,7 +289,15 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
   // Home page, top (Miguel's spec, Nov 30 2026): the six areas as small rounded
   // LAVENDER panels in one row across the top — a photo inside each panel, the
   // area name in bold and one line under it. Each panel opens its full area.
-  const lavenderPanels = `<div class="panels">${AREAS.map((a) => `<a class="panel" href="${a.path}"><span class="panel-img"><img src="${a.img}" alt="${esc(PANEL_LABEL[a.key])}" loading="lazy"></span><strong>${esc(PANEL_LABEL[a.key])}</strong><span>${esc(a.line)}</span></a>`).join('')}</div>`;
+  // The squares carry the FULL hub strip (Miguel, Dec 1 2026): Welcome Hub
+  // first (his front-door photo, opens /app), then Smart Land, Studio
+  // Design, Lending Hub (the bank photo, opens /app), Build, Your Personal
+  // CFO, Smart Path, Warranty & Service — the same eight hubs, in the same
+  // order, as the tab strip above. The six area panels keep their own
+  // photos and lines; the two hub tiles reuse copy already on this page.
+  const hubTile = (href: string, img: string, label: string, line: string) => `<a class="panel" href="${href}"><span class="panel-img"><img src="${img}" alt="${esc(label)}" loading="lazy"></span><strong>${esc(label)}</strong><span>${esc(line)}</span></a>`;
+  const areaPanel = (a: (typeof AREAS)[number]) => `<a class="panel" href="${a.path}"><span class="panel-img"><img src="${a.img}" alt="${esc(PANEL_LABEL[a.key])}" loading="lazy"></span><strong>${esc(PANEL_LABEL[a.key])}</strong><span>${esc(a.line)}</span></a>`;
+  const lavenderPanels = `<div class="panels">${hubTile('/app', '/assets/tab-welcome.jpg', 'Welcome Hub', 'Open your account — everything about your home, from day one.')}${AREAS.map((a) => areaPanel(a) + (a.key === 'design' ? hubTile('/app', '/assets/tab-lending.jpg', 'Lending Hub', 'Draws released against verified work, with the schedule and the reasons in plain view.') : '')).join('')}</div>`;
 
   // Land front door (Miguel, Nov 30 2026): ONE box — an address OR a folio /
   // parcel number, full or partial — runs the parcel check and returns the
@@ -307,6 +315,7 @@ const render=(j)=>{
     const list=el('div',null,'pc-cands');
     for(const cd of j.candidates){const b=el('button',cd.folio+' — '+cd.address,'btn pc-cand');b.type='button';b.addEventListener('click',()=>{input.value=cd.folio;form.requestSubmit();});list.appendChild(b);}
     out.appendChild(list);return;}
+  if(!j.parcel){out.appendChild(el('p',j.message||'No result came back for that check — try again.','pc-msg'));return;}
   const head=el('div',null,'pc-head');head.appendChild(el('h3',j.parcel.address||j.parcel.folio));head.appendChild(el('p','Folio '+j.parcel.folio+' · checked '+new Date(j.fetchedAt).toLocaleString(),'pc-meta'));if(j.coverageTier)head.appendChild(el('p','Coverage Tier '+j.coverageTier+(j.smartLand&&j.smartLand.tier==='A'?' — verified rule pack, every number cited':''),'pc-tier'));out.appendChild(head);
   const table=el('div',null,'pc-facts');
   for(const f of j.facts){const row=el('div',null,'pc-row');row.appendChild(el('span',f.label,'pc-label'));
@@ -481,7 +490,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .topbanner .tb-link{color:#ffe9a8;font-weight:700;text-decoration:none;white-space:nowrap}
 .topbanner .tb-link:hover{text-decoration:underline}
 .panels-band{padding:20px max(2.5vw,16px) 4px}
-.panels{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;max-width:1480px;margin:0 auto}
+.panels{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:1480px;margin:0 auto}
 .panel{display:block;background:#e9e4f8;border:1px solid #d5cdf0;border-radius:20px;padding:10px 10px 13px;text-decoration:none;color:var(--ink)}
 .panel:hover{border-color:#8f83c4;box-shadow:0 10px 24px rgba(94,80,160,.20)}
 .panel-img{display:block;border-radius:13px;overflow:hidden;aspect-ratio:4/3;background:#ddd6f3}
@@ -551,7 +560,7 @@ async function folioCandidates(db: any, state: string, county: string, prefix: s
   const where = `${src.config.idField} LIKE '${prefix.replace(/[^0-9]/g, '')}%'`;
   const url = `${src.config.url}?${new URLSearchParams({ where, outFields: `${src.config.idField},${src.config.addressField}`, returnGeometry: 'false', resultRecordCount: '6', f: 'json' })}`;
   try {
-    const res = await (globalThis as any).fetch(url);
+    const res = await (globalThis as any).fetch(url, typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).timeout === 'function' ? { signal: (AbortSignal as any).timeout(20000) } : undefined);
     if (!res.ok) return [];
     const body = await res.json();
     return (body?.features ?? []).map((f: any) => ({ folio: String(f.attributes?.[src.config.idField!] ?? ''), address: String(f.attributes?.[src.config.addressField!] ?? '') })).filter((x: any) => x.folio);
@@ -727,6 +736,18 @@ export function mount(app: App) {
     const county = String(c.body.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
     const digits = q.replace(/[\s-]/g, '');
     const isFolio = /^[0-9]+$/.test(digits) && digits.length >= 3 && !/[a-zA-Z]/.test(q);
+    // Coverage honesty (Miguel, Dec 1 2026): the live check covers
+    // Hillsborough County today. An address that plainly sits in another
+    // county we have no source for (Pasco — e.g. Wesley Chapel) must get a
+    // plain "not covered yet" answer, never a misleading "not found" from
+    // searching the wrong county, and never silence.
+    const zip = /\b(\d{5})(?:-\d{4})?\b/.exec(q)?.[1] ?? '';
+    const PASCO_ZIPS = new Set(['33523', '33524', '33525', '33526', '33539', '33540', '33541', '33542', '33543', '33544', '33545', '33549', '34637', '34638', '34639', '34652', '34653', '34654', '34655', '34656', '34667', '34668', '34669', '34690', '34691', '34692']);
+    const qLower = q.toLowerCase();
+    const inPasco = PASCO_ZIPS.has(zip) || qLower.includes('wesley chapel') || /\bpasco\b/.test(qLower);
+    if (!isFolio && county === 'hillsborough' && inPasco) {
+      return { found: false, covered: false, county: 'Pasco', message: 'That address is in Pasco County. The live parcel check covers Hillsborough County today — Pasco County records are not loaded yet, so this parcel cannot be checked yet. Nothing was guessed.' };
+    }
     // No jurisdiction source is seeded yet, so the engine cannot tell which
     // municipality zones a point. Where a county (unincorporated) zoning layer
     // exists, ask it directly — the layer itself decides by the point: inside
@@ -740,8 +761,15 @@ export function mount(app: App) {
       } catch { return first; }
     };
     if (!isFolio) {
-      const intel = await withCountyZoning((m) => lookup(c.db, { state, county, address: q, municipality: m }));
-      return parcelReport(c.db, intel);
+      try {
+        const intel = await withCountyZoning((m) => lookup(c.db, { state, county, address: q, municipality: m }));
+        return parcelReport(c.db, intel);
+      } catch (e: any) {
+        if (e instanceof HttpError && e.status === 404) {
+          return { found: false, covered: true, message: 'No parcel matched that address in the Hillsborough County records — the county the live check covers today. Check the address, or try the folio / parcel number. If the property is in another county, it cannot be checked yet, and we will not guess.' };
+        }
+        throw e;
+      }
     }
     try {
       const intel = await withCountyZoning((m) => lookup(c.db, { state, county, parcelId: digits, municipality: m }));
@@ -750,7 +778,7 @@ export function mount(app: App) {
       // An exact miss on a partial folio: offer the parcels that start with it.
       if (!(e instanceof HttpError) || e.status !== 404 || /No parcel source/i.test(e.message)) throw e;
       const cands = await folioCandidates(c.db, state, county, digits);
-      if (!cands.length) throw e;
+      if (!cands.length) return { found: false, covered: true, message: 'No parcel matched that folio in the Hillsborough County records — the county the live check covers today. Check the number, or try the street address.' };
       if (cands.length === 1) return parcelReport(c.db, await withCountyZoning((m) => lookup(c.db, { state, county, parcelId: cands[0].folio, municipality: m })));
       return { found: false, candidates: cands, message: `More than one parcel starts with ${digits} — pick yours:` };
     }

@@ -179,6 +179,27 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     assert.ok(formAt < land.indexOf('Everything in Smart Land'), 'form sits in the hero, above the catalog sections');
     assert.ok(/nav\.tabs\{flex-wrap:nowrap;overflow-x:auto/.test(land), 'D1 scrollable tab strip shipped');
     assert.ok(/\.pc-form\{flex-direction:column/.test(land), 'D10 stacked parcel form shipped');
+    // An out-of-coverage address (Wesley Chapel = Pasco County) answers
+    // plainly — covered:false with the county named — never a silent no-op
+    // and never a misleading "not found" from the wrong county's records.
+    const pasco = await check('26633 PHEASANT RUN LOT 712, WESLEY CHAPEL, FL 33544');
+    assert.equal(pasco.json.found, false, JSON.stringify(pasco.json));
+    assert.equal(pasco.json.covered, false, JSON.stringify(pasco.json));
+    assert.match(pasco.json.message, /Pasco County/);
+    // The home page squares carry the full hub strip: Welcome Hub first and
+    // Lending Hub right after Studio Design, with the hub photos wired.
+    const home = await (await fetch(`${base.replace('/api/v1', '')}/`)).text();
+    const panelsAt = home.indexOf('<div class="panels">');
+    assert.ok(panelsAt >= 0, 'hub squares present on the home page');
+    const welcomeAt = home.indexOf('tab-welcome.jpg', panelsAt);
+    const landTileAt = home.indexOf('<strong>Smart Land</strong>', panelsAt);
+    const designTileAt = home.indexOf('<strong>Studio Design</strong>', panelsAt);
+    const lendingAt = home.indexOf('tab-lending.jpg', panelsAt);
+    const buildTileAt = home.indexOf('<strong>Build</strong>', panelsAt);
+    assert.ok(welcomeAt > panelsAt && landTileAt > welcomeAt, 'Welcome Hub square first, before Smart Land');
+    assert.ok(designTileAt > landTileAt && lendingAt > designTileAt && buildTileAt > lendingAt, 'Lending Hub square after Studio Design, before Build');
+    assert.match(home.slice(welcomeAt, welcomeAt + 200), /Welcome Hub/);
+    assert.match(home.slice(lendingAt, lendingAt + 200), /Lending Hub/);
   } finally {
     a.server.close();
     (globalThis as any).fetch = realFetch;

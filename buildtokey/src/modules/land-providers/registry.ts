@@ -55,8 +55,12 @@ export interface LandIntel {
 
 // ---------- HTTP (injectable so tests run offline) ----------
 type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
-let doFetch: Fetch = (url) => (globalThis as any).fetch(url);
-export const setLandFetch = (f: Fetch | null) => { doFetch = f ?? ((url) => (globalThis as any).fetch(url)); };
+// Default fetch carries a hard timeout: a county source that hangs must
+// surface as an error (SourceDownError at the layer above), never as a
+// check that spins forever with no answer.
+const fetchWithTimeout = (url: string) => (globalThis as any).fetch(url, typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).timeout === 'function' ? { signal: (AbortSignal as any).timeout(20000) } : undefined);
+let doFetch: Fetch = fetchWithTimeout;
+export const setLandFetch = (f: Fetch | null) => { doFetch = f ?? fetchWithTimeout; };
 
 async function arcgis(url: string, params: Record<string, string>) {
   const res = await doFetch(`${url}?${new URLSearchParams({ ...params, f: 'json' })}`);
