@@ -17,6 +17,8 @@
 import { all, one, run } from '../core/db.ts';
 import { App, HttpError, bad, newId, now, requireFields } from '../core/http.ts';
 import { TIERS } from '../core/gates.ts';
+import { lookup } from './01-land.ts';
+import { listSources, type LandIntel } from './land-providers/registry.ts';
 
 export function siteConfig(db: any) {
   const r = one(db, "SELECT json FROM platform_settings WHERE key = 'site'");
@@ -34,6 +36,12 @@ function chatRateLimit(ip: string) {
   const t = Date.now(), list = (chatHits.get(ip) ?? []).filter((x) => t - x < 60_000);
   if (list.length >= 20) throw new HttpError(429, 'One moment — too many questions at once. Try again in a minute.');
   list.push(t); chatHits.set(ip, list);
+}
+const parcelHits = new Map<string, number[]>();
+function parcelRateLimit(ip: string) {
+  const t = Date.now(), list = (parcelHits.get(ip) ?? []).filter((x) => t - x < 60_000);
+  if (list.length >= 10) throw new HttpError(429, 'One moment — too many parcel checks at once. Try again in a minute.');
+  list.push(t); parcelHits.set(ip, list);
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -202,6 +210,10 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
   },
 ];
 
+// Short labels for the six lavender front-page panels (Miguel's names for the
+// six areas, Nov 30 2026): Land, Design, Build, Accounting, Permits, Warranty & Service.
+const PANEL_LABEL: Record<string, string> = { land: 'Land', design: 'Design', build: 'Build', accounting: 'Accounting', permitting: 'Permits', warranty: 'Warranty & Service' };
+
 const iconSvg = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const uIcon = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 // Header utility row (Wayfair-style): account entries. Orders, Saved and Cart
@@ -272,9 +284,41 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
 
   const areaTiles = `<div class="tiles">${AREAS.map((a) => `<a class="tile" href="${a.path}"><span class="tile-art" style="background:${a.grad}">${iconSvg(a.icon)}</span><span class="tile-body"><strong>${esc(a.tab)}</strong><span>${esc(a.points[0][0])} — ${esc(a.points[0][1].split('.')[0].toLowerCase())}.</span></span></a>`).join('')}</div>`;
 
-  // Home page: the six areas as Wayfair-style photo category tiles — a real
-  // photo on a soft coastal-tinted card, the area name and one line under it.
-  const photoTiles = `<div class="photo-tiles">${AREAS.map((a) => `<a class="photo-tile" href="${a.path}"><span class="photo-tile-img" style="background:${a.tint}"><img src="${a.img}" alt="${esc(a.tab)}" loading="lazy"></span><span class="photo-tile-body"><strong>${esc(a.tab)}</strong><span>${esc(a.line)}</span></span></a>`).join('')}</div>`;
+  // Home page, top (Miguel's spec, Nov 30 2026): the six areas as small rounded
+  // LAVENDER panels in one row across the top — a photo inside each panel, the
+  // area name in bold and one line under it. Each panel opens its full area.
+  const lavenderPanels = `<div class="panels">${AREAS.map((a) => `<a class="panel" href="${a.path}"><span class="panel-img"><img src="${a.img}" alt="${esc(PANEL_LABEL[a.key])}" loading="lazy"></span><strong>${esc(PANEL_LABEL[a.key])}</strong><span>${esc(a.line)}</span></a>`).join('')}</div>`;
+
+  // Land front door (Miguel, Nov 30 2026): ONE box — an address OR a folio /
+  // parcel number, full or partial — runs the parcel check and returns the
+  // property's full picture. Facts name their source; a fact with no source
+  // says "no source" — never a guess.
+  const parcelCheck = `<section class="band check-band" id="check"><h2 class="band-h">Check a parcel</h2><p class="lede">Enter a street address <strong>or</strong> a folio / parcel number — full or partial. The check runs against the county’s own records and returns the property’s full picture: zoning, setbacks, flood, buildable area, and what can really be built there. The live check covers Hillsborough County, Florida today.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="15507 Furlong Circle — or folio 002692…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Every fact names its source. Where no source exists yet, the report says “no source” — we never guess a rule.</p><div id="pcOut" class="pc-out" hidden></div></section>`;
+  const parcelScript = `<script>
+{const form=document.getElementById('pcForm'),input=document.getElementById('pcInput'),out=document.getElementById('pcOut');
+const el=(tag,text,cls)=>{const d=document.createElement(tag);if(text!=null)d.textContent=text;if(cls)d.className=cls;return d;};
+const render=(j)=>{
+  out.hidden=false;out.textContent='';
+  if(j.candidates){out.appendChild(el('p',j.message||'More than one parcel matches — pick yours:','pc-msg'));
+    const list=el('div',null,'pc-cands');
+    for(const cd of j.candidates){const b=el('button',cd.folio+' — '+cd.address,'btn pc-cand');b.type='button';b.addEventListener('click',()=>{input.value=cd.folio;form.requestSubmit();});list.appendChild(b);}
+    out.appendChild(list);return;}
+  const head=el('div',null,'pc-head');head.appendChild(el('h3',j.parcel.address||j.parcel.folio));head.appendChild(el('p','Folio '+j.parcel.folio+' · checked '+new Date(j.fetchedAt).toLocaleString(),'pc-meta'));out.appendChild(head);
+  const table=el('div',null,'pc-facts');
+  for(const f of j.facts){const row=el('div',null,'pc-row');row.appendChild(el('span',f.label,'pc-label'));
+    if(f.value!=null){row.appendChild(el('span',f.value,'pc-value'));if(f.source)row.appendChild(el('span',f.source,'pc-src'));}
+    else{row.appendChild(el('span','No source','pc-nosrc'));if(f.note)row.appendChild(el('span',f.note,'pc-src'));}
+    table.appendChild(row);}
+  out.appendChild(table);
+  if(j.verdict&&j.verdict.length){const v=el('div',null,'pc-verdict');v.appendChild(el('h4','The verdict'));const ul=el('ul');for(const line of j.verdict)ul.appendChild(el('li',line));v.appendChild(ul);out.appendChild(v);}
+};
+form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;out.hidden=false;out.textContent='Checking the county records…';
+  try{const r=await fetch('/api/v1/public/parcel-check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:q})});const j=await r.json();
+    if(!r.ok){out.textContent='';out.appendChild(el('p',j.error||'Something went wrong — try again.','pc-msg'));}
+    else render(j);
+  }catch(_){out.textContent='';out.appendChild(el('p','The check could not run just now — try again.','pc-msg'));}});
+}
+</script>`;
 
   let body: string;
   let pageTitle: string;
@@ -322,8 +366,8 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
   } else if (page === 'home') {
     pageTitle = `${cfg.brand} — From land to keys, one honest price`;
     pageDesc = 'BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.';
-    body = `<section class="hero-photo"><div class="hero-photo-inner"><p class="kicker">Land · Design · Build · Accounting · Permits · Warranty</p><h1>From land to keys,<br>one honest price.</h1><p class="hero-sub">${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p class="hero-actions"><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a> <a class="btn light-ghost" href="/app">Sign in</a></p></div></section>
-         <section class="band"><h2 class="band-h">Everything in one place</h2><p class="lede tiles-lede">Six areas, one platform — everything happens right here, from the lot to the lifetime record.</p>${photoTiles}</section>
+    body = `<section class="panels-band">${lavenderPanels}</section>
+         <section class="hero-split"><div class="hero-copy"><p class="kicker">Land · Design · Build · Accounting · Permits · Warranty</p><h1>BuildToKey<br><span class="hero-h1-sub">From land to keys, one honest price.</span></h1><p class="hero-sub">${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p class="hero-actions"><a class="btn pri" href="/pricing#start">Get started</a> <a class="btn" href="/contact">Contact us</a> <a class="btn" href="/app">Sign in</a></p></div><div class="hero-media"><video autoplay muted loop playsinline preload="metadata" poster="/assets/hero-poster.jpg" aria-label="From wooded land to a finished home with a pool"><source src="/assets/hero.mp4" type="video/mp4"></video><p class="hero-cap">Wooded land → cleared → built → walked through to the pool → home.</p></div></section>
          <section class="band doors"><div><h2>Homeowners</h2><p>Know what you can build before you buy, see every price before you pick it, and keep your home’s full history.</p></div><div><h2>Builders</h2><p>Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin.</p></div><div><h2>Lenders</h2><p>Draws released against verified work, with the schedule and the reasons in plain view.</p></div></section>
          <section class="band brain-band"><h2 class="band-h">Meet the Brain — the AI that works the whole platform</h2><p class="lede">Every BuildToKey project carries the Brain: it learns from every photo, upload and outcome, proposes changes together with their price effect — and never sets a price. Ask it anything about the platform, right here on this page.</p><p><button class="btn pri" type="button" data-brain-open>Ask the Brain</button> <a class="btn" href="/mission">Our mission</a></p></section>
          <section class="band cta"><h2>Start with the land.</h2><p>Every home in BuildToKey starts with a parcel check — what the lot is, what the rules allow, what can really be built.</p><p><a class="btn pri" href="/land">See how Land works</a></p></section>`;
@@ -333,6 +377,7 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
     pageDesc = a.desc;
     pageUrl = `https://buildtokey.com${a.path}`;
     body = `<section class="hero area-hero" style="background:${a.grad}"><span class="hero-icon">${iconSvg(a.icon)}</span><h1>${esc(a.tab)}</h1><p>${esc(a.desc)}</p><p><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a></p></section>
+         ${page === 'land' ? parcelCheck : ''}
          <section class="band"><div class="points">${a.points.map(([h, p]) => `<div class="point"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band"><h2 class="band-h">Everything in ${esc(a.tab)}</h2><p class="lede catalog-lede">The real checks, documents, steps and tools in this area — the catalog grows as builders load their own sheets, checklists and prices.</p><div class="catalog">${a.items.map(([h, p]) => `<div class="cat-item"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
@@ -345,7 +390,7 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
       + `<meta property="og:type" content="website"><meta property="og:site_name" content="${brand}"><meta property="og:title" content="${esc(pageTitle)}"><meta property="og:description" content="${esc(pageDesc)}"><meta property="og:url" content="${pageUrl}">`
       + `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(pageTitle)}"><meta name="twitter:description" content="${esc(pageDesc)}">`;
   })();
-  const nav = priv ? '' : `<div class="strip"></div><nav class="tabs" aria-label="Platform areas">${AREAS.map((a) => `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
+  const nav = priv ? '' : `<div class="topbanner"><span class="tb-text">Now checking parcels live — Hillsborough County, Florida</span><a class="tb-link" href="/land#check">Check your land →</a></div><nav class="tabs" aria-label="Platform areas">${AREAS.map((a) => `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
   const util = priv ? '<a class="btn pri signin" href="/app">Sign in</a>' : `<nav class="util" aria-label="Account">${UTIL_ITEMS.map((u) => `<a href="/app">${uIcon(u.icon)}<span>${u.label}</span></a>`).join('')}</nav>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${seo}${priv ? `<title>${esc(cfg.brand)}</title>` : ''}
 <style>:root{color-scheme:light;--bg:#f6faf8;--surface:#fff;--ink:#0e2f36;--mute:#52707a;--line:#d8e8e2;--teal:#0e7c86;--sea:#2fa36b;--sky:#38a3d1;--sand:#f2e7c9}*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
@@ -411,10 +456,149 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .brain-log{max-height:320px;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .bm{padding:9px 12px;border-radius:12px;font-size:14.5px;line-height:1.45;max-width:88%}.bm.bot{background:#eef7f2;align-self:flex-start}.bm.me{background:var(--teal);color:#fff;align-self:flex-end}
 .brain-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.brain-form input{flex:1;font:15px system-ui;min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:9px}
+.topbanner{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:linear-gradient(90deg,#072d34,#0e7c86 55%,#2fa36b);color:#fff;padding:10px max(5vw,16px);font-size:15px}
+.topbanner .tb-text{font-weight:700;letter-spacing:.01em}
+.topbanner .tb-link{color:#ffe9a8;font-weight:700;text-decoration:none;white-space:nowrap}
+.topbanner .tb-link:hover{text-decoration:underline}
+.panels-band{padding:20px max(5vw,16px) 4px}
+.panels{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;max-width:1280px;margin:0 auto}
+.panel{display:block;background:#e9e4f8;border:1px solid #d5cdf0;border-radius:20px;padding:10px 10px 13px;text-decoration:none;color:var(--ink)}
+.panel:hover{border-color:#8f83c4;box-shadow:0 10px 24px rgba(94,80,160,.20)}
+.panel-img{display:block;border-radius:13px;overflow:hidden;aspect-ratio:4/3;background:#ddd6f3}
+.panel-img img{width:100%;height:100%;object-fit:cover;display:block}
+.panel strong{display:block;font-size:16.5px;margin:9px 2px 2px;line-height:1.2}
+.panel span{display:block;font-size:12.5px;color:#5a5470;line-height:1.35;margin:0 2px}
+.hero-split{display:flex;gap:clamp(20px,4vw,52px);align-items:flex-end;padding:clamp(22px,4vw,44px) max(5vw,16px) clamp(34px,5vw,58px);max-width:1280px;margin:0 auto}
+.hero-copy{flex:1 1 420px;padding-bottom:clamp(4px,2vw,26px)}
+.hero-copy h1{font-size:clamp(42px,5.6vw,66px);line-height:1.02;margin:0 0 16px;letter-spacing:-.02em}
+.hero-copy .hero-h1-sub{font-size:.52em;font-weight:700;color:var(--teal);letter-spacing:-.01em}
+.hero-copy .kicker{font-weight:700;color:var(--teal);letter-spacing:.06em;text-transform:uppercase;font-size:13px;margin:0 0 14px}
+.hero-copy .hero-sub{color:var(--mute);font-size:19px;line-height:1.5;max-width:520px}
+.hero-media{flex:1 1 480px;max-width:640px}
+.hero-media video{width:100%;height:auto;display:block;border-radius:18px;box-shadow:0 22px 48px rgba(14,47,54,.28);background:#0e2f36}
+.hero-cap{color:var(--mute);font-size:13.5px;margin:9px 2px 0;text-align:center}
+@media (max-width:1100px){.panels{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:860px){.hero-split{flex-direction:column;align-items:stretch}.hero-media{max-width:none}}
+@media (max-width:560px){.panels{grid-template-columns:repeat(2,1fr)}}
+.check-band{background:linear-gradient(120deg,#f3f0fc,#eef7f2)}
+.pc-form{display:flex;gap:10px;flex-wrap:wrap;max-width:680px;margin-top:14px}
+.pc-form input{flex:1 1 320px;font:16px system-ui;min-height:46px;padding:8px 12px;border:1.5px solid #c9c2e6;border-radius:10px;background:#fff;color:var(--ink)}
+.pc-note{color:var(--mute);font-size:14px;max-width:680px}
+.pc-out{margin-top:18px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:860px}
+.pc-head h3{margin:0 0 2px;font-size:21px}
+.pc-meta{color:var(--mute);font-size:13.5px;margin:0 0 14px}
+.pc-facts{display:grid;gap:0}
+.pc-row{display:grid;grid-template-columns:170px 1fr;gap:4px 14px;padding:9px 0;border-top:1px solid var(--line)}
+.pc-row:first-child{border-top:none}
+.pc-label{font-weight:700;font-size:14.5px;color:var(--teal)}
+.pc-value{font-size:15.5px}
+.pc-src{grid-column:2;color:var(--mute);font-size:12.5px}
+.pc-nosrc{font-size:15.5px;font-weight:700;color:#9a6a12}
+.pc-verdict{margin-top:16px;background:#eef7f2;border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.pc-verdict h4{margin:0 0 6px;color:var(--teal)}
+.pc-verdict ul{margin:0;padding-left:20px}
+.pc-verdict li{margin:3px 0}
+.pc-msg{font-size:16px}
+.pc-cands{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+@media (max-width:560px){.pc-row{grid-template-columns:1fr}.pc-src{grid-column:1}}
 </style></head>
 <body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to keys, one honest price.</small></a>${util}</div>${nav}</header>${body}
 <footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to keys, one honest price.</footer>
-${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${priv ? '' : chatWidget}</body></html>`;
+${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? parcelScript : ''}${priv ? '' : chatWidget}</body></html>`;
+}
+
+// ---------- Public parcel check: the Land front door ----------
+// One box: an address OR a folio / parcel number (full or partial). Runs the
+// platform's existing land-intelligence lookup (module 01 + the nationwide
+// provider registry) and returns the property's full picture. Every fact
+// names its source; a fact with no source comes back null and the page says
+// "no source" — nothing is ever guessed. Rules (setbacks, coverage) come from
+// the human-encoded zoning_districts table only; DEMO SAMPLE rows never count
+// as a source.
+type Fact = { label: string; value: string | null; source?: string; note?: string };
+
+async function folioCandidates(db: any, state: string, county: string, prefix: string): Promise<Array<{ folio: string; address: string }>> {
+  const src = listSources(db, state, county).find((s) => s.layer === 'parcel');
+  if (!src?.config?.url || !src.config.idField || !src.config.addressField) return [];
+  const where = `${src.config.idField} LIKE '${prefix.replace(/[^0-9]/g, '')}%'`;
+  const url = `${src.config.url}?${new URLSearchParams({ where, outFields: `${src.config.idField},${src.config.addressField}`, returnGeometry: 'false', resultRecordCount: '6', f: 'json' })}`;
+  try {
+    const res = await (globalThis as any).fetch(url);
+    if (!res.ok) return [];
+    const body = await res.json();
+    return (body?.features ?? []).map((f: any) => ({ folio: String(f.attributes?.[src.config.idField!] ?? ''), address: String(f.attributes?.[src.config.addressField!] ?? '') })).filter((x: any) => x.folio);
+  } catch { return []; }
+}
+
+// The county's FullAddress often already ends with the city — don't repeat it.
+export function fullAddress(intel: LandIntel): string {
+  if (!intel.address) return '';
+  const city = (intel.mailingCity ?? '').trim();
+  if (city && !intel.address.toUpperCase().endsWith(city.toUpperCase())) return `${intel.address}, ${city}`;
+  return intel.address;
+}
+
+export function parcelReport(db: any, intel: LandIntel) {
+  const layer = (name: string) => intel.layers.find((l) => l.layer === name);
+  const facts: Fact[] = [];
+  const num = (n: number) => n.toLocaleString('en-US');
+  facts.push({ label: 'Parcel (folio)', value: intel.parcelId, source: layer('parcel')?.source ?? undefined });
+  facts.push({ label: 'Address on record', value: intel.address ? fullAddress(intel) : null, note: 'The county record for this parcel carries no site address.' });
+  facts.push({
+    label: 'Lot size',
+    value: intel.lotAreaSqFt ? `${num(Math.round(intel.lotAreaSqFt))} sq ft (${(intel.lotAreaSqFt / 43560).toFixed(2)} acres)${intel.lotWidthFt && intel.lotDepthFt ? ` — about ${intel.lotWidthFt} × ${intel.lotDepthFt} ft` : ''}` : null,
+    source: layer('parcel')?.source ?? undefined, note: 'The county record does not carry the lot size for this parcel.',
+  });
+  if (intel.zoningCode) facts.push({ label: 'Zoning', value: intel.zoningCode + (intel.zoningAllowsSingleFamilyHint ? ' — single-family homes are typical in this district' : ''), source: layer('zoning')?.source ?? undefined });
+  else facts.push({ label: 'Zoning', value: null, note: 'No zoning source answered for this parcel’s jurisdiction yet — for example, inside a city whose zoning layer is not loaded.' });
+
+  // Rules only from the encoded district table, and never from DEMO rows.
+  let rules: any = null, rulesSource: string | null = null;
+  if (intel.municipalityId && intel.zoningCode) {
+    const z = one(db, 'SELECT json, source FROM zoning_districts WHERE municipality_id = ? AND code = ?', intel.municipalityId, intel.zoningCode);
+    if (z && !/DEMO/i.test(String(z.source))) { try { rules = JSON.parse(z.json); rulesSource = String(z.source); } catch { rules = null; } }
+  }
+  if (rules) facts.push({ label: 'Setbacks', value: `Front ${rules.setbacksFt.front} ft · rear ${rules.setbacksFt.rear} ft · sides ${rules.setbacksFt.side} ft`, source: rulesSource ?? undefined });
+  else facts.push({ label: 'Setbacks', value: null, note: 'The setback rules for this district are not loaded yet — no source.' });
+
+  const floodL = layer('flood');
+  if (intel.floodZone) facts.push({ label: 'Flood zone', value: `${intel.floodZone}${intel.floodZoneSubtype ? ` (${intel.floodZoneSubtype})` : ''}${intel.baseFloodElevationFt ? ` · base flood elevation ${intel.baseFloodElevationFt} ft` : ''}`, source: floodL?.source ?? undefined });
+  else if (floodL?.status === 'none_at_point') facts.push({ label: 'Flood zone', value: 'Outside the mapped flood hazard area', source: floodL?.source ?? undefined });
+  else facts.push({ label: 'Flood zone', value: null, note: 'No flood source answered for this parcel yet.' });
+  facts.push({ label: 'Wetlands', value: null, note: 'No wetlands source is loaded yet — no source.' });
+  facts.push({ label: 'Water', value: intel.water === 'public' ? 'Public water service area' : null, source: layer('water_service')?.source ?? undefined, note: 'Not confirmed by a source at this point.' });
+  facts.push({ label: 'Sewer', value: intel.sewer === 'public' ? 'Public sewer service area' : null, source: layer('sewer_service')?.source ?? undefined, note: 'Not confirmed by a source at this point.' });
+  if (intel.futureLandUse) facts.push({ label: 'Future land use', value: intel.futureLandUse, source: layer('future_land_use')?.source ?? undefined });
+  if (intel.codeEnforcementOpenCases != null) facts.push({ label: 'Open code cases', value: String(intel.codeEnforcementOpenCases), source: layer('code_enforcement')?.source ?? undefined });
+
+  const verdict: string[] = [];
+  let buildable: Record<string, number> | null = null;
+  if (rules && intel.lotWidthFt && intel.lotDepthFt && intel.lotAreaSqFt) {
+    const bw = Math.max(0, intel.lotWidthFt - 2 * rules.setbacksFt.side);
+    const bd = Math.max(0, intel.lotDepthFt - rules.setbacksFt.front - rules.setbacksFt.rear);
+    const setbackArea = bw * bd;
+    const covCap = Math.floor((intel.lotAreaSqFt * rules.maxCoveragePct) / 100);
+    const footprint = Math.min(setbackArea, covCap);
+    let total = footprint * rules.maxStories;
+    if (rules.maxFar != null) total = Math.min(total, Math.floor(intel.lotAreaSqFt * rules.maxFar));
+    buildable = { buildableWidthFt: bw, buildableDepthFt: bd, buildableAreaSqFt: setbackArea, maxFootprintSqFt: footprint, maxHomeSqFt: total, maxStories: rules.maxStories, maxHeightFt: rules.maxHeightFt, maxCoveragePct: rules.maxCoveragePct };
+    if (!rules.singleFamilyAllowed) verdict.push(`Zoning ${intel.zoningCode} does not allow a single-family home on this parcel.`);
+    else {
+      verdict.push(`A single-family home is allowed here (${intel.zoningCode}). After the setbacks, the building area is about ${bw} × ${bd} ft — ${num(setbackArea)} sq ft.`);
+      verdict.push(`Lot coverage is capped at ${rules.maxCoveragePct}%, so the largest footprint is about ${num(footprint)} sq ft and the largest home about ${num(total)} sq ft over ${rules.maxStories} ${rules.maxStories === 1 ? 'story' : 'stories'} (max height ${rules.maxHeightFt} ft).`);
+    }
+  } else {
+    verdict.push('We found the parcel in the county’s own records. The zoning rules for its district are not loaded yet, so the buildable area is not computed — when a rule has no source, we say so instead of guessing it.');
+  }
+  if (intel.floodZone && /^(A|AE|AH|AO|V|VE)/.test(intel.floodZone)) verdict.push(`Flood zone ${intel.floodZone} is a high-risk zone — plan on flood insurance${intel.baseFloodElevationFt ? ` and a finished floor above ${intel.baseFloodElevationFt} ft elevation` : ''}.`);
+  else if (intel.floodZone) verdict.push(`Flood zone ${intel.floodZone}: not a high-risk flood zone.`);
+
+  return {
+    found: true,
+    parcel: { folio: intel.parcelId, address: fullAddress(intel), municipalityId: intel.municipalityId },
+    facts, buildable, verdict,
+    completeness: intel.completeness, fetchedAt: intel.fetchedAt,
+  };
 }
 
 export function mount(app: App) {
@@ -444,6 +628,48 @@ export function mount(app: App) {
     chatRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
     requireFields(c.body, ['question']);
     return { answer: brainAnswer(c.body.question) };
+  });
+
+  // Public parcel check — the Land front door. One box: an address OR a folio
+  // / parcel number, full or partial. Defaults to the coverage that exists
+  // today (Hillsborough County, FL — the seeded parcel source); state/county
+  // can be named where sources are loaded. Read-only, rate-limited.
+  app.post('/public/parcel-check', 'public', async (c) => {
+    if (process.env.CP_SITE_MODE !== 'public') throw new HttpError(403, 'Parcel check opens at public launch');
+    parcelRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
+    const q = String(c.body.query ?? c.body.address ?? c.body.folio ?? '').trim().slice(0, 120);
+    if (!q) throw bad('Enter an address or a folio number');
+    const state = String(c.body.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
+    const county = String(c.body.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
+    const digits = q.replace(/[\s-]/g, '');
+    const isFolio = /^[0-9]+$/.test(digits) && digits.length >= 3 && !/[a-zA-Z]/.test(q);
+    // No jurisdiction source is seeded yet, so the engine cannot tell which
+    // municipality zones a point. Where a county (unincorporated) zoning layer
+    // exists, ask it directly — the layer itself decides by the point: inside
+    // a city it answers nothing, and the report keeps "no source" for zoning.
+    const withCountyZoning = async (run: (municipality?: string) => Promise<LandIntel>): Promise<LandIntel> => {
+      const first = await run(undefined);
+      if (first.municipalityId || first.zoningCode || county !== 'hillsborough') return first;
+      try {
+        const second = await run('hillsborough-unincorporated');
+        return second.zoningCode ? second : first;
+      } catch { return first; }
+    };
+    if (!isFolio) {
+      const intel = await withCountyZoning((m) => lookup(c.db, { state, county, address: q, municipality: m }));
+      return parcelReport(c.db, intel);
+    }
+    try {
+      const intel = await withCountyZoning((m) => lookup(c.db, { state, county, parcelId: digits, municipality: m }));
+      return parcelReport(c.db, intel);
+    } catch (e: any) {
+      // An exact miss on a partial folio: offer the parcels that start with it.
+      if (!(e instanceof HttpError) || e.status !== 404 || /No parcel source/i.test(e.message)) throw e;
+      const cands = await folioCandidates(c.db, state, county, digits);
+      if (!cands.length) throw e;
+      if (cands.length === 1) return parcelReport(c.db, await withCountyZoning((m) => lookup(c.db, { state, county, parcelId: cands[0].folio, municipality: m })));
+      return { found: false, candidates: cands, message: `More than one parcel starts with ${digits} — pick yours:` };
+    }
   });
 
   // Miguel's decisions live here, not in code: tier prices, included storage, overage price.

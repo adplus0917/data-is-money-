@@ -35,6 +35,7 @@ import * as m26 from './modules/26-purchasing.ts';
 import * as m27 from './modules/27-accounting.ts';
 import * as m28 from './modules/28-site.ts';
 import { SITE_IMAGES } from './site-images.ts';
+import { HERO_MP4_B64, HERO_POSTER_JPG_B64 } from './site-video.ts';
 import * as m29 from './modules/29-vendors.ts';
 import * as m30 from './modules/30-energy.ts';
 import * as m31 from './modules/31-field.ts';
@@ -62,7 +63,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
     const mode = process.env.CP_SITE_MODE === 'public' ? 'public' : 'private';
     const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/accounting': 'accounting', '/permitting': 'permitting', '/warranty': 'warranty', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations' };
     if (req.method === 'GET' && path in PAGES) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'" });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'" });
       res.end(m28.renderSite(db, mode, mode === 'public' ? PAGES[path] : 'home'));
       return;
     }
@@ -72,22 +73,36 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
       return;
     }
     if (req.method === 'GET' && path.startsWith('/assets/')) {
-      // Public site photography (home hero + the six area tiles), served from
-      // src/assets. Whitelisted names only — no path traversal, no other files.
+      // Public site media (home hero video + poster, site photography), served
+      // from src/assets. Whitelisted names only — no path traversal, no other files.
       const name = path.slice('/assets/'.length);
-      if (/^[a-z0-9][a-z0-9-]*\.jpg$/.test(name)) {
-        // Embedded copy first (what production runs — see site-images.ts);
-        // a real file in src/assets wins locally when present.
-        try {
-          const buf = readFileSync(fileURLToPath(new URL(`./assets/${name}`, import.meta.url)));
+      if (/^[a-z0-9][a-z0-9-]*\.(jpg|mp4)$/.test(name)) {
+        const isVideo = name.endsWith('.mp4');
+        // A real file in src/assets wins when present; otherwise the embedded
+        // copy ships in code (site-images.ts / site-video.ts) because the
+        // GitHub push route carries UTF-8 text only.
+        let buf: Buffer | null = null;
+        try { buf = readFileSync(fileURLToPath(new URL(`./assets/${name}`, import.meta.url))); } catch { /* embedded copy below */ }
+        if (!buf && isVideo && name === 'hero.mp4') buf = Buffer.from(HERO_MP4_B64, 'base64');
+        if (!buf && name === 'hero-poster.jpg') buf = Buffer.from(HERO_POSTER_JPG_B64, 'base64');
+        if (!buf && SITE_IMAGES[name]) buf = Buffer.from(SITE_IMAGES[name], 'base64');
+        if (buf) {
+          if (isVideo) {
+            // Range support so browsers can stream/seek the hero.
+            const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+            if (range && (range[1] || range[2])) {
+              const start = range[1] ? Number(range[1]) : 0;
+              const end = range[2] ? Math.min(Number(range[2]), buf.length - 1) : buf.length - 1;
+              res.writeHead(206, { 'content-type': 'video/mp4', 'content-range': `bytes ${start}-${end}/${buf.length}`, 'accept-ranges': 'bytes', 'content-length': end - start + 1, 'cache-control': 'public, max-age=86400' });
+              res.end(buf.subarray(start, end + 1));
+              return;
+            }
+            res.writeHead(200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400' });
+            res.end(buf);
+            return;
+          }
           res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' });
           res.end(buf);
-          return;
-        } catch { /* no local file — try the embedded copy */ }
-        const b64 = SITE_IMAGES[name];
-        if (b64) {
-          res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' });
-          res.end(Buffer.from(b64, 'base64'));
           return;
         }
       }
