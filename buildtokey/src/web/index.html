@@ -123,7 +123,8 @@ async function boot() {
     S.me = await api('GET', '/me');
     try { const h = await api('GET', '/history'); S.tier = h.tier; }
     catch (e) { if (e.data?.error === 'consent_required') { $('root').innerHTML = consentView(e.data.details); return; } throw e; }
-    if (S.me.role === 'homeowner') S.tab = 'homes';
+    if (S.me.role === 'homeowner') { S.tab = 'homes'; S.homes = await api('GET', '/homes').catch(() => []); S.claims = await api('GET', '/claims').catch(() => []); }
+    if (['vendor', 'manufacturer'].includes(S.me.role)) { S.tab = 'vendor'; S.desk = await api('GET', '/vendor/dashboard'); }
     if (S.me.role === 'lender') { S.tab = 'loans'; S.loans = await api('GET', '/loans'); }
     render();
   } catch (e) { key = ''; try { sessionStorage.removeItem('cph_key'); } catch {} $('root').innerHTML = loginView(e.message); }
@@ -133,8 +134,9 @@ async function boot() {
 function render() {
   const builder = ['builder_owner', 'builder_staff'].includes(S.me?.role);
   const lender = S.me?.role === 'lender';
-  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['office', 'Back office'], ['homes', 'Home Records'], ['loans', 'Loans']] : lender ? [['loans', 'Loans']] : [['homes', 'My home']];
-  const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView }[S.tab]();
+  const vendor = ['vendor', 'manufacturer'].includes(S.me?.role);
+  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['office', 'Back office'], ['homes', 'Home Records'], ['loans', 'Loans']] : lender ? [['loans', 'Loans']] : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
+  const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, vendor: vendorView }[S.tab]();
   $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
     <nav class="tabs" aria-label="Sections">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}`;
@@ -185,7 +187,7 @@ function housePanel() {
     <div class="k"><span>Base build</span><b>${priceHtml(pl.baseBuildPriceCents, pl.priceState === 'suggested')}</b></div>${fit.fits ? '' : `<ul class="why">${fit.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`}</button>`;
   const sel = S.fit.fits.find((x) => x.plan.id === S.project.planId);
   return `<h2>Pick the house</h2><p class="cap">Only plans this lot legally holds as ${esc(nice(S.project.structuralSystem))} construction.</p>
-  <div class="row" style="margin-bottom:10px">${['wood_panel', 'concrete_panel', 'steel'].map((s) => `<button type="button" class="seg" data-system="${s}" aria-pressed="${S.project.structuralSystem === s}">${nice(s)}</button>`).join('')}</div>
+  <div class="row" style="margin-bottom:10px">${['stick_built', 'wood_panel', 'concrete_panel', 'steel'].map((s) => `<button type="button" class="seg" data-system="${s}" aria-pressed="${S.project.structuralSystem === s}">${nice(s)}</button>`).join('')}</div>
   <div class="cards">${S.fit.fits.map(card).join('') || '<p class="cap">No plan fits this lot.</p>'}</div>
   ${sel ? `<h3 style="margin-top:14px">Exterior style</h3><div class="row">${sel.fit.allowedElevations.map((e) => `<button type="button" class="seg" data-elev="${esc(e)}" aria-pressed="${S.project.elevation === e}">${esc(nice(e))}</button>`).join('')}</div>` : ''}
   ${S.fit.doesNotFit.length ? `<h3 style="margin-top:16px">Doesn’t fit this lot</h3><div class="cards">${S.fit.doesNotFit.map(card).join('')}</div>` : ''}`;
@@ -195,7 +197,7 @@ function optionsPanel() {
   return `<h2>Design every room</h2><p class="cap">Every pick shows its price change before it lands.</p>
   <div class="row" style="margin-bottom:8px"><span style="font-size:14px;font-weight:600">Start from a package:</span>${['entry', 'mid', 'high'].map((l) => `<button type="button" data-pkg="${l}">${nice(l)}</button>`).join('')}</div>
   ${S.preview?.kind === 'pkg' ? previewBox() : ''}
-  ${S.lib.map((g) => { const sel = S.project.selections[g.category]; return `<div class="cat"><div><h3>${esc(nice(g.category))}</h3><div class="cap" style="margin:0">§${esc(g.items[0]?.section || '')}</div></div><div>
+  ${S.lib.filter((g) => g.category !== 'build_path').map((g) => { const sel = S.project.selections[g.category]; return `<div class="cat"><div><h3>${esc(nice(g.category))}</h3><div class="cap" style="margin:0">§${esc(g.items[0]?.section || '')}</div></div><div>
     <div class="lv">${g.items.map((i) => `<button type="button" class="opt" data-cat="${esc(g.category)}" data-item="${esc(i.id)}" aria-pressed="${sel === i.id}"><span class="n">${esc(i.name)}</span><span class="p">${esc(i.level)} · ${priceHtml(i.priceCents, i.priceState === 'suggested')}</span></button>`).join('')}
     ${sel && g.category !== 'stairs' ? `<button type="button" class="opt" data-cat="${esc(g.category)}" data-item=""><span class="n">Remove</span><span class="p">back to none</span></button>` : ''}</div>
     ${S.preview?.kind === 'item' && S.preview.category === g.category ? previewBox() : ''}</div></div>`; }).join('')}`;
@@ -327,7 +329,39 @@ function homesView() {
     <h3 style="margin-top:14px">Add to the record</h3><div class="grid2"><div><label for="evType">Type</label><select id="evType">${['remodel', 'repaint', 'repair', 'roof', 'flood', 'insurance_claim', 'inspection', 'appliance', 'note'].map((t) => `<option value="${t}">${nice(t)}</option>`).join('')}</select></div><div><label for="evSum">What happened</label><input id="evSum"></div></div>
     <p class="row" style="margin-top:10px"><button class="pri" type="button" id="addEvent">Add</button>${['builder_owner', 'builder_staff'].includes(S.me.role) ? '<button type="button" id="handover">Warranty handover run</button>' : ''}</p>
     ${S.me.role === 'homeowner' && S.tier === 'full' ? `<div class="agent" style="margin-top:12px"><h3>Need help?</h3><form id="homeAgent" class="row"><input id="homeAgentText" aria-label="Describe the problem" placeholder="e.g. the AC is not cooling upstairs"><button class="pri" type="submit">Send</button></form><p class="okm" id="homeAgentOut"></p></div>` : ''}</section>` : ''}
+  ${S.me.role === 'homeowner' ? claimPanel() : ''}</main></div>`;
+}
+
+// ---------- Vendor desk ----------
+const SERVICES = ['engineer_civil', 'engineer_structural', 'engineer_truss', 'engineer_energy', 'engineer_electrical', 'engineer_plumbing', 'permit_filer', 'capture_360', 'inspector_private', 'surveyor', 'maintenance_hvac', 'maintenance_plumbing', 'maintenance_electrical', 'maintenance_roof', 'maintenance_pool', 'maintenance_exterior', 'maintenance_general', 'maintenance_pest'];
+function bookingRow(b, actions) {
+  return `<tr><td>${esc(nice(b.service))}</td><td>${esc(b.note || b.scope || '')}</td><td>${b.quoteCents != null ? money(b.quoteCents) : '—'}</td><td>${actions}</td></tr>`;
+}
+function vendorView() {
+  const d = S.desk;
+  if (!d) return '<div class="wrap"><main class="full"><p class="cap">Loading…</p></main></div>';
+  const prof = d.profile || { services: [], areas: [] };
+  const t = (rows, actions) => rows.length ? `<div class="scroll"><table><thead><tr><th>Service</th><th>Details</th><th>Quote</th><th></th></tr></thead><tbody>${rows.map((b) => bookingRow(b, actions(b))).join('')}</tbody></table></div>` : '<p class="cap">Nothing here right now.</p>';
+  return `<div class="wrap"><main class="full"><h2>My desk</h2>
+  <p class="${d.contract.signed ? 'okm' : 'cap'}">${d.contract.signed ? `Preferred vendor · platform fee ${d.contract.royaltyPercent}% taken at payment${d.contract.payoutConnected ? '' : ' · <b>connect your payout account to take paid work</b>'}` : esc(d.contract.note)}</p>
+  <div class="cards"><div class="card"><b>${money(d.earnings.yoursCents)}</b><span class="cap" style="margin:0">paid to you · ${d.earnings.payments} payments</span></div><div class="card"><b>${d.toQuote.length}</b><span class="cap" style="margin:0">requests to quote</span></div><div class="card"><b>${d.toDo.length + d.sealsToSign.length}</b><span class="cap" style="margin:0">paid jobs to do</span></div></div>
+  <section class="panel"><h3>Requests to quote</h3>${t(d.toQuote, (b) => `<div class="row"><input id="q-amt-${esc(b.id)}" inputmode="decimal" placeholder="Your price $" aria-label="Your price"><input id="q-scope-${esc(b.id)}" placeholder="What is included" aria-label="Scope"><button class="pri" type="button" data-quote="${esc(b.id)}">Send quote</button></div>`)}</section>
+  <section class="panel"><h3>Waiting on the customer</h3>${t(d.waitingOnBuyer, () => '<span class="cap">quoted</span>')}</section>
+  <section class="panel"><h3>Paid — do the work</h3>${t(d.toDo, (b) => `<button class="pri" type="button" data-done="${esc(b.id)}">Mark complete</button>`)}
+  ${d.sealsToSign.length ? `<p class="cap">Seals to sign: ${d.sealsToSign.map((x) => esc(nice(x.discipline))).join(', ')}</p>` : ''}</section>
+  <section class="panel"><h3>My services</h3><div class="grid2">${SERVICES.map((x) => `<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" class="svc" value="${x}" ${prof.services.includes(x) ? 'checked' : ''} style="width:22px;min-height:22px"> ${esc(nice(x))}</label>`).join('')}</div>
+  <label for="areas" style="margin-top:10px">Areas you serve (comma separated)</label><input id="areas" value="${esc((prof.areas || []).join(', '))}">
+  <p class="row" style="margin-top:10px"><button class="pri" type="button" id="saveProfile">Save</button></p></section>
   </main></div>`;
+}
+function claimPanel() {
+  const cl = S.claims || [];
+  return `<section class="panel"><h2>Claim a home you own</h2><p class="cap">Free, for any house. We match it to the county's parcel records and a person checks your proof — then you get the home's lifetime record and maintenance calendar.</p>
+  <div class="grid2"><div><label for="cl-st">State</label><input id="cl-st" value="FL" maxlength="2"></div><div><label for="cl-co">County</label><input id="cl-co" value="hillsborough"></div>
+  <div><label for="cl-addr">Street address or parcel number</label><input id="cl-addr"></div><div><label for="cl-kind">Proof</label><select id="cl-kind"><option value="deed">Deed</option><option value="tax_bill">Property tax bill</option><option value="closing_disclosure">Closing disclosure</option><option value="utility_bill">Utility bill</option></select></div>
+  <div><label for="cl-file">Proof document</label><input id="cl-file" type="file" accept=".pdf,image/*"></div></div>
+  <p class="row" style="margin-top:10px"><button class="pri" type="button" id="claimBtn">Send claim</button></p>
+  ${cl.length ? `<div class="scroll"><table><thead><tr><th>Home</th><th>Status</th></tr></thead><tbody>${cl.map((x) => `<tr><td>${esc(x.address || x.parcelKey)}</td><td>${esc(nice(x.status))}</td></tr>`).join('')}</tbody></table></div>` : ''}</section>`;
 }
 
 // ---------- Events ----------
@@ -436,6 +470,23 @@ document.addEventListener('click', async (ev) => {
     if (b.dataset.issue) { const [id, n] = b.dataset.issue.split('|'); const r = await api('POST', `/loans/${id}/draws/${n}/issue`, {}); S.loans = await api('GET', '/loans'); S.msg = `Package issued and sealed (${r.sha256.slice(0, 12)}…).`; return render(); }
     if (b.dataset.decide) { const [id, n, d] = b.dataset.decide.split('|'); await api('POST', `/loans/${id}/draws/${n}/decision`, { decision: d }); S.loans = await api('GET', '/loans'); return render(); }
     if (b.dataset.home) { S.home = await api('GET', '/homes/' + b.dataset.home); return render(); }
+    if (b.dataset.quote) {
+      const id = b.dataset.quote, amt = cents($(`q-amt-${id}`).value); if (!amt) { S.msg = 'Enter your price.'; return render(); }
+      await api('POST', `/bookings/${id}/quote`, { amountCents: amt, scope: $(`q-scope-${id}`).value || 'As requested' }); S.desk = await api('GET', '/vendor/dashboard'); return render();
+    }
+    if (b.dataset.done) { await api('POST', `/bookings/${b.dataset.done}/complete`, {}); S.desk = await api('GET', '/vendor/dashboard'); S.msg = 'Marked complete — it is in the home’s record.'; return render(); }
+    if (b.id === 'saveProfile') {
+      await api('PUT', '/vendor/profile', { services: [...document.querySelectorAll('.svc:checked')].map((x) => x.value), areas: $('areas').value.split(',').map((x) => x.trim()).filter(Boolean) });
+      S.desk = await api('GET', '/vendor/dashboard'); S.msg = 'Saved.'; return render();
+    }
+    if (b.id === 'claimBtn') {
+      const f = $('cl-file').files[0], q = $('cl-addr').value.trim(); if (!f || !q) { S.msg = 'Add the address and a proof document.'; return render(); }
+      const up = await fetch('/api/v1/files', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': f.type || 'application/octet-stream', 'x-file-name': f.name }, body: f });
+      const fj = await up.json(); if (!up.ok) throw new Error(fj.error || 'Upload failed');
+      const isFolio = /^[0-9A-Z-]{6,}$/i.test(q) && !/\s/.test(q);
+      const r = await api('POST', '/claims', { state: $('cl-st').value.trim(), county: $('cl-co').value.trim().toLowerCase(), [isFolio ? 'parcelId' : 'address']: q, proofSha256: fj.sha256, proofKind: $('cl-kind').value });
+      S.claims = await api('GET', '/claims'); S.msg = r.message; return render();
+    }
     if (b.id === 'addEvent') { await api('POST', `/homes/${S.home.home.id}/events`, { type: $('evType').value, summary: $('evSum').value }); S.home = await api('GET', '/homes/' + S.home.home.id); return render(); }
     if (b.id === 'handover') { const r = await api('POST', `/homes/${S.home.home.id}/handover/warranty-run`, {}); S.home = await api('GET', '/homes/' + S.home.home.id); S.msg = `${r.generated.length} registration sheet(s) generated.`; return render(); }
   } catch (e) { fail(e); }
