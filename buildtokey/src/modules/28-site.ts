@@ -38,7 +38,20 @@ export function renderSite(db: any, mode: string, page: 'home' | 'pricing'): str
          <h2 id="start">Get started</h2><form id="f" class="form"><input name="name" placeholder="Your name" required><input name="email" type="email" placeholder="Email" required><input name="company" placeholder="Company"><select name="tier">${TIERS.map((t) => `<option value="${t}">${TIER_LABEL[t]}</option>`).join('')}</select><textarea name="message" placeholder="How many homes a year?"></textarea><button class="btn pri" type="submit">Request access</button><p id="m" role="status"></p></form></section>`
       : `<section class="hero"><h1>From land to keys,<br>one honest price.</h1><p>${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p><a class="btn pri" href="/pricing#start">Get started</a> <a class="btn" href="/app">Sign in</a></p></section>
          <section class="band doors"><div><h2>Homeowners</h2><p>Know what you can build before you buy, see every price before you pick it, and keep your home’s full history.</p></div><div><h2>Builders</h2><p>Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin.</p></div><div><h2>Lenders</h2><p>Draws released against verified work, with the schedule and the reasons in plain view.</p></div></section>`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${priv ? '<meta name="robots" content="noindex, nofollow">' : ''}<title>${esc(cfg.brand)}</title>
+  // SEO head (public mode only — private mode keeps the bare noindex head).
+  // Copy rule: title/description reuse only words already on the page itself.
+  const seo = priv ? '<meta name="robots" content="noindex, nofollow">' : (() => {
+    const brand = esc(cfg.brand);
+    const title = page === 'pricing' ? `Pricing — ${brand}` : `${brand} — From land to keys, one honest price`;
+    const desc = page === 'pricing'
+      ? 'BuildToKey packages: land check and lot fit, a live price sheet with the builder’s own prices, permits, schedule, site photo proof, and the home’s lifetime record.'
+      : 'BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.';
+    const url = page === 'pricing' ? 'https://buildtokey.com/pricing' : 'https://buildtokey.com/';
+    return `<title>${title}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${url}">`
+      + `<meta property="og:type" content="website"><meta property="og:site_name" content="${brand}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}">`
+      + `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}">`;
+  })();
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${seo}${priv ? `<title>${esc(cfg.brand)}</title>` : ''}
 <style>:root{color-scheme:light dark;--bg:light-dark(#fff,#0e171d);--ink:light-dark(#14202b,#e6edf0);--mute:light-dark(#5a6772,#9aa9b3);--line:light-dark(#d5dde2,#2a3a44);--blue:light-dark(#1d5fd1,#74a6ff)}*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
 header{display:flex;justify-content:space-between;align-items:center;padding:16px max(5vw,16px);border-bottom:2px solid var(--ink)}header a{color:inherit;text-decoration:none;font-weight:700}nav a{margin-left:18px;font-weight:600}
 .hero{padding:clamp(48px,9vw,120px) max(5vw,16px);max-width:1100px}.hero h1{font-size:clamp(38px,6vw,64px);line-height:1.04;margin:0 0 16px;letter-spacing:-.02em}.hero p{max-width:640px;color:var(--mute)}

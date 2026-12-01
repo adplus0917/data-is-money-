@@ -65,8 +65,25 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
       return;
     }
     if (req.method === 'GET' && (path === '/app' || path === '/index.html')) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'x-robots-tag': 'noindex, nofollow', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" });
       res.end(readFileSync(webPath));
+      return;
+    }
+    if (req.method === 'GET' && path === '/robots.txt') {
+      // Public mode: the landing + pricing pages are indexable; the app and
+      // the API stay out of the index. Private mode: nothing is indexable.
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end(mode === 'public'
+        ? 'User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /index.html\nDisallow: /api/\n\nSitemap: https://buildtokey.com/sitemap.xml\n'
+        : 'User-agent: *\nDisallow: /\n');
+      return;
+    }
+    if (req.method === 'GET' && path === '/sitemap.xml') {
+      res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8' });
+      res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + '<url><loc>https://buildtokey.com/</loc></url>\n'
+        + '<url><loc>https://buildtokey.com/pricing</loc></url>\n'
+        + '</urlset>\n');
       return;
     }
     void app.handle(req, res);
