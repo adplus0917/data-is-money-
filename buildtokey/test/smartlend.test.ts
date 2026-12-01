@@ -12,7 +12,7 @@ import { createApp } from '../src/app.ts';
 import {
   AuditLog, ChannelDisabled, DrawError, InspectionDesk, IntakeDesk,
   LenderRegistry, LoanDrawEngine, LoanVault, Portfolio, ProductCatalog,
-  ServicingView, emptyEvidence, newLender, newProduct,
+  ServicingView, emptyEvidence, newLender, newProduct, takeoffPresentations,
   type BudgetLine, type EvidencePack, type LoanHealth, type ProjectRecord,
 } from '../src/modules/smartlend/channel.ts';
 
@@ -401,4 +401,43 @@ test('audit: an override requires a named officer and a written reason; the log 
   const handedOut = log.entries;
   handedOut.push(entry); // mutating the copy must not touch the log
   assert.equal(log.entries.length, 1);
+});
+
+// ------------------------------------------- pilot-phase package spec (Dec 1)
+test('package: sections assemble land-first with cost + documents; takeoff carries both presentations', () => {
+  ON();
+  const desk = new IntakeDesk(new AuditLog());
+  const rec = fullRecord();
+  rec.land = { ...rec.land!, land_cost: 185000, land_documents: ['land-contract.pdf', 'survey.pdf'] };
+  rec.living_sqft = 2000;
+  rec.under_roof_sqft = 2500;
+  desk.submit('a1', 'l1', 'p1', rec);
+  const sections = desk.packageSections('a1');
+  assert.deepEqual(sections.map((s) => s.key), ['land', 'design', 'permits', 'takeoff', 'borrower']);
+  assert.equal(sections[0].land_cost, 185000);
+  assert.deepEqual(sections[0].land_documents, ['land-contract.pdf', 'survey.pdf']);
+  const pres = sections[3].presentations!;
+  assert.equal(pres.total, 100000);
+  assert.equal(pres.simplified_per_sqft, 50); // 100000 / 2000 living sq ft
+  const framing = pres.schedule_of_values.find((l) => l.line_id === 'framing')!;
+  assert.equal(framing.per_living_sqft, 30); // 60000 / 2000
+  assert.equal(framing.per_under_roof_sqft, 24); // 60000 / 2500
+});
+
+test('package: missing sq-ft inputs yield null rates — never invented', () => {
+  const pres = takeoffPresentations({ budget_lines: BUDGET, total: 100000 });
+  assert.equal(pres.simplified_per_sqft, null);
+  assert.equal(pres.schedule_of_values[0].per_living_sqft, null);
+  assert.equal(pres.schedule_of_values[0].per_under_roof_sqft, null);
+});
+
+test('price_source: builder by default; market_ai uses the supplied market input only', () => {
+  const p = newProduct({ id: 'p1', lender_id: 'l1', name: 'GUC', product_type: 'ground_up' });
+  assert.equal(p.price_source, 'builder');
+  const builderLoan = new LoanDrawEngine('loan-b', BUDGET, 90, new AuditLog(), { price_source: 'builder', builder_price_per_sqft: 240 });
+  assert.equal(builderLoan.effectivePricePerSqft(), 240);
+  const marketLoan = new LoanDrawEngine('loan-m', BUDGET, 90, new AuditLog(), { price_source: 'market_ai', market_ai_price_per_sqft: 212.5 });
+  assert.equal(marketLoan.effectivePricePerSqft(), 212.5);
+  const noInput = new LoanDrawEngine('loan-n', BUDGET, 90, new AuditLog(), { price_source: 'market_ai' });
+  assert.equal(noInput.effectivePricePerSqft(), null); // never invented
 });

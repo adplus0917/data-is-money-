@@ -18,6 +18,26 @@
 // Build verification module, never something computed from draws.
 // Funding here means "the lender approved release through its own rails" —
 // disbursement happens lender->borrower, never through the platform.
+//
+// PILOT-PHASE LENDER PACKAGE SPEC (Miguel, Dec 1 2026) — recorded behavior
+// for the pilot-phase lender package view; the channel stays OFF and none
+// of this is a live lender feature yet:
+//  (a) The lender's package view OPENS with the land: land cost + the
+//      uploaded land contract and documents from the customer's intake.
+//      Implemented now: IntakeDesk.packageSections() assembles the package
+//      in the fixed order land -> design -> permits -> takeoff -> borrower,
+//      with the land section first carrying land_cost + land_documents.
+//  (b) After Design, the package carries the FULL takeoff, piece by piece,
+//      with two presentations: a simplified $/sq ft figure AND a schedule
+//      of values split by living-space sq ft vs under-roof sq ft.
+//      Implemented now as the pure takeoffPresentations() function over
+//      intake inputs (living/under-roof sq ft come from the design/permit
+//      record); a missing sq-ft input yields null — never an invented rate.
+//  (c) The $/sq ft source is a lender-side CHOICE on the loan:
+//      price_source = 'builder' | 'market_ai' (field on the product config
+//      and the loan terms). The market_ai value is an INPUT supplied by the
+//      market module; this module never invents it — when market_ai is
+//      chosen and no market input was supplied, the effective rate is null.
 
 import { createHash } from 'node:crypto';
 import { HttpError, type App } from '../../core/http.ts';
@@ -221,11 +241,17 @@ export interface ExperienceTier {
   max_ltarv_pct: number;
 }
 
+// Pilot-phase spec (c): the $/sq ft source is a lender-side choice — the
+// builder-entered price, or the AI market-area average supplied as an
+// input by the market module.
+export type PriceSource = 'builder' | 'market_ai';
+
 export interface LoanProduct {
   id: string;
   lender_id: string;
   name: string;
   product_type: ProductType;
+  price_source: PriceSource;
   states: string[];
   min_loan: number;
   max_loan: number;
@@ -247,7 +273,7 @@ export const newProduct = (o: Partial<LoanProduct> & { id: string; lender_id: st
   states: [], min_loan: 0, max_loan: 0, max_ltc_pct: 0, max_ltarv_pct: 0,
   experience_tiers: [], term_months: [], interest_only: true, holdback_cap_pct: 90,
   draw_fee: null, inspection_fee: null, required_docs: [], inspection_mode: 'both',
-  quick_draw_allowed: false, published: false, ...o,
+  quick_draw_allowed: false, published: false, price_source: 'builder', ...o,
 });
 
 export function publishViolations(product: LoanProduct): string[] {
@@ -308,6 +334,10 @@ export interface LandVerdict {
   lot_sqft?: number | null;
   permitted_sqft?: number | null; // the sq-ft lock draws against
   coverage_tier?: string | null; // A / B / C / D / UNZONED
+  // Pilot-phase spec (a): the package's land section carries the land cost
+  // and the uploaded land contract + documents — both are intake INPUTS.
+  land_cost?: number | null;
+  land_documents?: string[];
 }
 
 export interface PermitPackage {
@@ -336,6 +366,10 @@ export interface ProjectRecord {
   permits: PermitPackage | null;
   takeoff: TakeoffRef | null;
   borrower: BorrowerProfile | null;
+  // Pilot-phase spec (b): sq-ft inputs from the design/permit record, used
+  // by the takeoff's two presentations. Inputs only — never derived here.
+  living_sqft?: number | null;
+  under_roof_sqft?: number | null;
 }
 
 // Completeness weights: land and permits carry the feasibility step.
@@ -355,6 +389,53 @@ export function scoreRecord(record: ProjectRecord): [number, string[]] {
   if (record.borrower && record.borrower.entity_docs.length) score += SECTION_WEIGHTS.borrower;
   else missing.push('borrower_entity_docs');
   return [score, missing];
+}
+
+// Pilot-phase spec (b): the FULL takeoff, piece by piece, in two
+// presentations — a simplified $/sq ft figure AND a schedule of values
+// split by living-space sq ft vs under-roof sq ft. Pure arithmetic over
+// inputs: a missing sq-ft input yields null rates, never an invented one.
+export interface TakeoffPresentations {
+  total: number;
+  simplified_per_sqft: number | null; // total / living sq ft
+  schedule_of_values: Array<{
+    line_id: string;
+    description: string;
+    amount: number;
+    per_living_sqft: number | null;
+    per_under_roof_sqft: number | null;
+  }>;
+}
+
+export function takeoffPresentations(takeoff: TakeoffRef, livingSqft?: number | null, underRoofSqft?: number | null): TakeoffPresentations {
+  const per = (amount: number, sqft?: number | null) => (sqft && sqft > 0 ? r2(amount / sqft) : null);
+  return {
+    total: takeoff.total,
+    simplified_per_sqft: per(takeoff.total, livingSqft),
+    schedule_of_values: takeoff.budget_lines.map((l) => ({
+      line_id: l.line_id,
+      description: l.description,
+      amount: l.amount,
+      per_living_sqft: per(l.amount, livingSqft),
+      per_under_roof_sqft: per(l.amount, underRoofSqft),
+    })),
+  };
+}
+
+// Pilot-phase spec (a): one section of the lender's package view. The
+// assembly order is the contract — land first, then design, permits, the
+// full takeoff, and the borrower.
+export interface PackageSection {
+  key: 'land' | 'design' | 'permits' | 'takeoff' | 'borrower';
+  title: string;
+  land_cost?: number | null;
+  land_documents?: string[];
+  land?: LandVerdict | null;
+  design_model_version?: string | null;
+  permits?: PermitPackage | null;
+  takeoff?: TakeoffRef | null;
+  presentations?: TakeoffPresentations | null;
+  borrower?: BorrowerProfile | null;
 }
 
 export interface Application {
@@ -407,6 +488,29 @@ export class IntakeDesk {
     const a = this._apps.get(appId);
     if (!a) throw new NotFound(`'${appId}'`);
     return a;
+  }
+
+  // Pilot-phase spec (a)+(b): assemble the lender's package view from the
+  // record-fed intake. The package OPENS with the land — land cost + the
+  // uploaded land contract and documents — then Design, Permits, the full
+  // takeoff with its two presentations, and the borrower.
+  packageSections(appId: string): PackageSection[] {
+    const r = this.get(appId).record;
+    return [
+      {
+        key: 'land', title: 'Land',
+        land_cost: r.land?.land_cost ?? null,
+        land_documents: r.land?.land_documents ?? [],
+        land: r.land,
+      },
+      { key: 'design', title: 'Design', design_model_version: r.design_model_version },
+      { key: 'permits', title: 'Permits', permits: r.permits },
+      {
+        key: 'takeoff', title: 'Takeoff', takeoff: r.takeoff,
+        presentations: r.takeoff ? takeoffPresentations(r.takeoff, r.living_sqft, r.under_roof_sqft) : null,
+      },
+      { key: 'borrower', title: 'Borrower', borrower: r.borrower },
+    ];
   }
 
   decide(appId: string, newState: DecisionState, reason: string | null = null): Application {
@@ -470,6 +574,16 @@ export interface DrawRequest {
   reject_reason: string | null;
 }
 
+// Pilot-phase spec (c): the $/sq ft source is a lender-side choice ON THE
+// LOAN. Both candidate values are inputs — the builder-entered price, or
+// the market-area average supplied by the market module. This module never
+// invents either one.
+export interface LoanTerms {
+  price_source: PriceSource;
+  builder_price_per_sqft?: number | null;
+  market_ai_price_per_sqft?: number | null; // input from the market module
+}
+
 export class LoanDrawEngine {
   budget = new Map<string, number>();
   holdback: number;
@@ -484,14 +598,18 @@ export class LoanDrawEngine {
   loanId: string;
   holdbackCapPct: number;
 
+  terms: LoanTerms | null;
+
   constructor(
     loanId: string,
     budgetLines: BudgetLine[],
     holdbackCapPct = 90.0,
     audit?: AuditLog,
+    terms: LoanTerms | null = null,
   ) {
     this.loanId = loanId;
     this.holdbackCapPct = holdbackCapPct;
+    this.terms = terms;
     for (const l of budgetLines) {
       this.budget.set(l.line_id, Number(l.amount));
       this.drawnByLine.set(l.line_id, 0);
@@ -503,6 +621,14 @@ export class LoanDrawEngine {
 
   get totalDrawn(): number {
     return r2([...this.drawnByLine.values()].reduce((a, b) => a + b, 0));
+  }
+
+  // The loan's effective $/sq ft per its price_source choice. market_ai
+  // with no market input supplied resolves to null — never invented here.
+  effectivePricePerSqft(): number | null {
+    if (!this.terms) return null;
+    if (this.terms.price_source === 'market_ai') return this.terms.market_ai_price_per_sqft ?? null;
+    return this.terms.builder_price_per_sqft ?? null;
   }
 
   recordVerified(lineId: string, pct: number): void {

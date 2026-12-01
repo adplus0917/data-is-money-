@@ -139,10 +139,15 @@ function render() {
   const builder = ['builder_owner', 'builder_staff'].includes(S.me?.role);
   const lender = S.me?.role === 'lender';
   const vendor = ['vendor', 'manufacturer'].includes(S.me?.role);
-  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['office', 'Back office'], ['homes', 'Home Records'], ['loans', 'Loans'], ['lender', 'Lender']] : lender ? [['loans', 'Loans'], ['lender', 'Lender']] : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
+  // Tab order follows the platform areas (Miguel, Dec 1 2026): Smart Hub
+  // first (the /app home anchor above), then Land, Design, Build, Lending,
+  // Accounting, Permits, Warranty — the Lender tab sits right after the
+  // build/back-office group, before Loans and Home Records, and is a PLAIN
+  // LABEL only (no logo/icon until Miguel approves a design).
+  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['office', 'Back office'], ['lender', 'Lender'], ['loans', 'Loans'], ['homes', 'Home Records']] : lender ? [['loans', 'Loans'], ['lender', 'Lender']] : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
   const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, lender: lenderView, vendor: vendorView }[S.tab]();
   $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
-    <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
+    <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><a class="home" href="/app">Smart Hub</a>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}`;
   if (S.tab === 'design') drawSite();
 }
@@ -361,7 +366,7 @@ function lenderView() {
 
   <section class="panel"><h3>Application intake (demo)</h3>
   <div class="ln"><span>Coastal Pointe Homes — project record</span><span><b>Completeness 100 / 100</b></span></div>
-  <div class="ln"><span>Sections assembled from the record</span><span>Land verdict · Design model · Permit package · Takeoff budget · Borrower entity docs</span></div>
+  <div class="ln"><span>Package opens with the land</span><span>Land (cost + contract &amp; documents) · Design model · Permit package · Takeoff budget · Borrower entity docs</span></div>
   <p class="cap">One click assembles the package from records the platform already verified — no blank forms. A partial record is scored and its gaps listed, never papered over. A decline requires a written reason the borrower sees.</p></section>
 
   <section class="panel"><h3>Draw engine (demo loan)</h3>
