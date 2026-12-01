@@ -76,7 +76,7 @@ export function mount(app: App) {
     if (c.body.unit === 'per_option' && !c.body.libraryItemId) throw bad('per_option costs need libraryItemId');
     const id = c.body.id ?? newId('cost');
     run(c.db, 'INSERT INTO cost_items (id, tenant_id, code, json) VALUES (?,?,?,?)', id, c.auth.tenantId, c.body.code,
-      JSON.stringify({ name: c.body.name, unit: c.body.unit, system: c.body.system ?? null, libraryItemId: c.body.libraryItemId ?? null }));
+      JSON.stringify({ name: c.body.name, unit: c.body.unit, system: c.body.system ?? null, libraryItemId: c.body.libraryItemId ?? null, taskKey: c.body.taskKey ?? null }));
     return { id };
   });
   app.get('/cost-items', BUILDER_ROLES, (c) => loadCosts(c.db, c.auth.tenantId));

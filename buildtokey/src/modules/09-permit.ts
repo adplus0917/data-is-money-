@@ -2,23 +2,44 @@
 // seals the structural/wind design (Florida: no architect needed for 1–2 family,
 // but structure needs a PE); the builder files in the municipality's portal and
 // records the result here.
+// G13: the city's back-and-forth — review comments, corrections (a changed sealed
+//      document needs the engineer's re-seal), and resubmittal cycles until the
+//      permit is issued or rejected; a rejection can be corrected and resubmitted.
+// G14: per-municipality document checklists + portal info are platform data with a
+//      source (verified by a person, never invented); a PortalAdapter seam submits
+//      straight to a city portal where one is connected; otherwise the builder files
+//      in the city's portal and records the reference here.
 
-import { one, run } from '../core/db.ts';
+import { all, one, run } from '../core/db.ts';
 import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, now, requireFields } from '../core/http.ts';
 import { appendHomeEvent, assertTenantHasBlob, homeForProject, loadProject, observe, tenantSettings } from '../core/repo.ts';
 import { modelForProject } from './04-cad.ts';
+import { permitRoute, sealStatus } from './29-vendors.ts';
+import { outdoorRules } from './33-outdoor.ts';
 
 // Generic starting checklist; each builder can override per municipality in settings.permitChecklist.
 export const DEFAULT_DOCS = ['site_plan', 'floor_plans', 'elevations', 'structural_wind_design', 'energy_calculations', 'product_approvals'];
 const SEALED_DOCS = ['structural_wind_design'];
 
-type Status = 'blocked' | 'assembling' | 'ready_for_seal' | 'sealed' | 'submitted' | 'issued' | 'rejected';
+type Status = 'blocked' | 'assembling' | 'ready_for_seal' | 'sealed' | 'submitted' | 'corrections_requested' | 'issued' | 'rejected';
+interface Comment { id: string; text: string; discipline: string; cityRef: string | null; status: 'open' | 'resolved'; resolution: string | null; replacedDoc: string | null; resolvedAt: string | null }
+interface Cycle { n: number; submittedAt: string; portalReference: string; via: 'manual' | 'portal'; comments: Comment[]; outcome: null | 'issued' | 'rejected' | 'corrections' }
+
+export interface PortalAdapter {
+  municipalityId: string;
+  submit(pkg: { projectId: string; documents: Record<string, string | null>; cycle: number }): Promise<{ reference: string }>;
+}
+const portals = new Map<string, PortalAdapter>();
+export const registerPortal = (a: PortalAdapter) => portals.set(a.municipalityId, a);
+export const clearPortals = () => portals.clear();
 interface Pkg {
   projectId: string; municipalityId: string; status: Status; approvalSha256: string;
   codeCheck: unknown; siteSummary: unknown; structuralSystem: string;
   required: Record<string, { sha256: string | null; attachedAt: string | null }>;
   engineerAccountId: string | null; seal: { licenseNumber: string; sealSha256: string; at: string } | null;
   portalReference: string | null; permitNumber: string | null; history: Array<{ at: string; status: Status; by: string }>;
+  checklistSource?: 'builder' | 'municipal' | 'municipal_unverified' | 'generic'; portal?: { name: string; url: string } | null;
+  cycles?: Cycle[]; needsReseal?: boolean;
 }
 
 const load = (c: any, projectId: string): Pkg => {
@@ -35,14 +56,30 @@ export function mount(app: App) {
     const m = modelForProject(c, c.params[0]);
     if (m.project.status !== 'approved') throw new HttpError(409, 'Signed projects only — approve first');
     if (one(c.db, 'SELECT 1 FROM permit_packages WHERE project_id = ?', m.project.id)) throw new HttpError(409, 'Package already exists');
-    const docs: string[] = tenantSettings(c.db, c.auth.tenantId).permitChecklist?.[m.parcel.municipalityId] ?? DEFAULT_DOCS;
+    const own: string[] | undefined = tenantSettings(c.db, c.auth.tenantId).permitChecklist?.[m.parcel.municipalityId];
+    const muni = one(c.db, 'SELECT json, verified_at FROM municipal_permit_checklists WHERE municipality_id = ?', m.parcel.municipalityId);
+    const muniData = muni ? JSON.parse(muni.json) : null;
+    const docs: string[] = own ?? muniData?.documents ?? DEFAULT_DOCS;
+    const checklistSource = own ? 'builder' : muniData ? (muni.verified_at ? 'municipal' : 'municipal_unverified') : 'generic';
+    // A pool on the signed price sheet brings its own permit items. They come from the
+    // municipality's loaded pool rules (module 33) — no rules, no package (nothing assumed).
+    let pool: any = null;
+    if (m.project.approvedRegister?.lines.some((l: any) => l.category === 'pool')) {
+      const rules = outdoorRules(c.db, m.parcel.municipalityId);
+      if (!rules) throw new HttpError(409, `The signed design has a pool, but no pool rules are loaded for ${m.parcel.municipalityId} — the pool permit items can't be listed`);
+      const poolDocs: string[] = rules.poolDocuments?.length ? rules.poolDocuments : ['pool_plan', 'pool_barrier_plan'];
+      for (const d of poolDocs) if (!docs.includes(d)) docs.push(d);
+      pool = { separatePermit: rules.separatePoolPermit, barrierCodeRef: rules.barrierCodeRef, documents: poolDocs, rulesSource: rules.source, permitNumber: null };
+    }
     const pkg: Pkg = {
       projectId: m.project.id, municipalityId: m.parcel.municipalityId, status: 'assembling', approvalSha256: m.project.approvalHash!,
       codeCheck: m.check, siteSummary: { lot: m.model.lot, buildableArea: m.model.buildableArea, footprint: m.model.footprint, floodZone: m.parcel.floodZone, baseFloodElevationFt: m.parcel.baseFloodElevationFt, finishedFloorElevationFt: m.model.finishedFloorElevationFt },
       structuralSystem: m.project.structuralSystem,
       required: Object.fromEntries(docs.map((d) => [d, { sha256: null, attachedAt: null }])),
       engineerAccountId: null, seal: null, portalReference: null, permitNumber: null, history: [],
+      checklistSource, portal: muniData?.portal ?? null, cycles: [], needsReseal: false,
     };
+    if (pool) (pkg as any).pool = pool;
     step(pkg, m.check.ok ? 'assembling' : 'blocked', c.auth.accountId);
     run(c.db, 'INSERT INTO permit_packages (id, tenant_id, project_id, json, updated_at) VALUES (?,?,?,?,?)', `pp_${m.project.id}`, c.auth.tenantId, m.project.id, JSON.stringify(pkg), now());
     return pkg;
@@ -54,7 +91,7 @@ export function mount(app: App) {
     requireFields(c.body, ['doc', 'sha256']);
     const p = load(c, c.params[0]);
     if (!(c.body.doc in p.required)) throw bad(`Unknown document ${c.body.doc}`);
-    if (['sealed', 'submitted', 'issued'].includes(p.status)) throw new HttpError(409, 'Package is sealed — reopen through a change order');
+    if (['sealed', 'submitted', 'issued', 'corrections_requested'].includes(p.status)) throw new HttpError(409, p.status === 'corrections_requested' ? 'During corrections, replace documents by resolving the city comment' : 'Package is sealed — reopen through a change order');
     assertTenantHasBlob(c.db, c.auth.tenantId, c.body.sha256);
     p.required[c.body.doc] = { sha256: c.body.sha256, attachedAt: now() };
     if (p.status === 'assembling' && docsReady(p) && p.engineerAccountId) step(p, 'ready_for_seal', c.auth.accountId);
@@ -77,11 +114,13 @@ export function mount(app: App) {
     requireFields(c.body, ['licenseNumber', 'sealedDesignSha256']);
     const p = load(c, c.params[0]);
     if (p.engineerAccountId !== c.auth.accountId) throw forbidden();
-    if (p.status !== 'ready_for_seal') throw new HttpError(409, `Package is ${p.status}, not ready for seal`);
+    const reseal = p.status === 'corrections_requested' && p.needsReseal;
+    if (p.status !== 'ready_for_seal' && !reseal) throw new HttpError(409, `Package is ${p.status}, not ready for seal`);
     assertTenantHasBlob(c.db, c.auth.tenantId, c.body.sealedDesignSha256);
     for (const d of SEALED_DOCS) if (d in p.required) p.required[d] = { sha256: c.body.sealedDesignSha256, attachedAt: now() };
     p.seal = { licenseNumber: String(c.body.licenseNumber), sealSha256: c.body.sealedDesignSha256, at: now() };
-    step(p, 'sealed', c.auth.accountId);
+    if (reseal) { p.needsReseal = false; p.history.push({ at: now(), status: p.status, by: c.auth.accountId }); }
+    else step(p, 'sealed', c.auth.accountId);
     save(c, p);
     return p;
   });
@@ -90,7 +129,16 @@ export function mount(app: App) {
     requireFields(c.body, ['portalReference']);
     const p = load(c, c.params[0]);
     if (p.status !== 'sealed') throw new HttpError(409, 'Seal before submitting');
+    const seals = sealStatus(c.db, p.projectId);
+    if (seals.missing.length) throw new HttpError(409, `Engineer seals missing: ${seals.missing.join(', ')} — no seals, no permit package`, seals.missing);
+    const route = permitRoute(c.db, p.projectId);
+    if (route.route !== 'self') {
+      const b = one(c.db, 'SELECT status FROM bookings WHERE id = ?', route.bookingId);
+      if (!b || !['paid', 'completed'].includes(b.status)) throw new HttpError(409, 'The permit filer booking is not paid yet');
+    }
     p.portalReference = String(c.body.portalReference);
+    p.cycles = [{ n: 1, submittedAt: now(), portalReference: p.portalReference, via: 'manual', comments: [], outcome: null }];
+    (p as any).filedBy = route.route === 'self' ? 'customer' : { route: route.route, bookingId: route.bookingId };
     step(p, 'submitted', c.auth.accountId);
     save(c, p);
     const home = homeForProject(c.db, p.projectId);
@@ -101,9 +149,18 @@ export function mount(app: App) {
   app.post('/projects/:id/permit-package/decision', BUILDER_ROLES, (c) => {
     const p = load(c, c.params[0]);
     if (p.status !== 'submitted') throw new HttpError(409, 'Record a decision only after submission');
-    if (c.body.result === 'issued') { requireFields(c.body, ['permitNumber']); p.permitNumber = String(c.body.permitNumber); step(p, 'issued', c.auth.accountId); }
+    const cyc = p.cycles?.[p.cycles.length - 1];
+    if (c.body.result === 'issued') {
+      requireFields(c.body, ['permitNumber']);
+      if (cyc?.comments.some((x) => x.status === 'open')) throw new HttpError(409, 'City comments are still open on this cycle');
+      const pl = (p as any).pool;
+      if (pl?.separatePermit && !c.body.poolPermitNumber && !pl.permitNumber) throw new HttpError(409, 'This city issues the pool permit separately — record poolPermitNumber too');
+      if (pl && c.body.poolPermitNumber) pl.permitNumber = String(c.body.poolPermitNumber);
+      p.permitNumber = String(c.body.permitNumber); if (cyc) cyc.outcome = 'issued'; step(p, 'issued', c.auth.accountId);
+    }
     else if (c.body.result === 'rejected') {
       requireFields(c.body, ['reasonCode']);
+      if (cyc) cyc.outcome = 'rejected';
       step(p, 'rejected', c.auth.accountId);
       observe(c.db, c.auth.tenantId, 'permit_reject', null, { municipality: p.municipalityId.slice(0, 40), reasonCode: String(c.body.reasonCode).slice(0, 40) });
     } else throw bad('result must be issued or rejected');
@@ -112,4 +169,89 @@ export function mount(app: App) {
     if (home) appendHomeEvent(c.db, home, `permit_${p.status}`, { permitNumber: p.permitNumber, reasonCode: c.body.reasonCode ?? null }, c.auth.accountId, true);
     return p;
   });
+
+  // ---------- G13: city review comments → corrections → resubmittal ----------
+  app.post('/projects/:id/permit-package/comments', BUILDER_ROLES, (c) => {
+    if (!Array.isArray(c.body.comments) || !c.body.comments.length) throw bad('comments must list the city review comments');
+    const p = load(c, c.params[0]);
+    if (!['submitted', 'rejected', 'corrections_requested'].includes(p.status)) throw new HttpError(409, 'City comments come after submission');
+    const cyc = p.cycles![p.cycles!.length - 1];
+    for (const x of c.body.comments) {
+      if (!x?.text) throw bad('each comment needs text');
+      cyc.comments.push({ id: `c${cyc.n}-${cyc.comments.length + 1}`, text: String(x.text).slice(0, 2000), discipline: String(x.discipline ?? 'general').slice(0, 40), cityRef: x.cityRef ?? null, status: 'open', resolution: null, replacedDoc: null, resolvedAt: null });
+    }
+    if (p.status !== 'rejected') cyc.outcome = 'corrections';
+    step(p, 'corrections_requested', c.auth.accountId);
+    save(c, p);
+    const home = homeForProject(c.db, p.projectId);
+    if (home) appendHomeEvent(c.db, home, 'permit_comments_received', { cycle: cyc.n, count: c.body.comments.length }, c.auth.accountId, true);
+    return p;
+  });
+
+  app.post('/projects/:id/permit-package/comments/:cid/resolve', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['resolution']);
+    const p = load(c, c.params[0]);
+    if (p.status !== 'corrections_requested') throw new HttpError(409, 'Nothing to correct right now');
+    const cm = p.cycles![p.cycles!.length - 1].comments.find((x) => x.id === c.params[1]);
+    if (!cm) throw new HttpError(404, 'Comment not found on the current cycle');
+    if (cm.status === 'resolved') throw new HttpError(409, 'Already resolved');
+    if (c.body.doc) {
+      if (!(c.body.doc in p.required)) throw bad(`Unknown document ${c.body.doc}`);
+      requireFields(c.body, ['sha256']);
+      assertTenantHasBlob(c.db, c.auth.tenantId, c.body.sha256);
+      p.required[c.body.doc] = { sha256: c.body.sha256, attachedAt: now() };
+      cm.replacedDoc = c.body.doc;
+      if (SEALED_DOCS.includes(c.body.doc)) { p.seal = null; p.needsReseal = true; } // a changed structural design needs the engineer again
+    }
+    cm.status = 'resolved'; cm.resolution = String(c.body.resolution).slice(0, 2000); cm.resolvedAt = now();
+    save(c, p);
+    return p;
+  });
+
+  app.post('/projects/:id/permit-package/resubmit', BUILDER_ROLES, async (c) => {
+    const p = load(c, c.params[0]);
+    if (p.status !== 'corrections_requested') throw new HttpError(409, 'Resubmit after recording and resolving the city comments');
+    const cyc = p.cycles![p.cycles!.length - 1];
+    if (cyc.comments.some((x) => x.status === 'open')) throw new HttpError(409, 'Resolve every city comment before resubmitting');
+    if (p.needsReseal || !p.seal) throw new HttpError(409, 'The structural design changed — the engineer of record must re-seal it first');
+    let reference = c.body.portalReference ? String(c.body.portalReference) : null, via: 'manual' | 'portal' = 'manual';
+    const adapter = portals.get(p.municipalityId);
+    if (!reference && adapter) { reference = (await adapter.submit({ projectId: p.projectId, documents: Object.fromEntries(Object.entries(p.required).map(([k, v]) => [k, v.sha256])), cycle: cyc.n + 1 })).reference; via = 'portal'; }
+    if (!reference) throw bad('portalReference is required (no portal connection for this city)');
+    p.cycles!.push({ n: cyc.n + 1, submittedAt: now(), portalReference: reference, via, comments: [], outcome: null });
+    p.portalReference = reference;
+    step(p, 'submitted', c.auth.accountId);
+    save(c, p);
+    const home = homeForProject(c.db, p.projectId);
+    if (home) appendHomeEvent(c.db, home, 'permit_resubmitted', { cycle: cyc.n + 1, portalReference: reference, via }, c.auth.accountId, true);
+    return p;
+  });
+
+  // Direct portal submission where a city connection exists (first submission).
+  app.post('/projects/:id/permit-package/submit-portal', BUILDER_ROLES, async (c) => {
+    const p = load(c, c.params[0]);
+    const adapter = portals.get(p.municipalityId);
+    if (!adapter) throw new HttpError(501, `No portal connection for ${p.municipalityId} yet${p.portal ? ` — file at ${p.portal.url} and record the reference` : ''}`);
+    if (p.status !== 'sealed') throw new HttpError(409, 'Seal before submitting');
+    const { reference } = await adapter.submit({ projectId: p.projectId, documents: Object.fromEntries(Object.entries(p.required).map(([k, v]) => [k, v.sha256])), cycle: 1 });
+    p.portalReference = reference;
+    p.cycles = [{ n: 1, submittedAt: now(), portalReference: reference, via: 'portal', comments: [], outcome: null }];
+    step(p, 'submitted', c.auth.accountId);
+    save(c, p);
+    return p;
+  });
+
+  // ---------- G14: per-municipality checklists (platform data, with source) ----------
+  app.post('/admin/municipal-permit-checklists', 'admin', (c) => {
+    requireFields(c.body, ['municipalityId', 'documents', 'source', 'sourceAsOf']);
+    if (!Array.isArray(c.body.documents) || !c.body.documents.length) throw bad('documents must list the required documents');
+    const docs = c.body.documents.map((d: any) => String(d).toLowerCase().replace(/[^a-z0-9_]/g, '_'));
+    if (!docs.includes('structural_wind_design')) docs.push('structural_wind_design');
+    run(c.db, 'INSERT OR REPLACE INTO municipal_permit_checklists (municipality_id, json, source, source_as_of, verified_at) VALUES (?,?,?,?,?)',
+      c.body.municipalityId, JSON.stringify({ documents: docs, portal: c.body.portal ?? null }), c.body.source, c.body.sourceAsOf, c.body.verified ? now() : null);
+    return { municipalityId: c.body.municipalityId, documents: docs, verified: !!c.body.verified };
+  });
+  app.get('/municipal-permit-checklists', 'any', (c) =>
+    all(c.db, 'SELECT municipality_id, json, source, source_as_of, verified_at FROM municipal_permit_checklists ORDER BY municipality_id')
+      .map((r) => ({ municipalityId: r.municipality_id, ...JSON.parse(r.json), source: r.source, sourceAsOf: r.source_as_of, verified: !!r.verified_at, portalConnected: portals.has(r.municipality_id) })));
 }

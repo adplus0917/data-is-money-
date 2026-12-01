@@ -23,9 +23,9 @@ export function grantConsent(db: any, accountId: string, tenantId: string, key: 
 
 const ROLES_BY_KIND: Record<string, Role[]> = {
   builder: ['builder_owner', 'builder_staff', 'engineer', 'homeowner'],
-  sub: ['sub'], supplier: ['supplier'], manufacturer: ['manufacturer'], lender: ['lender'],
+  sub: ['sub'], supplier: ['supplier'], manufacturer: ['manufacturer'], lender: ['lender'], vendor: ['vendor'], household: ['homeowner'],
 };
-const OWNER_ROLE: Record<string, Role> = { builder: 'builder_owner', sub: 'sub', supplier: 'supplier', manufacturer: 'manufacturer', lender: 'lender' };
+export const OWNER_ROLE: Record<string, Role> = { builder: 'builder_owner', sub: 'sub', supplier: 'supplier', manufacturer: 'manufacturer', lender: 'lender', vendor: 'vendor', household: 'homeowner' };
 
 export function createAccount(db: any, tenantId: string, email: string, name: string, role: Role) {
   const key = newApiKey();
@@ -38,7 +38,7 @@ export function createAccount(db: any, tenantId: string, email: string, name: st
 export function mount(app: App) {
   app.post('/admin/tenants', 'admin', (c) => {
     requireFields(c.body, ['name', 'kind', 'ownerEmail']);
-    if (!(c.body.kind in OWNER_ROLE)) throw bad('kind must be builder, sub, supplier, manufacturer or lender');
+    if (!(c.body.kind in OWNER_ROLE)) throw bad('kind must be builder, sub, supplier, manufacturer, lender or vendor');
     return tx(c.db, () => {
       const id = c.body.id ?? newId('ten');
       const settings = { ...(c.body.settings ?? {}), ...(c.body.kind === 'builder' ? { tier: TIERS.includes(c.body.tier) ? c.body.tier : 'builder' } : {}) };
@@ -75,7 +75,7 @@ export function mount(app: App) {
   app.post('/consents', 'any', (c) => {
     if (c.auth.isAdmin) throw bad('Consents belong to customer accounts');
     if (!CONSENT_KEYS.includes(c.body.consentKey)) throw bad(`consentKey must be one of ${CONSENT_KEYS.join(', ')}`);
-    if (c.body.consentKey === 'brain_learning' && !['builder_owner', 'sub', 'supplier', 'manufacturer'].includes(c.auth.role)) throw forbidden();
+    if (['brain_learning', 'aggregate_data'].includes(c.body.consentKey) && !['builder_owner', 'sub', 'supplier', 'manufacturer', 'vendor'].includes(c.auth.role)) throw forbidden();
     if (c.body.revoke) {
       if (c.body.consentKey === 'platform_terms') throw new HttpError(409, 'To withdraw from the platform terms, close the account');
       run(c.db, 'UPDATE consents SET revoked_at = ? WHERE account_id = ? AND consent_key = ? AND revoked_at IS NULL', now(), c.auth.accountId, c.body.consentKey);
@@ -114,13 +114,26 @@ export function mount(app: App) {
     const cur = JSON.parse(one(c.db, 'SELECT settings_json FROM tenants WHERE id = ?', c.auth.tenantId).settings_json);
     const allowed = c.auth.role === 'manufacturer'
       ? ['systems', 'dbprCertification', 'maxPanelLengthFt', 'exportFormat', 'referralContractRef']
-      : ['margin', 'freeboardFt', 'systemRules', 'permitChecklist'];
+      : ['margin', 'freeboardFt', 'systemRules', 'permitChecklist', 'pricePerPath', 'packages'];
     const next = { ...cur };
     for (const k of allowed) if (k in c.body) next[k] = c.body[k];
     if (next.margin) {
       const m = next.margin;
       if (m.basis !== null && !['gross_margin', 'markup'].includes(m.basis)) throw bad('margin.basis must be gross_margin, markup or null');
       if (m.mode && !['target', 'floor'].includes(m.mode)) throw bad('margin.mode must be target or floor');
+    }
+    if ('packages' in c.body) {
+      // Named trim packages: the builder chooses how many and what they are called. No prices here —
+      // a package total is the sum of the builder's own item prices.
+      if (!Array.isArray(next.packages) || next.packages.length > 12) throw bad('packages must be a list (up to 12)');
+      const lib = new Set(all(c.db, 'SELECT id FROM library_items WHERE tenant_id = ?', c.auth.tenantId).map((r) => r.id));
+      next.packages = next.packages.map((x: any, i: number) => {
+        if (!x?.name || !Array.isArray(x.itemIds)) throw bad('Each package needs a name and itemIds');
+        const missing = x.itemIds.filter((id: string) => !lib.has(id));
+        if (missing.length) throw bad(`Package "${x.name}" has items that are not in your library: ${missing.slice(0, 3).join(', ')}`);
+        if ('priceCents' in x) throw bad('A package has no price of its own — its total comes from your item prices');
+        return { id: String(x.id ?? `pkg-${i + 1}`).slice(0, 40), name: String(x.name).slice(0, 60), description: String(x.description ?? '').slice(0, 300), itemIds: x.itemIds };
+      });
     }
     run(c.db, 'UPDATE tenants SET settings_json = ? WHERE id = ?', JSON.stringify(next), c.auth.tenantId);
     // The builder's margin entry is part of their pricing: every change goes to the append-only history.
