@@ -176,7 +176,7 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     const heroAt = land.indexOf('area-hero');
     const formAt = land.indexOf('id="pcForm"');
     assert.ok(heroAt >= 0 && formAt > heroAt, 'form present on /land');
-    assert.ok(formAt < land.indexOf('Everything in Land'), 'form sits in the hero, above the catalog sections');
+    assert.ok(formAt < land.indexOf('Everything in Smart Land'), 'form sits in the hero, above the catalog sections');
     assert.ok(/nav\.tabs\{flex-wrap:nowrap;overflow-x:auto/.test(land), 'D1 scrollable tab strip shipped');
     assert.ok(/\.pc-form\{flex-direction:column/.test(land), 'D10 stacked parcel form shipped');
   } finally {

@@ -15,7 +15,6 @@ import { appendHomeEvent, homeForProject, loadProject, readBlob, tenantSettings 
 import { scheduleOf } from './11-schedule.ts';
 import { isLockedProof } from './23-proof.ts';
 import { drawGates } from './25-liens.ts';
-import { mountLenderChannel } from './smartlend/channel.ts';
 
 // final: the last draw (retainage) — it does not move without the Certificate of Occupancy (G23).
 interface DrawLine { name: string; taskKeys: string[]; amountCents: number | null; final?: boolean }
@@ -70,9 +69,11 @@ export function drawEvidence(c: any, loan: any, drawNo: number) {
 }
 
 export function mount(app: App) {
-  // Smart Lend channel (/api/v1/lend/*) — ships GATED OFF behind
-  // LENDER_CHANNEL_ENABLED; see smartlend/channel.ts.
-  mountLenderChannel(app);
+  // The /api/v1/lend/* channel is module 39 (Smart Lend, from cph-platform-v6,
+  // merged Dec 1 2026) — it replaced the module-22 channel port, which could
+  // not coexist with it (same route prefix, different flag and schema). The
+  // port is preserved in git history at de4fd4b. Module 39 ships gated off
+  // behind SMARTLEND_CHANNEL_ENABLED.
 
   // Counsel gate — only the platform admin can open the channel for a builder, with a reference to the review.
   app.put('/admin/tenants/:id/lender-channel', 'admin', (c) => {

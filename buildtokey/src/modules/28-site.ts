@@ -54,7 +54,7 @@ export type SitePage = 'home' | 'pricing' | 'land' | 'design' | 'build' | 'accou
 // platform actually has (modules 01–36) — no invented features, no prices.
 const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; icon: string; title: string; img: string; tint: string; line: string; desc: string; points: Array<[string, string]>; items: Array<[string, string]> }> = [
   {
-    key: 'land', path: '/land', tab: 'Land', grad: 'linear-gradient(135deg,#0e7c86,#38a3d1)', title: 'Land',
+    key: 'land', path: '/land', tab: 'Smart Land', grad: 'linear-gradient(135deg,#0e7c86,#38a3d1)', title: 'Land',
     img: '/assets/land.jpg', tint: '#e2f2ec', line: 'Know the lot before you buy it — folio, zoning, flood zone, and what can really be built there.',
     icon: '<path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/>',
     desc: 'Know the lot before you buy it. BuildToKey checks the parcel against the county’s own records and the municipality’s rules, and tells you what can really be built there.',
@@ -80,7 +80,7 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
     ],
   },
   {
-    key: 'design', path: '/design', tab: 'Design & Renderings', grad: 'linear-gradient(135deg,#38a3d1,#7cc4e8)', title: 'Design & Renderings',
+    key: 'design', path: '/design', tab: 'Studio Design', grad: 'linear-gradient(135deg,#38a3d1,#7cc4e8)', title: 'Design & Renderings',
     img: '/assets/design.jpg', tint: '#e2effa', line: 'Pick a plan that fits the lot, see it rendered, and price every choice on one live sheet.',
     icon: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4z"/><path d="M13.5 6.5l3 3"/>',
     desc: 'Design a house that fits the lot it will sit on. Pick from the plan library, see renderings of your choices, and watch one live price sheet — built from the builder’s own numbers.',
@@ -132,7 +132,7 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
     ],
   },
   {
-    key: 'accounting', path: '/accounting', tab: 'Accounting', grad: 'linear-gradient(135deg,#e0a83c,#2fa36b)', title: 'Accounting',
+    key: 'accounting', path: '/accounting', tab: 'Your Personal CFO', grad: 'linear-gradient(135deg,#e0a83c,#2fa36b)', title: 'Accounting',
     img: '/assets/accounting.jpg', tint: '#fbf2d8', line: 'Every dollar on the job, in the open — budget vs. actual in one view.',
     icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/>',
     desc: 'Every dollar on the job, in the open. Job costs, bills and draws live next to the price register, and every price change leaves an audit trail.',
@@ -212,8 +212,9 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
 ];
 
 // Short labels for the six lavender front-page panels (Miguel's names for the
-// six areas, Nov 30 2026): Land, Design, Build, Accounting, Permits, Warranty & Service.
-const PANEL_LABEL: Record<string, string> = { land: 'Land', design: 'Design', build: 'Build', accounting: 'Accounting', permitting: 'Permits', warranty: 'Warranty & Service' };
+// six areas, renamed with the tab family Dec 1 2026): Smart Land, Studio
+// Design, Build, Your Personal CFO, Smart Path, Warranty & Service.
+const PANEL_LABEL: Record<string, string> = { land: 'Smart Land', design: 'Studio Design', build: 'Build', accounting: 'Your Personal CFO', permitting: 'Smart Path', warranty: 'Warranty & Service' };
 
 const iconSvg = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const uIcon = (paths: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -367,10 +368,11 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
     </div></section>
          <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
   } else if (page === 'home') {
-    pageTitle = `${cfg.brand} — From land to keys, one honest price`;
+    pageTitle = `${cfg.brand} — From land to key. One transparency platform.`;
     pageDesc = 'BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.';
     body = `<section class="panels-band">${lavenderPanels}</section>
-         <section class="hero-split"><div class="hero-copy"><p class="kicker">Land · Design · Build · Accounting · Permits · Warranty</p><h1>BuildToKey<br><span class="hero-h1-sub">From land to keys, one honest price.</span></h1><p class="hero-sub">${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p class="hero-actions"><a class="btn pri" href="/pricing#start">Get started</a> <a class="btn" href="/contact">Contact us</a> <a class="btn" href="/app">Sign in</a></p></div><div class="hero-media"><video autoplay muted loop playsinline preload="metadata" poster="/assets/hero-poster.jpg" aria-label="From wooded land to a finished home with a pool"><source src="/assets/hero.mp4" type="video/mp4"></video><p class="hero-cap">Wooded land → cleared → built → walked through to the pool → home.</p></div></section>
+         <section class="hero-split"><div class="hero-copy"><p class="kicker">Land · Design · Build · Accounting · Permits · Warranty</p><h1>BuildToKey<br><span class="hero-h1-sub">From land to key. One transparency platform.</span></h1><p class="hero-sub">${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p class="hero-actions"><a class="btn pri" href="/pricing#start">Get started</a> <a class="btn" href="/contact">Contact us</a> <a class="btn" href="/app">Sign in</a></p></div><div class="hero-media"><video autoplay muted loop playsinline preload="metadata" poster="/assets/hero-poster.jpg" aria-label="From wooded land to a finished home with a pool"><source src="/assets/hero.mp4" type="video/mp4"></video><p class="hero-cap">Wooded land → cleared → built → walked through to the pool → home.</p></div></section>
+         <section class="band openness"><h2 class="band-h">Everything is open</h2><p class="lede">From the day you start all the way to the end, you can see everything — every step, every document, every number on your home.</p><p class="lede">Lenders see the same real, true costs you see. Nothing is dressed up, and nothing is hidden.</p><p class="lede">And everything is explained, in plain words, as it happens — so you always know where your home stands, and why.</p></section>
          <section class="band doors"><div><h2>Homeowners</h2><p>Know what you can build before you buy, see every price before you pick it, and keep your home’s full history.</p></div><div><h2>Builders</h2><p>Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin.</p></div><div><h2>Lenders</h2><p>Draws released against verified work, with the schedule and the reasons in plain view.</p></div></section>
          <section class="band brain-band"><h2 class="band-h">Meet the Brain — the AI that works the whole platform</h2><p class="lede">Every BuildToKey project carries the Brain: it learns from every photo, upload and outcome, proposes changes together with their price effect — and never sets a price. Ask it anything about the platform, right here on this page.</p><p><button class="btn pri" type="button" data-brain-open>Ask the Brain</button> <a class="btn" href="/mission">Our mission</a></p></section>
          <section class="band cta"><h2>Start with the land.</h2><p>Every home in BuildToKey starts with a parcel check — what the lot is, what the rules allow, what can really be built.</p><p><a class="btn pri" href="/land">See how Land works</a></p></section>`;
@@ -392,18 +394,21 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
       + `<meta property="og:type" content="website"><meta property="og:site_name" content="${brand}"><meta property="og:title" content="${esc(pageTitle)}"><meta property="og:description" content="${esc(pageDesc)}"><meta property="og:url" content="${pageUrl}">`
       + `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(pageTitle)}"><meta name="twitter:description" content="${esc(pageDesc)}">`;
   })();
-  // Tab order (Miguel, Dec 1 2026, corrected ~9:15 AM): Smart Hub → Land →
-  // Design → Lending → Build → Accounting → Smart Path → Warranty. Lending
-  // sits BEFORE Build. Smart Hub is the platform's front-door tab — the
-  // login home where new customers are created — labeled exactly "Smart
-  // Hub" (never Brain / Login / New Customer); it points at /app, the shell
-  // anchor for the customer back-end build. The Lending tab routes to the
-  // signed-in lender area (the Smart Lend channel lives in /app, gated off
-  // until counsel clears it) and is a PLAIN LABEL — no logo or icon until
-  // Miguel approves one. The Permits tab is renamed "Smart Path" in the
-  // strip, with a plain-language subtitle (permits, the sequence of steps,
-  // and the schedule — the critical path); it still routes to /permitting.
-  const nav = priv ? '' : `<div class="topbanner"><span class="tb-text">Now checking parcels live — Hillsborough County, Florida</span><a class="tb-link" href="/land#check">Check your land →</a></div><nav class="tabs" aria-label="Platform areas"><a href="/app">Smart Hub</a>${AREAS.map((a) => a.key === 'permitting' ? `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}><span class="tab-name">Smart Path</span><span class="tab-sub">Permits, the sequence of steps, and the schedule — the critical path</span></a>` : `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>${a.key === 'design' ? '<a href="/app">Lending</a>' : ''}`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
+  // Tab order and final names (Miguel, Dec 1 2026, ~9:25 AM): Welcome Hub →
+  // Smart Land → Studio Design → Lending Hub → Build → Your Personal CFO →
+  // Smart Path → Warranty & Service. Lending sits BEFORE Build. Welcome Hub
+  // is the platform's front-door tab — the login home where new customers
+  // are created — labeled exactly "Welcome Hub" (never Brain / Login / New
+  // Customer); it points at /app, the shell anchor for the customer back-end
+  // build. The Lending Hub tab routes to the signed-in lender area (the
+  // Smart Lend channel lives in /app, gated off until counsel clears it)
+  // and carries the small bank picture Miguel approved on Dec 1 2026
+  // (~9:36 AM), just as Welcome Hub carries his front-door photo — small
+  // inline thumbnails next to the labels, layout otherwise unchanged. The
+  // Permits tab is named "Smart Path" in the strip, with the subtitle
+  // "Sequence, permits, and draw schedule — the critical path"; it still
+  // routes to /permitting. Labels only — every route is unchanged.
+  const nav = priv ? '' : `<div class="topbanner"><span class="tb-text">Now checking parcels live — Hillsborough County, Florida</span><a class="tb-link" href="/land#check">Check your land →</a></div><nav class="tabs" aria-label="Platform areas"><a href="/app"><img class="tab-thumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</a>${AREAS.map((a) => a.key === 'permitting' ? `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}><span class="tab-name">Smart Path</span><span class="tab-sub">Sequence, permits, and draw schedule — the critical path</span></a>` : `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>${a.key === 'design' ? '<a href="/app"><img class="tab-thumb" src="/assets/tab-lending.jpg" alt="">Lending Hub</a>' : ''}`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
   const util = priv ? '<a class="btn pri signin" href="/app">Sign in</a>' : `<nav class="util" aria-label="Account">${UTIL_ITEMS.map((u) => `<a href="/app">${uIcon(u.icon)}<span>${u.label}</span></a>`).join('')}</nav>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${seo}${priv ? `<title>${esc(cfg.brand)}</title>` : ''}
 <style>:root{color-scheme:light;--bg:#f6faf8;--surface:#fff;--ink:#0e2f36;--mute:#52707a;--line:#d8e8e2;--teal:#0e7c86;--sea:#2fa36b;--sky:#38a3d1;--sand:#f2e7c9}*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
@@ -425,6 +430,7 @@ nav.tabs a.ai-tools{color:var(--teal);font-weight:700}
 .brain-band{background:linear-gradient(120deg,#e8f6f0,#e3f2fb)}
 nav.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-top:12px}
 nav.tabs a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:9px 13px;border-radius:9px 9px 0 0;border:1px solid transparent;border-bottom:none}
+nav.tabs a img.tab-thumb{width:22px;height:22px;border-radius:6px;vertical-align:-6px;margin-right:7px;object-fit:cover}
 nav.tabs a .tab-sub{display:block;font-size:11px;font-weight:500;color:var(--mute);line-height:1.3;white-space:normal;max-width:210px}
 nav.tabs a:hover{background:#eef7f2}
 nav.tabs a.on{background:var(--bg);border-color:var(--line);color:var(--teal)}
@@ -524,8 +530,8 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 @media (max-width:560px){.pc-row{grid-template-columns:1fr}.pc-src{grid-column:1}}
 @media (max-width:560px){.pc-form{flex-direction:column;flex-wrap:nowrap;max-width:none}.pc-form input{flex:1 1 auto;width:100%}.pc-form .btn{width:100%;justify-content:center}}
 </style></head>
-<body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to keys, one honest price.</small></a>${util}</div>${nav}</header>${body}
-<footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to keys, one honest price.</footer>
+<body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to key. One transparency platform.</small></a>${util}</div>${nav}</header>${body}
+<footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to key. One transparency platform.</footer>
 ${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? parcelScript : ''}${priv ? '' : chatWidget}</body></html>`;
 }
 

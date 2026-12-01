@@ -3,7 +3,7 @@
   "version": "4.0.0",
   "private": true,
   "type": "module",
-  "description": "BuildToKey — 36 modules, land to keys to lifetime Home Record. Zero runtime dependencies.",
+  "description": "BuildToKey — 37 modules, land to keys to lifetime Home Record. Zero runtime dependencies.",
   "engines": {
     "node": ">=22.18"
   },

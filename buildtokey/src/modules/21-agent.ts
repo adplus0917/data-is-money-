@@ -14,6 +14,7 @@ import { homeAccess } from './19-home-record.ts';
 import { shiftSchedule } from './11-schedule.ts';
 import { runWarrantyHandover } from './18-warranty-reg.ts';
 import { watch } from './25-liens.ts';
+import { ensureModel, submitRender } from './37-design.ts';
 import type { Level } from '../core/types.ts';
 
 // ---------- Tools: the only things the agent can do ----------
@@ -85,10 +86,9 @@ function execTool(c: any, name: ToolName, input: any): any {
     case 'request_render': {
       if (!isBuilder) throw forbidden();
       const p = loadProject(c.db, c.auth, input.projectId);
-      const id = newId('rnd');
-      run(c.db, 'INSERT INTO render_jobs (id, tenant_id, project_id, json, status, created_at) VALUES (?,?,?,?,?,?)', id, c.auth.tenantId, p.id,
-        JSON.stringify({ view: String(input.view).slice(0, 60), note: String(input.note ?? '').slice(0, 500), elevation: p.elevation, selections: p.selections, requestedBy: c.auth.accountId }), 'queued', now());
-      return { renderJobId: id, status: 'queued' };
+      ensureModel(c.db, c.auth, p.id); // a render is always of a model version
+      const job = submitRender(c.db, c.auth.tenantId, p.id, 'PRODUCTION', `${String(input.view).slice(0, 60)}${input.note ? ': ' + String(input.note).slice(0, 200) : ''}`);
+      return { renderJobId: job.id, status: job.status, modelVersion: job.modelVersion };
     }
     case 'run_permit_lien_watch': {
       if (!isBuilder) throw forbidden();

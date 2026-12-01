@@ -8,6 +8,7 @@ import { App, BUILDER_ROLES, HttpError, bad, cents, need, newId, now, requireFie
 import { catalogFor, loadProject, observe, saveProject, tenantSettings } from '../core/repo.ts';
 import type { Intake, Level, Project } from '../core/types.ts';
 import { assertFreeLimit } from './34-free.ts';
+import { onSelectionChanged } from './37-design.ts';
 
 const LEVELS: Level[] = ['entry', 'mid', 'high'];
 
@@ -169,7 +170,8 @@ export function mount(app: App) {
       p = { ...p, elevation: b.elevation };
     }
     saveProject(c.db, p);
-    return withRegister(c, p);
+    const design = onSelectionChanged(c.db, c.auth.tenantId, p.id);
+    return { ...withRegister(c, p), design };
   });
 
   // R3: preview (confirm=false) then land it (confirm=true).
@@ -191,7 +193,9 @@ export function mount(app: App) {
     saveProject(c.db, p);
     const item = cat.library.get(c.body.itemId)!;
     observe(c.db, c.auth.tenantId, 'design_choice', p.intake.area, { category: item.category, level: item.level, style: p.elevation });
-    return { preview, ...withRegister(c, p) };
+    // The selection loop: the model versions up, older renders are SUPERSEDED, a re-render is queued.
+    const design = onSelectionChanged(c.db, c.auth.tenantId, p.id);
+    return { preview, ...withRegister(c, p), design };
   });
 
   // Trim package: a starting bundle at one level, never a lock. Preview first.

@@ -301,11 +301,47 @@ CREATE TABLE IF NOT EXISTS report_shares (home_id TEXT PRIMARY KEY, code TEXT NO
 CREATE TABLE IF NOT EXISTS report_sales (id TEXT PRIMARY KEY, home_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, json TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL);
 -- Brain guard: what was refused (key + reason only — never the refused value)
 CREATE TABLE IF NOT EXISTS brain_quarantine (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, problems_json TEXT NOT NULL, at TEXT NOT NULL);
+-- 37. Smart Design: cited code packs (append-only with valid-from / valid-to), one versioned model per house,
+-- the check audit, and the demand queue for packs.
+CREATE TABLE IF NOT EXISTS code_packs (jurisdiction_id TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS code_records (id INTEGER PRIMARY KEY AUTOINCREMENT, jurisdiction_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('requirement','workflow_step')),
+  key TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('UNVERIFIED','VERIFIED')), json TEXT NOT NULL, valid_from TEXT NOT NULL, valid_to TEXT, created_at TEXT NOT NULL);
+-- A record is never edited: the only change allowed is closing it (valid_to), once.
+CREATE TRIGGER IF NOT EXISTS code_records_append_only BEFORE UPDATE ON code_records
+  WHEN OLD.valid_to IS NOT NULL OR NEW.json IS NOT OLD.json OR NEW.status IS NOT OLD.status OR NEW.key IS NOT OLD.key OR NEW.jurisdiction_id IS NOT OLD.jurisdiction_id
+  BEGIN SELECT RAISE(ABORT, 'Code records are append-only — a change is a new record'); END;
+CREATE TRIGGER IF NOT EXISTS code_records_no_delete BEFORE DELETE ON code_records BEGIN SELECT RAISE(ABORT, 'Code records are append-only'); END;
+CREATE TABLE IF NOT EXISTS design_models (project_id TEXT NOT NULL, version INTEGER NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('CURRENT','SUPERSEDED')), created_at TEXT NOT NULL, PRIMARY KEY (project_id, version));
+CREATE TRIGGER IF NOT EXISTS design_models_kept BEFORE DELETE ON design_models BEGIN SELECT RAISE(ABORT, 'Model versions are kept, never deleted'); END;
+CREATE TABLE IF NOT EXISTS design_checks (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, model_version INTEGER NOT NULL, json TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS design_checks_append_only BEFORE UPDATE ON design_checks BEGIN SELECT RAISE(ABORT, 'Design checks are append-only'); END;
+CREATE TABLE IF NOT EXISTS design_coverage (jurisdiction_id TEXT NOT NULL, pack_kind TEXT NOT NULL, project_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (jurisdiction_id, pack_kind, project_id));
 
 -- 20. Brain: anonymized aggregate inputs. NO tenant, account, project or parcel ids — by design.
 CREATE TABLE IF NOT EXISTS brain_observations (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, area TEXT, payload_json TEXT NOT NULL, month TEXT NOT NULL
 );
+
+-- 39. Smart Lend (gated off). No table holds loan funds — by design.
+CREATE TABLE IF NOT EXISTS lend_lenders (tenant_id TEXT PRIMARY KEY, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('APPLIED','UNDER_REVIEW','APPROVED_TEST','ACTIVE','SUSPENDED')), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lend_products (id TEXT PRIMARY KEY, lender_tenant_id TEXT NOT NULL, json TEXT NOT NULL, published INTEGER NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lend_applications (id TEXT PRIMARY KEY, lender_tenant_id TEXT NOT NULL, product_id TEXT NOT NULL, project_id TEXT NOT NULL, builder_tenant_id TEXT NOT NULL, json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('RECEIVED','IN_REVIEW','TERM_SHEET_ISSUED','APPROVED','DECLINED','CLOSED','PAID_OFF')), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lend_loans (id TEXT PRIMARY KEY, application_id TEXT NOT NULL, lender_tenant_id TEXT NOT NULL, builder_tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('ACTIVE','PAID_OFF')), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lend_draws (id TEXT PRIMARY KEY, loan_id TEXT NOT NULL, json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('SUBMITTED','EVIDENCE_CHECK','INSPECTION','LENDER_REVIEW','APPROVED','FUNDED','REJECTED')), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lend_inspections (id TEXT PRIMARY KEY, loan_id TEXT NOT NULL, draw_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('ORDERED','COMPLETED','FAILED')), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lend_vault (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id TEXT NOT NULL, name TEXT NOT NULL, doc_type TEXT NOT NULL, version INTEGER NOT NULL, sha256 TEXT NOT NULL,
+  uploaded_by TEXT NOT NULL, expires_on TEXT, at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS lend_vault_append_only BEFORE UPDATE ON lend_vault BEGIN SELECT RAISE(ABORT, 'The loan vault is append-only — a correction is a new version'); END;
+CREATE TRIGGER IF NOT EXISTS lend_vault_no_delete BEFORE DELETE ON lend_vault BEGIN SELECT RAISE(ABORT, 'The loan vault is append-only'); END;
+CREATE TABLE IF NOT EXISTS lend_quotes (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+-- Overrides MUST carry officer + reason: an audit row with an officer and no reason cannot be inserted.
+CREATE TABLE IF NOT EXISTS lend_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
+  officer TEXT, reason TEXT, CHECK (officer IS NULL OR (reason IS NOT NULL AND length(trim(reason)) > 0)));
+CREATE TRIGGER IF NOT EXISTS lend_audit_append_only BEFORE UPDATE ON lend_audit BEGIN SELECT RAISE(ABORT, 'The lender audit log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS lend_audit_no_delete BEFORE DELETE ON lend_audit BEGIN SELECT RAISE(ABORT, 'The lender audit log is append-only'); END;
 `;
 
 export function openDb(path: string): DB {

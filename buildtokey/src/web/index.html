@@ -77,6 +77,18 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 a.home{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;border:1.5px solid var(--ink);color:var(--ink);font:700 15px system-ui,sans-serif;text-decoration:none}
 a.home.corner{position:fixed;top:12px;right:16px;background:var(--bg);z-index:6}
 .testflag{margin:14px max(4vw,16px) 0;padding:10px 14px;border:2px solid var(--coral);color:var(--coral);border-radius:8px;font-weight:700;font-size:15px}
+.track{display:flex;gap:4px;margin:8px 0;flex-wrap:wrap}
+.track span{flex:1 1 90px;font-size:12px;font-weight:600;text-align:center;padding:6px 4px;border-radius:6px;background:var(--panel);color:var(--mute);border:1px solid var(--line)}
+.track span.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.track span.done{background:var(--blue-soft);color:var(--blue);border-color:var(--blue-soft)}
+.track span.bad{background:var(--coral-soft);color:var(--coral)}
+.bars{display:grid;gap:4px;margin:6px 0}
+.meter.v i{background:var(--ok)}
+.offer{border:2px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.offer.best{border-color:var(--blue)}
+.offer .big{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.ts{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px}
+.tabthumb{width:20px;height:20px;border-radius:5px;vertical-align:-5px;margin-right:6px;object-fit:cover}
 .bar{display:none}
 .chain{font-size:13px;overflow-wrap:anywhere}
 @media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}aside{position:static}.lines{max-height:none}.bar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:var(--bg);padding:10px 16px;justify-content:space-between;align-items:center;font-size:14px;z-index:5}.bar b{font-size:24px}}
@@ -96,7 +108,7 @@ const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); retur
 
 let key = '';
 try { key = sessionStorage.getItem('cph_key') || ''; } catch {}
-const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null };
+const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, d37: null, lend: {}, lendOn: false, lendStatus: null };
 
 async function api(method, path, body) {
   const res = await fetch('/api/v1' + path, { method, headers: { authorization: 'Bearer ' + key, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -129,7 +141,9 @@ async function boot() {
     catch (e) { if (e.data?.error === 'consent_required') { $('root').innerHTML = consentView(e.data.details); return; } throw e; }
     if (S.me.role === 'homeowner') { S.tab = 'homes'; S.homes = await api('GET', '/homes').catch(() => []); S.claims = await api('GET', '/claims').catch(() => []); }
     if (['vendor', 'manufacturer'].includes(S.me.role)) { S.tab = 'vendor'; S.desk = await api('GET', '/vendor/dashboard'); }
-    if (S.me.role === 'lender') { S.tab = 'loans'; S.loans = await api('GET', '/loans'); }
+    try { S.lendStatus = await api('GET', '/lend/status'); } catch { S.lendStatus = { channelEnabled: false, channel_enabled: false, note: '' }; }
+    S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled));
+    if (S.me.role === 'lender') { if (S.lendOn) { S.tab = 'pipeline'; await loadLend('pipeline'); } else { S.tab = 'loans'; S.loans = await api('GET', '/loans'); } }
     render();
   } catch (e) { key = ''; try { sessionStorage.removeItem('cph_key'); } catch {} $('root').innerHTML = loginView(e.message); }
 }
@@ -139,18 +153,18 @@ function render() {
   const builder = ['builder_owner', 'builder_staff'].includes(S.me?.role);
   const lender = S.me?.role === 'lender';
   const vendor = ['vendor', 'manufacturer'].includes(S.me?.role);
-  // Tab order follows the platform areas (Miguel, Dec 1 2026, corrected
-  // ~9:15 AM): Smart Hub first (the /app home anchor above), then Land,
-  // Design, Lending, Build, Accounting, Smart Path (Permits), Warranty —
-  // Lending sits BEFORE Build, so the Lender tab precedes the
-  // build/back-office group here. The Lender tab is a PLAIN LABEL only
-  // (no logo/icon until Miguel approves a design). No separate Permits tab
-  // exists in /app yet — permit tools live in Back office; the Smart Path
-  // rename is live in the public tab strip.
-  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['lender', 'Lender'], ['office', 'Back office'], ['loans', 'Loans'], ['homes', 'Home Records']] : lender ? [['loans', 'Loans'], ['lender', 'Lender']] : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
-  const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, lender: lenderView, vendor: vendorView }[S.tab]();
+  // Tab order follows the platform areas (Miguel, Dec 1 2026, final names
+  // ~9:25 AM): Welcome Hub first (the /app home anchor above), then Smart
+  // Land, Studio Design, Lending Hub, Build, Your Personal CFO, Smart Path,
+  // Warranty & Service — Lending sits BEFORE Build, so the Lending Hub tab
+  // precedes the build/back-office group here. The Lending Hub tab is a
+  // PLAIN LABEL only (no logo/icon until Miguel approves a design). No
+  // separate Smart Path tab exists in /app yet — permit tools live in Back
+  // office; Smart Path is live in the public tab strip.
+  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['lender', 'Lending Hub'], ['office', 'Back office'], ['loans', 'Loans'], ['homes', 'Home Records']] : lender ? (S.lendOn ? [['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
+  const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView }[S.tab]();
   $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
-    <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><a class="home" href="/app">Smart Hub</a>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
+    <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><a class="home" href="/app"><img class="tabthumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</a>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'lender' ? '<img class="tabthumb" src="/assets/tab-lending.jpg" alt="">' : ''}${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}`;
   if (S.tab === 'design') drawSite();
 }
@@ -164,7 +178,7 @@ function designView() {
   return `<div class="wrap"><main>
     <nav class="steps" aria-label="Steps">${STEPS.map(([k, l]) => `<button type="button" data-step="${k}" ${S.step === k ? 'aria-current="page"' : ''} ${can[k] ? '' : 'disabled'}>${l}</button>`).join('')}</nav>
     <div class="fig"><svg id="site" role="img" aria-label="Site plan"></svg></div><p class="cap" id="figcap"></p>
-    <section class="panel">${panel}</section></main>
+    <section class="panel">${panel}</section>${S.step === 'design' ? smartDesignPanel() : ''}</main>
     <aside>${stickerHtml()}${agentHtml()}</aside></div>${barHtml()}`;
 }
 function budgetPanel() {
@@ -213,6 +227,32 @@ function optionsPanel() {
     <div class="lv">${g.items.map((i) => `<button type="button" class="opt" data-cat="${esc(g.category)}" data-item="${esc(i.id)}" aria-pressed="${sel === i.id}"><span class="n">${esc(i.name)}</span><span class="p">${esc(i.level)} · ${priceHtml(i.priceCents, i.priceState === 'suggested')}</span></button>`).join('')}
     ${sel && g.category !== 'stairs' ? `<button type="button" class="opt" data-cat="${esc(g.category)}" data-item=""><span class="n">Remove</span><span class="p">back to none</span></button>` : ''}</div>
     ${S.preview?.kind === 'item' && S.preview.category === g.category ? previewBox() : ''}</div></div>`; }).join('')}`;
+}
+// ---------- Smart Design (module 37): the brief, one versioned model, the item-by-item check, renders ----------
+function smartDesignPanel() {
+  const d = S.d37;
+  if (!d) return `<section class="panel" style="margin-top:14px"><h2>Smart Design</h2><p class="cap">Loading the design brief…</p></section>`;
+  if (d.error) return `<section class="panel" style="margin-top:14px"><h2>Smart Design</h2><p class="cap">${esc(d.error)}</p></section>`;
+  const b = d.brief;
+  const gate = (g) => `<div class="ln"><span>${esc(nice(g.key))}</span><span>${g.status === 'VERIFIED' ? `${esc(g.value)}${g.unit ? ' ' + esc(g.unit) : ''}` : '<span class="tag bad">no source</span>'}</span></div>`;
+  const items = d.check ? d.check.items.map((i) => `<div class="ln"><span>${esc(nice(i.key))}${i.message ? `<br><small class="cap">${esc(i.message)}</small>` : ''}</span><span class="tag ${i.outcome === 'PASS' ? 'good' : i.outcome === 'FAIL' ? 'bad' : ''}">${esc(i.outcome.replace('_', ' '))}</span></div>`).join('') : '';
+  const renders = (d.renders || []).map((r) => `<div class="ln"><span>${esc(r.tier || 'render')} · model v${esc(r.modelVersion ?? '—')}${r.marketingOnly ? ' · marketing only' : ''}${r.simulated ? ' · simulated' : ''}</span><span class="tag">${esc(r.status)}</span></div>`).join('');
+  const cur = (d.models || []).find((m) => m.status === 'CURRENT');
+  return `<section class="panel" style="margin-top:14px"><h2>Smart Design</h2>
+  <p class="cap">Land's verdict is the brief. Design coverage here is tier ${esc(b.designTier)} — code pack: ${esc(b.codePackStatus.replace('_', ' '))}; permit workflow: ${esc(b.permitWorkflowStatus)}. Checks are item-by-item with citations — never a compliance stamp, and nothing is sealed here.</p>
+  ${(b.missing || []).map((m) => `<p class="cap">${esc(m)}</p>`).join('')}
+  ${b.gates.map(gate).join('')}
+  <p class="row" style="margin-top:10px"><button type="button" data-d37="assemble">Assemble model</button><button type="button" data-d37="check">Run design check</button><button type="button" data-d37="render">Queue a render</button></p>
+  ${d.models?.length ? `<p class="cap">Model: ${cur ? `v${cur.version} (${esc(cur.engine || 'massing')}) is current` : 'none current'} · ${d.models.length} version${d.models.length === 1 ? '' : 's'} kept — a finish change versions the model up and supersedes older renders.</p>` : ''}
+  ${items ? `<h3 style="margin-top:12px">Design check${d.check.modelVersion ? ` — model v${d.check.modelVersion}` : ''}</h3>${items}<p class="cap">${esc(d.check.note)}</p>` : ''}
+  ${renders ? `<h3 style="margin-top:12px">Renders</h3>${renders}` : ''}</section>`;
+}
+async function loadD37() {
+  const p = S.project; if (!p) return;
+  try {
+    const [brief, models, renders] = await Promise.all([api('GET', `/projects/${p.id}/design/brief`), api('GET', `/projects/${p.id}/design/models`), api('GET', `/projects/${p.id}/renders`)]);
+    S.d37 = { brief, models, renders, check: S.d37?.check ?? null };
+  } catch (e) { S.d37 = { error: e.message }; }
 }
 function previewBox() {
   return `<div class="pv" role="status"><b>${esc(S.preview.label)}</b><span>${esc(S.preview.text)}</span><button class="pri" id="pvOk" type="button">Confirm</button><button id="pvNo" type="button">Cancel</button></div>`;
@@ -276,7 +316,7 @@ async function loadStep() {
   const p = S.project;
   if (S.step === 'land') { S.lots = await api('GET', `/lots?area=${encodeURIComponent(p.intake.area)}&budgetCents=${p.intake.budgetCents}`); if (p.parcelId) S.intel = await api('GET', `/parcels/${p.parcelId}/intel`); }
   if ((S.step === 'house' || S.step === 'design') && p.parcelId) { S.fit = await api('GET', `/plans/fit?parcelId=${p.parcelId}&system=${p.structuralSystem}`); if (!S.intel || S.intel.parcel.id !== p.parcelId) S.intel = await api('GET', `/parcels/${p.parcelId}/intel`); }
-  if (S.step === 'design') S.lib = await api('GET', '/library');
+  if (S.step === 'design') { S.lib = await api('GET', '/library'); await loadD37(); }
   if (S.step === 'approve') await refreshProject(p.id);
 }
 
@@ -331,6 +371,128 @@ function loansView() {
     </tbody></table></div>${S.loanOut?.id === l.id ? render_(S.loanOut.v) : ''}</section>`).join('') || '<p class="cap">No loans yet.</p>'}</main></div>`;
 }
 
+// ---------- Lender channel (Smart Lend, module 39) — live screens ----------
+// Ported from cph-platform-v6 (Dec 1 2026 merge). These render only when the
+// channel is ON; while it is OFF the Lending Hub tab shows the TEST MODE
+// demo view below and a lender sees Draw packages only.
+const pctTxt = (bps) => bps === null || bps === undefined ? '—' : (bps / 100).toFixed(2).replace(/\.00$/, '') + '%';
+const VIOL = (v) => v.startsWith('platform:') ? v.slice(9) : ({
+  'evidence_incomplete:walk360': 'No 360° walk-through since the last draw', 'evidence_incomplete:gps_media': 'No GPS-locked site photos since the last draw',
+  'evidence_incomplete:invoices': 'No invoices since the last draw', 'evidence_incomplete:lien_waivers': 'No lien waivers since the last draw',
+  holdback_cap_exceeded: 'Over the lender’s cap for draws before the final one', final_5pct_requires_co: 'The final 5% waits for the Certificate of Occupancy — no override',
+}[v] || (v.startsWith('exceeds_verified_completion:') ? `${v.split(':')[1]}: the claim is ahead of the inspector’s verified %` : v.startsWith('exceeds_budget_line:') ? `${v.split(':')[1]}: over the line’s locked budget` : nice(v)));
+const DRAW_STEPS = ['SUBMITTED', 'EVIDENCE_CHECK', 'INSPECTION', 'LENDER_REVIEW', 'APPROVED', 'FUNDED'];
+const APP_STEPS = ['RECEIVED', 'IN_REVIEW', 'TERM_SHEET_ISSUED', 'APPROVED', 'CLOSED'];
+function track(steps, cur, bad) {
+  const i = steps.indexOf(cur);
+  return `<div class="track" role="list">${steps.map((st, k) => `<span role="listitem" class="${bad ? (k === 0 ? 'bad' : '') : k < i ? 'done' : k === i ? 'on' : ''}">${esc(nice(st.toLowerCase()))}</span>`).join('')}${bad ? `<span class="bad" role="listitem">${esc(nice(bad.toLowerCase()))}</span>` : ''}</div>`;
+}
+const bars = (drawn, verified) => `<div class="bars"><div class="k"><span>Drawn</span><b>${drawn}%</b></div><div class="meter" role="img" aria-label="Drawn ${drawn}%"><i style="width:${Math.min(100, drawn)}%"></i></div>
+  <div class="k"><span>Verified built</span><b>${verified}%</b></div><div class="meter v" role="img" aria-label="Verified ${verified}%"><i style="width:${Math.min(100, verified)}%"></i></div></div>`;
+async function loadLend(tab) {
+  if (tab === 'finance') { [S.lend.loans, S.lend.apps, S.projects] = await Promise.all([api('GET', '/lend/loans'), api('GET', '/lend/applications'), api('GET', '/projects')]); }
+  if (tab === 'pipeline' || tab === 'draws') S.lend.pipe = await api('GET', '/lend/pipeline');
+  if (tab === 'draws' || tab === 'portfolio') S.lend.loans = await api('GET', '/lend/loans');
+  if (tab === 'portfolio') S.lend.pf = await api('GET', '/lend/portfolio');
+  if (tab === 'products') S.lend.products = await api('GET', '/lend/products');
+}
+function offerCard(o, best) {
+  if (o.eligible !== true) return `<div class="offer"><b>${esc(o.lender)}</b><span class="cap" style="margin:0">${esc(o.product)}${o.testMode ? ' · test mode' : ''}</span><p class="cap">${esc(o.note)}</p></div>`;
+  return `<div class="offer ${best ? 'best' : ''}">${best ? '<span class="tag good">Lowest cash to close</span>' : ''}<b style="font-size:18px">${esc(o.lender)}</b><span class="cap" style="margin:0">${esc(o.product)} · ${esc(nice(o.productType))}${o.testMode ? ' · test mode' : ''}</span>
+    <span class="cap" style="margin:6px 0 0">Loan amount</span><span class="big">${money(o.loanAmountCents)}</span>
+    <div class="ts"><span>Rate (${o.interestOnly ? 'interest-only' : 'amortizing'})</span><b>${pctTxt(o.rateBps)}</b><span>Points</span><b>${pctTxt(o.originationBps)} · ${money(o.pointsCents)}</b><span>Term</span><b>${o.termMonths} months</b>
+    <span>Loan-to-cost / to-ARV</span><b>${o.ltcPct}% / ${o.ltarvPct}%</b><span>At closing</span><b>${money(o.initialAdvanceCents)}</b><span>Construction holdback</span><b>${money(o.rehabHoldbackCents)}</b>
+    <span>Monthly interest if fully drawn</span><b>${money(o.monthlyInterestIfFullyDrawnCents)}</b><span>Draw / inspection fee</span><b>${money(o.drawFeeCents) ?? 'quoted'} / ${money(o.inspectionFeeCents) ?? 'quoted'}</b>
+    <span><b style="color:var(--ink)">Cash to close</b></span><b>${money(o.cashToCloseCents)}</b><span>Estimated profit</span><b style="color:${o.estProfitCents >= 0 ? 'var(--ok)' : 'var(--coral)'}">${money(Math.abs(o.estProfitCents))}${o.estProfitCents < 0 ? ' loss' : ''}</b></div>
+    <p class="cap" style="margin:4px 0">Limited by ${esc(o.limitedBy)}. ${esc(o.profitNote)}</p>
+    ${S.lend.quote?.inputs.projectId ? `<button class="pri noprint" type="button" data-apply="${esc(o.productId)}">Send my project to ${esc(o.lender)}</button>` : '<p class="cap noprint">Pick a project above to send it with one click.</p>'}</div>`;
+}
+function financeView() {
+  const q = S.lend.quote, projs = (S.projects || []);
+  const elig = q ? q.offers.filter((o) => o.eligible === true) : [];
+  return `<div class="wrap"><main class="full"><h2>Financing</h2><p class="cap">Construction and fix-and-flip lenders on the platform. Terms are each lender’s own pricing, shown in their name — BuildToKey is not the lender and quotes no rate of its own.</p>
+  <section class="panel noprint"><h3>Instant terms</h3><div class="grid2">
+    <div><label for="q-proj">Project (fills in what we already know)</label><select id="q-proj"><option value="">— none —</option>${projs.map((p) => `<option value="${esc(p.id)}" ${q?.inputs.projectId === p.id ? 'selected' : ''}>${esc(p.buyer || p.id)} · ${esc(nice(p.status))}</option>`).join('')}</select></div>
+    <div><label for="q-buy">Purchase / land price $</label><input id="q-buy" inputmode="decimal" placeholder="from the land record" value="${q ? q.inputs.purchaseCents / 100 : ''}"></div>
+    <div><label for="q-build">Construction budget $</label><input id="q-build" inputmode="decimal" placeholder="from your priced takeoff" value="${q ? q.inputs.constructionCents / 100 : ''}"></div>
+    <div><label for="q-arv">Your after-repair value (ARV) $</label><input id="q-arv" inputmode="decimal" value="${q ? q.inputs.arvCents / 100 : ''}"></div>
+    <div><label for="q-term">Term (months)</label><select id="q-term"><option value="">Longest offered</option>${[6, 9, 12, 13, 18, 24].map((m) => `<option ${q?.inputs.termMonths === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div></div>
+    <p class="row" style="margin-top:10px"><button class="pri" type="button" id="getQuote">Get terms</button>${q ? '<button type="button" id="printSheet">Print deal sheet</button>' : ''}</p></section>
+  ${q ? `<section class="panel"><h3>${elig.length} lender${elig.length === 1 ? '' : 's'} can price this deal</h3><p class="cap">Your verified completed projects on the platform: <b>${q.verifiedCompletedProjects}</b>${q.prefilled.length ? ' · filled in: ' + esc(q.prefilled.join('; ')) : ''}</p>
+    <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(290px,1fr))">${q.offers.map((o, i) => offerCard(o, i === 0 && o.eligible === true)).join('') || '<p class="cap">No lender has a published product yet.</p>'}</div><p class="cap">${esc(q.note)}</p></section>` : ''}
+  <section class="panel"><h3>Applications</h3>${(S.lend.apps || []).length ? S.lend.apps.map((a) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="k h"><b>${esc(a.record?.land?.address || a.projectId)}</b><span>${a.completenessScore}% complete</span></div>
+    ${track(APP_STEPS, a.state, a.state === 'DECLINED' ? 'DECLINED' : null)}${a.declineReason ? `<p class="err">Declined: ${esc(a.declineReason)}</p>` : ''}${a.missing?.length ? `<p class="cap" style="margin:0">Missing: ${a.missing.map(esc).join(' · ')}</p>` : ''}</div>`).join('') : '<p class="cap">None yet.</p>'}</section>
+  <section class="panel"><h3>My loans</h3>${(S.lend.loans || []).map(borrowerLoan).join('') || '<p class="cap">No loans yet.</p>'}</section></main></div>`;
+}
+function borrowerLoan(l) {
+  const open = l.draws.find((d) => !['FUNDED', 'REJECTED'].includes(d.state));
+  const pv = S.lend.preview?.loanId === l.loanId ? S.lend.preview.v : null;
+  return `<div class="offer" style="margin-bottom:12px"><div class="k h"><b style="font-size:18px">${esc(l.lender || 'Lender')} · ${esc(l.project || l.projectId)}</b><span class="tag ${l.maturityAlert ? 'bad' : ''}">${l.state === 'PAID_OFF' ? 'Paid off' : `Matures ${esc(l.maturityDate)} · ${l.daysToMaturity} days`}</span></div>
+    <div class="kpis"><div class="kpi"><b>${money(l.drawnCents)}</b><span>drawn</span></div><div class="kpi"><b>${money(l.remainingCents)}</b><span>left in holdback</span></div><div class="kpi"><b>${pctTxt(l.annualRateBps)}</b><span>rate on drawn funds</span></div><div class="kpi"><b>${l.drawFeeCents === null ? 'quoted' : money(l.drawFeeCents)}</b><span>fee per draw</span></div></div>
+    ${bars(l.drawnPct, l.verifiedProgressPct)}
+    ${l.state === 'ACTIVE' && !open ? `<h3 style="margin-top:8px">Request a draw</h3><p class="cap">Cumulative % complete per line. Your photos, 360 walk, bills and lien waivers are attached from the job automatically.</p>
+      <div class="scroll"><table><thead><tr><th>Line</th><th>Budget</th><th>Drawn</th><th>Verified</th><th>% complete</th></tr></thead><tbody>${l.lines.map((x) => `<tr><td>${esc(x.description)}</td><td class="num">${money(x.budgetCents)}</td><td class="num">${money(x.drawnCents)}</td><td class="num">${x.verifiedPct}%</td><td><input class="dl" data-loan="${esc(l.loanId)}" data-line="${esc(x.lineId)}" inputmode="decimal" aria-label="% complete for ${esc(x.description)}" style="max-width:110px"></td></tr>`).join('')}</tbody></table></div>
+      <p class="row" style="margin-top:8px"><button type="button" data-dpreview="${esc(l.loanId)}">Check before sending</button>${pv ? `<button class="pri" type="button" data-dsubmit="${esc(l.loanId)}">Submit draw</button>` : ''}</p>
+      ${pv ? `<div class="pv" style="background:var(--panel)"><span>Draw <b>${money(pv.amountCents)}</b></span><span>Lender fee ${pv.feeCents === null ? 'quoted' : money(pv.feeCents)}</span><span>You receive <b>${pv.netCents === null ? money(pv.amountCents) : money(pv.netCents)}</b></span></div>
+        ${pv.violations.length ? `<ul class="why">${pv.violations.map((v) => `<li>${esc(VIOL(v))}</li>`).join('')}</ul><p class="cap">You can still send it — the lender decides, and any override is recorded with the officer’s name and reason.</p>` : `<p class="okm">Every check passes${l.quickDraw ? ' — this lender releases quick draws without a review queue' : ''}.</p>`}` : ''}` : ''}
+    ${l.draws.length ? `<h3 style="margin-top:8px">Draws</h3>${l.draws.slice().reverse().map((d) => `<div style="padding:6px 0;border-bottom:1px dotted var(--line)"><div class="k"><span>${esc(d.createdAt.slice(0, 10))} · ${money(d.amountCents)}${d.quickDraw ? ' · quick draw' : ''}</span><span>${d.evidence.photos} photos · ${d.evidence.walk360} walk · ${d.evidence.invoices} invoices · ${d.evidence.lienWaivers} waivers</span></div>${track(DRAW_STEPS, d.state, d.state === 'REJECTED' ? 'REJECTED' : null)}</div>`).join('')}` : ''}
+    ${l.state === 'ACTIVE' ? `<p class="row noprint" style="margin-top:8px"><button type="button" data-payoff="${esc(l.loanId)}">Request payoff statement</button><button type="button" data-ext="${esc(l.loanId)}">Ask for a 3-month extension</button></p>` : ''}</div>`;
+}
+function pipelineView() {
+  const p = S.lend.pipe;
+  if (!p) return '<div class="wrap"><main class="full"><p class="cap">Loading…</p></main></div>';
+  return `<div class="wrap"><main class="full"><h2>Pipeline</h2><p class="cap">Every application arrives assembled from a verified project record — land, design, permit and seals, budget, track record.</p>
+  <div class="kpis">${APP_STEPS.map((st) => `<div class="kpi"><b>${p.stages[st]}</b><span>${esc(nice(st.toLowerCase()))}</span></div>`).join('')}<div class="kpi"><b>${p.avgDrawTurnaroundHours ?? '—'}${p.avgDrawTurnaroundHours !== null ? 'h' : ''}</b><span>avg draw turnaround</span></div></div>
+  <div class="kpis"><div class="kpi"><b>${p.maturityWall.d30}</b><span>maturing ≤ 30 days</span></div><div class="kpi"><b>${p.maturityWall.d60}</b><span>31–60 days</span></div><div class="kpi"><b>${p.maturityWall.d90}</b><span>61–90 days</span></div><div class="kpi"><b>${p.drawQueue.length}</b><span>draws waiting</span></div><div class="kpi"><b>${p.payoffRequests.length}</b><span>payoff requests</span></div></div>
+  <section class="panel"><h3>Applications</h3>${p.applications.map((a) => `<div style="padding:10px 0;border-bottom:1px solid var(--line)">
+    <div class="k h"><b>${esc(a.borrower)} · ${esc(a.address || a.projectId)}</b><span>${a.budgetCents ? 'Budget ' + money(a.budgetCents) : 'Budget not priced'}</span></div>
+    <div class="bars"><div class="k"><span>Package complete</span><b>${a.completenessScore}%</b></div><div class="meter"><i style="width:${a.completenessScore}%"></i></div></div>
+    ${a.missing.length ? `<p class="cap" style="margin:0">Missing: ${a.missing.map(esc).join(' · ')}</p>` : ''}${track(APP_STEPS, a.state, a.state === 'DECLINED' ? 'DECLINED' : null)}
+    ${['RECEIVED', 'IN_REVIEW', 'TERM_SHEET_ISSUED'].includes(a.state) ? `<div class="row"><button class="pri" type="button" data-adec="${esc(a.id)}|${{ RECEIVED: 'IN_REVIEW', IN_REVIEW: 'TERM_SHEET_ISSUED', TERM_SHEET_ISSUED: 'APPROVED' }[a.state]}">${{ RECEIVED: 'Start review', IN_REVIEW: 'Term sheet issued', TERM_SHEET_ISSUED: 'Approve' }[a.state]}</button><input id="dr-${esc(a.id)}" placeholder="Decline reason (the borrower sees it)" style="max-width:340px"><button type="button" data-adec="${esc(a.id)}|DECLINED">Decline</button></div>` : ''}
+    ${a.state === 'APPROVED' ? `<div class="grid2"><div><label>Commitment $</label><input id="cc-${esc(a.id)}" inputmode="decimal"></div><div><label>Your rate %</label><input id="cr-${esc(a.id)}" inputmode="decimal"></div><div><label>Maturity date</label><input id="cm-${esc(a.id)}" type="date"></div></div><p class="row" style="margin-top:6px"><button class="pri" type="button" data-aclose="${esc(a.id)}">Close — lock the budget</button></p>` : ''}</div>`).join('') || '<p class="cap">No applications yet.</p>'}</section>
+  ${p.payoffRequests.length ? `<section class="panel"><h3>Payoff requests</h3>${p.payoffRequests.map((r) => `<p>${esc(r.project || r.loanId)} · asked ${esc(r.at.slice(0, 10))}${r.payoffDate ? ' for ' + esc(r.payoffDate) : ''}</p>`).join('')}</section>` : ''}</main></div>`;
+}
+function drawDeskView() {
+  const q = S.lend.pipe?.drawQueue || [];
+  return `<div class="wrap"><main class="full"><h2>Draw desk</h2><p class="cap">Oldest first. Evidence comes from the job itself: GPS-locked photos, 360 walks, invoices, lien waivers — plus the city inspections, liens and stop-work checks. Progress caps come from your inspector, never from the request.</p>
+  ${q.map((d) => { const loan = (S.lend.loans || []).find((l) => l.loanId === d.loanId) || { lines: [] }; return `<section class="panel"><div class="k h"><b style="font-size:18px">${esc(d.project || d.loanId)} · ${money(d.amountCents)}</b><span class="tag ${d.ageHours > 48 ? 'bad' : ''}">${d.ageHours}h waiting</span></div>
+    ${track(DRAW_STEPS, d.state)}<p>${['photos', 'walk360', 'invoices', 'lienWaivers'].map((k) => `<span class="tag ${d.evidence[k] ? 'good' : 'bad'}">${d.evidence[k]} ${{ photos: 'GPS photos', walk360: '360 walk', invoices: 'invoices', lienWaivers: 'lien waivers' }[k]}</span>`).join('')}${d.feeCents !== null ? `<span class="tag">fee ${money(d.feeCents)}</span>` : ''}</p>
+    <div class="scroll"><table><thead><tr><th>Line</th><th>Claimed</th><th>Verified</th></tr></thead><tbody>${d.lines.map((x) => { const ln = loan.lines.find((y) => y.lineId === x.lineId) || {}; return `<tr><td>${esc(ln.description || x.lineId)}</td><td class="num">${x.pctComplete}%</td><td class="num">${ln.verifiedPct ?? 0}%</td></tr>`; }).join('')}</tbody></table></div>
+    ${d.violations.length ? `<ul class="why">${d.violations.map((v) => `<li>${esc(VIOL(v))}</li>`).join('')}</ul>` : '<p class="okm">Every check passes.</p>'}
+    <div class="row" style="margin-top:8px">${d.state === 'SUBMITTED' ? `<button class="pri" type="button" data-dact="${esc(d.id)}|evidence-check">Evidence checked</button>` : ''}
+    ${d.state === 'INSPECTION' ? `<button type="button" data-dact="${esc(d.id)}|inspections">Order inspection</button>${d.lines.map((x) => `<input class="vp" data-draw="${esc(d.id)}" data-line="${esc(x.lineId)}" placeholder="${esc(x.lineId)} verified %" inputmode="decimal" style="max-width:150px">`).join('')}<input type="file" id="ir-${esc(d.id)}" style="max-width:240px" aria-label="Inspection report"><button class="pri" type="button" data-dinsp="${esc(d.id)}">Record inspection</button>` : ''}
+    ${d.state === 'LENDER_REVIEW' ? `${d.violations.length ? `<input id="ov-${esc(d.id)}" placeholder="Override reason (recorded with your name)" style="max-width:380px">` : ''}<button class="pri" type="button" data-dact="${esc(d.id)}|approve">Approve</button>` : ''}
+    ${d.state === 'APPROVED' ? `<input id="rr-${esc(d.id)}" placeholder="Your wire / release reference" style="max-width:280px"><button class="pri" type="button" data-dact="${esc(d.id)}|fund">Record release</button>` : ''}
+    <input id="rj-${esc(d.id)}" placeholder="Reason to return" style="max-width:240px"><button type="button" data-dact="${esc(d.id)}|reject">Return</button></div></section>`; }).join('') || '<p class="cap">No draws waiting.</p>'}</main></div>`;
+}
+function portfolioView() {
+  const p = S.lend.pf;
+  if (!p) return '<div class="wrap"><main class="full"><p class="cap">Loading…</p></main></div>';
+  return `<div class="wrap"><main class="full"><h2>Portfolio</h2><p class="cap">Verified progress next to drawn, on every loan. A loan drawn ahead of what was built is flagged at your threshold.</p>
+  <div class="kpis"><div class="kpi"><b>${p.loanCount}</b><span>loans</span></div><div class="kpi"><b>${money(p.totalCommittedCents)}</b><span>committed</span></div><div class="kpi"><b>${money(p.totalDrawnCents)}</b><span>drawn</span></div><div class="kpi"><b>${p.flagged}</b><span>flagged</span></div></div>
+  <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${p.loans.map((l) => { const s = (S.lend.loans || []).find((x) => x.loanId === l.loanId) || {}; return `<div class="offer"><div class="k h"><b>${esc(s.project || l.loanId)}</b><span>${esc(nice(l.state.toLowerCase()))}</span></div>${bars(l.drawnPct, l.verifiedProgressPct)}
+    <div class="ts"><span>Holdback</span><b>${money(l.holdbackCents)}</b><span>Drawn</span><b>${money(l.drawnCents)}</b><span>Matures</span><b>${esc(l.maturityDate)}</b></div>${l.flags.map((f) => `<span class="tag bad">${esc(nice(f))}</span>`).join('')}</div>`; }).join('') || '<p class="cap">No loans yet.</p>'}</div>
+  ${p.overrides.length ? `<section class="panel"><h3>Overrides (every one has a name and a reason)</h3><div class="scroll"><table><thead><tr><th>When</th><th>Officer</th><th>Reason</th></tr></thead><tbody>${p.overrides.map((o) => `<tr><td>${esc(o.at.slice(0, 10))}</td><td>${esc(o.officer)}</td><td>${esc(o.reason)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}</main></div>`;
+}
+function productsView() {
+  const ps = S.lend.products || [];
+  return `<div class="wrap"><main class="full"><h2>Products + pricing</h2><p class="cap">Your products, your numbers. Borrowers see them under your name. A product publishes only with its fees and the per-draw document list; instant pricing needs your rate, points and leverage on every experience tier.</p>
+  ${ps.map((p) => `<div class="offer" style="margin-bottom:10px"><div class="k h"><b>${esc(p.name)} · ${esc(nice(p.productType))}</b><span class="tag ${p.published ? 'good' : ''}">${p.published ? 'Published' : 'Draft'}</span></div>
+    <div class="ts"><span>States</span><b>${esc(p.states.join(', ') || '—')}</b><span>Max loan / LTC / LTARV</span><b>${money(p.maxLoanCents)} / ${p.maxLtcPct}% / ${p.maxLtarvPct}%</b><span>Draw / inspection fee</span><b>${money(p.drawFeeCents) ?? '—'} / ${money(p.inspectionFeeCents) ?? '—'}</b><span>Inspections</span><b>${esc(p.inspectionMode)}</b><span>Quick draw · instant pricing</span><b>${p.quickDrawAllowed ? 'on' : 'off'} · ${p.pricerEnabled ? 'on' : 'off'}</b></div>
+    ${p.experienceTiers.length ? `<div class="scroll"><table><thead><tr><th>Verified projects</th><th>LTC</th><th>LTARV</th><th>Rate</th><th>Points</th></tr></thead><tbody>${p.experienceTiers.map((t) => `<tr><td>${t.minCompletedProjects}+</td><td>${t.maxLtcPct}%</td><td>${t.maxLtarvPct}%</td><td>${pctTxt(t.rateBps)}</td><td>${pctTxt(t.originationBps)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${p.published ? '' : `<p class="row"><button class="pri" type="button" data-ppub="${esc(p.id)}">Publish</button></p>`}</div>`).join('')}
+  <section class="panel"><h3>New product</h3><div class="grid2">
+    <div><label for="np-name">Name</label><input id="np-name" placeholder="Ground-up 12"></div><div><label for="np-type">Type</label><select id="np-type">${['ground_up', 'fix_and_flip', 'bridge', 'build_to_rent', 'dscr'].map((t) => `<option value="${t}">${nice(t)}</option>`).join('')}</select></div>
+    <div><label for="np-states">States (comma separated)</label><input id="np-states" value="FL"></div><div><label for="np-max">Max loan $</label><input id="np-max" inputmode="decimal"></div>
+    <div><label for="np-term">Terms (months, comma separated)</label><input id="np-term" value="12"></div><div><label for="np-cap">Cap before final draw %</label><input id="np-cap" value="90" inputmode="decimal"></div>
+    <div><label for="np-dfee">Draw fee $</label><input id="np-dfee" inputmode="decimal"></div><div><label for="np-ifee">Inspection fee $</label><input id="np-ifee" inputmode="decimal"></div>
+    <div><label for="np-docs">Per-draw documents</label><input id="np-docs" value="invoices, lien waivers, photos"></div><div><label for="np-mode">Inspections</label><select id="np-mode"><option value="both">Field + virtual</option><option value="field">Field</option><option value="virtual">Virtual (platform evidence)</option></select></div></div>
+    <h3 style="margin-top:12px">Pricing by verified experience</h3><div class="scroll"><table><thead><tr><th>Projects</th><th>LTC %</th><th>LTARV %</th><th>Rate %</th><th>Points %</th></tr></thead><tbody>${[0, 1, 2].map((i) => `<tr>${['min', 'ltc', 'arv', 'rate', 'pts'].map((k) => `<td><input id="tr-${i}-${k}" inputmode="decimal" aria-label="Tier ${i + 1} ${k}" style="max-width:110px"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="row" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="np-pricer" style="width:22px;min-height:22px"> Instant pricing</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="np-quick" style="width:22px;min-height:22px"> Quick draw</label><button class="pri" type="button" id="np-save">Save product</button></p></section></main></div>`;
+}
+
+// ---------- Issues Box (every tab) ----------
+
 // ---------- Lender channel (Smart Lend) — TEST MODE ----------
 // The channel ships OFF: no lender can be activated, no application can be
 // submitted, no draw can be funded until counsel clears the channel and a
@@ -338,9 +500,10 @@ function loansView() {
 // screens a lender will work in; the live status line is read from
 // /api/v1/lend/status.
 function lenderView() {
+  if (['builder_owner', 'builder_staff'].includes(S.me.role) && S.lendOn) return financeView();
   const dlr = (n) => '$' + Number(n).toLocaleString('en-US');
   const st = S.lendStatus;
-  const on = !!(st && st.channel_enabled);
+  const on = !!(st && (st.channelEnabled ?? st.channel_enabled));
   const budget = [['Framing', 60000, 30000, 100], ['Roofing', 40000, 0, 100]];
   const portfolio = [
     { loan: 'DEMO-A', committed: 100000, drawn: 80000, drawnPct: 80, progress: 30, flag: 'Drawn ahead of progress' },
@@ -483,10 +646,76 @@ document.addEventListener('click', async (ev) => {
       if (S.tab === 'office' || S.tab === 'design') S.projects = await api('GET', '/projects');
       if (S.tab === 'homes') { S.homes = await api('GET', '/homes'); S.home = null; }
       if (S.tab === 'loans') S.loans = await api('GET', '/loans');
-      if (S.tab === 'lender' && !S.lendStatus) { try { S.lendStatus = await api('GET', '/lend/status'); } catch { S.lendStatus = { channel_enabled: false, note: '' }; } }
+      if (S.tab === 'lender' && !S.lendStatus) { try { S.lendStatus = await api('GET', '/lend/status'); S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled)); } catch { S.lendStatus = { channel_enabled: false, channelEnabled: false, note: '' }; } }
+      if (S.tab === 'lender' && S.lendOn && ['builder_owner', 'builder_staff'].includes(S.me.role)) { try { await loadLend('finance'); } catch (e) { fail(e); } }
+      if (['pipeline', 'draws', 'portfolio', 'products'].includes(S.tab)) { try { await loadLend(S.tab); } catch (e) { fail(e); } }
       return render();
     }
     if (b.dataset.step) { S.step = b.dataset.step; S.preview = null; await loadStep(); return render(); }
+    if (b.dataset.d37) {
+      const pid = S.project.id;
+      if (b.dataset.d37 === 'assemble') { const r = await api('POST', `/projects/${pid}/design/assemble`, {}); S.msg = `Smart Design: model v${r.modelVersion} assembled${r.supersededRenders ? ` — ${r.supersededRenders} older render(s) superseded` : ''}.`; if (S.d37) S.d37.check = null; }
+      if (b.dataset.d37 === 'check') { const chk = await api('POST', `/projects/${pid}/design/check`, {}); await loadD37(); S.d37.check = chk; return render(); }
+      if (b.dataset.d37 === 'render') { await api('POST', `/projects/${pid}/renders`, { tier: 'PRODUCTION' }); S.msg = 'Smart Design: render queued.'; }
+      await loadD37(); return render();
+    }
+if (b.id === 'getQuote' || b.id === 'printSheet') {
+      if (b.id === 'printSheet') return window.print();
+      const body = { projectId: $('q-proj').value || undefined, arvCents: cents($('q-arv').value) };
+      if ($('q-buy').value.trim()) body.purchaseCents = cents($('q-buy').value);
+      if ($('q-build').value.trim()) body.constructionCents = cents($('q-build').value);
+      if ($('q-term').value) body.termMonths = Number($('q-term').value);
+      S.lend.quote = await api('POST', '/lend/quote', body); S.msg = ''; return render();
+    }
+    if (b.dataset.apply) {
+      const r = await api('POST', '/lend/applications', { productId: b.dataset.apply, projectId: S.lend.quote.inputs.projectId });
+      S.lend.apps = await api('GET', '/lend/applications'); S.msg = `Sent — package ${r.completenessScore}% complete${r.missing.length ? '. Missing: ' + r.missing.join(', ') : ''}.`; return render();
+    }
+    if (b.dataset.dpreview || b.dataset.dsubmit) {
+      const id = b.dataset.dpreview || b.dataset.dsubmit;
+      const lines = [...document.querySelectorAll(`.dl[data-loan="${id}"]`)].filter((x) => x.value.trim()).map((x) => ({ lineId: x.dataset.line, pctComplete: Number(x.value) }));
+      if (!lines.length) { S.msg = 'Enter the % complete for at least one line.'; return render(); }
+      if (b.dataset.dpreview) { S.lend.preview = { loanId: id, v: await api('POST', `/lend/loans/${id}/draws/preview`, { lines }), lines }; return render(); }
+      const r = await api('POST', `/lend/loans/${id}/draws`, { lines: S.lend.preview.lines });
+      S.lend.preview = null; S.lend.loans = await api('GET', '/lend/loans'); S.msg = r.state === 'APPROVED' ? 'Quick draw approved — the lender releases it on their side.' : 'Draw sent to the lender.'; return render();
+    }
+    if (b.dataset.payoff) { const r = await api('POST', `/lend/loans/${b.dataset.payoff}/payoff-request`, {}); S.msg = r.note; return render(); }
+    if (b.dataset.ext) { await api('POST', `/lend/loans/${b.dataset.ext}/extensions`, { months: 3 }); S.msg = 'Extension request sent.'; S.lend.loans = await api('GET', '/lend/loans'); return render(); }
+    if (b.dataset.adec) {
+      const [id, st] = b.dataset.adec.split('|');
+      await api('POST', `/lend/applications/${id}/decision`, { state: st, reason: st === 'DECLINED' ? $(`dr-${id}`).value : undefined });
+      await loadLend('pipeline'); return render();
+    }
+    if (b.dataset.aclose) {
+      const id = b.dataset.aclose, rate = Number($(`cr-${id}`).value);
+      const r = await api('POST', `/lend/applications/${id}/close`, { commitmentCents: cents($(`cc-${id}`).value), annualRateBps: Math.round(rate * 100), maturityDate: $(`cm-${id}`).value });
+      S.msg = `Closed — budget locked at ${money(r.holdbackCents)}.`; await loadLend('pipeline'); return render();
+    }
+    if (b.dataset.dact) {
+      const [id, act] = b.dataset.dact.split('|');
+      const body = act === 'approve' ? { overrideReason: $(`ov-${id}`)?.value || undefined } : act === 'fund' ? { releaseRef: $(`rr-${id}`).value } : act === 'reject' ? { reason: $(`rj-${id}`).value } : {};
+      await api('POST', `/lend/draws/${id}/${act}`, body); await loadLend('draws'); return render();
+    }
+    if (b.dataset.dinsp) {
+      const id = b.dataset.dinsp, f = $(`ir-${id}`).files[0];
+      if (!f) { S.msg = 'Attach the inspection report.'; return render(); }
+      const up = await fetch('/api/v1/files', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': f.type || 'application/octet-stream', 'x-file-name': f.name }, body: f });
+      const fj = await up.json(); if (!up.ok) throw new Error(fj.error || 'Upload failed');
+      const ins = await api('POST', `/lend/draws/${id}/inspections`, {});
+      const verifiedPctByLine = Object.fromEntries([...document.querySelectorAll(`.vp[data-draw="${id}"]`)].filter((x) => x.value.trim()).map((x) => [x.dataset.line, Number(x.value)]));
+      await api('POST', `/lend/inspections/${ins.id}/complete`, { verifiedPctByLine, reportSha256: fj.sha256 }); await loadLend('draws'); return render();
+    }
+    if (b.dataset.ppub) { await api('POST', `/lend/products/${b.dataset.ppub}/publish`, {}); await loadLend('products'); S.msg = 'Published.'; return render(); }
+    if (b.id === 'np-save') {
+      const tiers = [0, 1, 2].map((i) => ({ min: $(`tr-${i}-min`).value, ltc: $(`tr-${i}-ltc`).value, arv: $(`tr-${i}-arv`).value, rate: $(`tr-${i}-rate`).value, pts: $(`tr-${i}-pts`).value })).filter((t) => t.ltc.trim())
+        .map((t) => ({ minCompletedProjects: Number(t.min || 0), maxLtcPct: Number(t.ltc), maxLtarvPct: Number(t.arv || 0), ...(t.rate.trim() ? { rateBps: Math.round(Number(t.rate) * 100) } : {}), ...(t.pts.trim() ? { originationBps: Math.round(Number(t.pts) * 100) } : {}) }));
+      const fee = (v) => v.trim() ? cents(v) : null;
+      await api('POST', '/lend/products', { name: $('np-name').value, productType: $('np-type').value, states: $('np-states').value.split(',').map((x) => x.trim()).filter(Boolean), maxLoanCents: cents($('np-max').value) ?? 0,
+        maxLtcPct: Math.max(0, ...tiers.map((t) => t.maxLtcPct)), maxLtarvPct: Math.max(0, ...tiers.map((t) => t.maxLtarvPct)), termMonths: $('np-term').value.split(',').map((x) => Number(x.trim())).filter((n) => n > 0),
+        holdbackCapPct: Number($('np-cap').value), drawFeeCents: fee($('np-dfee').value), inspectionFeeCents: fee($('np-ifee').value), requiredDocs: $('np-docs').value.split(',').map((x) => x.trim()).filter(Boolean),
+        inspectionMode: $('np-mode').value, experienceTiers: tiers, pricerEnabled: $('np-pricer').checked, quickDrawAllowed: $('np-quick').checked });
+      await loadLend('products'); S.msg = 'Saved as a draft — publish when ready.'; return render();
+    }
     if (b.id === 'newProject') {
       const budget = cents($('f-budget').value); if (!budget) { S.msg = 'Enter a budget.'; return render(); }
       const r = await api('POST', '/projects', { budgetCents: budget, area: $('f-area').value, financing: $('f-fin').value, contact: { name: $('f-name').value, email: $('f-email').value, phone: $('f-phone').value } });

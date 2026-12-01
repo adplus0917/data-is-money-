@@ -278,7 +278,7 @@ test('handoff gaps: no pass, no draw, no pay — and everything around it', asyn
     await t.test('G16 agent: finish note (no price), render queued, permit/lien watch', async () => {
       const r1 = ok(await call(O, 'POST', '/agent/command', { projectId: pid, text: 'render the kitchen' }));
       assert.equal(r1.actions[0].tool, 'request_render');
-      assert.equal(r1.actions[0].result.status, 'queued');
+      assert.equal(r1.actions[0].result.status, 'QUEUED');
       const r2 = ok(await call(O, 'POST', '/agent/command', { projectId: pid, text: 'check permit and lien status' }));
       assert.equal(r2.actions[0].tool, 'run_permit_lien_watch');
       const r3 = ok(await call(O, 'POST', '/agent/command', { projectId: pid, text: 'paint the cabinets in sage green' }));

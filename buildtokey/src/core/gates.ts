@@ -31,6 +31,8 @@ const TIER_RULES: Array<[RegExp, Tier]> = [
   [/^\/projects\/[^/]+\/(liens.*|lien-waivers.*|watch|close-out)$/, 'full'],
   [/^\/(liens|lien-waivers)\//, 'full'],
   [/^\/brain\/benchmarks/, 'full'],
+  [/^\/projects\/[^/]+\/(design\/.*|renders.*)$/, 'builder'],
+  [/^\/lend\/(?!status$)/, 'full'],
   [/^\/projects\/[^/]+\/(schedule\/notify-run|schedule\/tasks\/[^/]+\/crew|site-orders|certificate-of-occupancy)$/, 'pro'],
   [/^\/(outbox|site-orders)/, 'pro'],
   [/^\/projects\/[^/]+\/(proofs|inspections.*|inspection-gate|inspection-templates.*|inspection-report|purchase-orders.*|bills|invoices|job-cost|ledger.*)$/, 'pro'],
