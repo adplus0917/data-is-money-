@@ -30,9 +30,9 @@ const API = {
     if (!r.ok) throw Object.assign(new Error(j.error || "error"), { status: r.status });
     return j;
   },
-  me() { return this.call("GET", "/api/admin/me"); },
-  login(password) { return this.call("POST", "/api/admin/login", { password }); },
-  logout() { return this.call("POST", "/api/admin/logout"); },
+  me() { return this.call("GET", "/api/admin/staff/me"); },
+  login(email, password) { return this.call("POST", "/api/admin/staff/login", { email, password }); },
+  logout() { return this.call("POST", "/api/admin/staff/logout").then(() => this.call("POST", "/api/admin/logout")).catch(() => {}); },
   submissions() { return this.call("GET", "/api/admin/submissions"); },
   feedback() { return this.call("GET", "/api/admin/feedback"); },
   chats() { return this.call("GET", "/api/admin/chats"); },
@@ -65,7 +65,8 @@ async function load() {
 function loginHTML() {
   const l = L();
   return `<div class="card" style="max-width:440px;margin:40px auto"><h2>${l.loginT}</h2><p class="sub">${l.loginS}</p>
-   <form id="login"><div class="f" style="margin-top:16px"><label for="pw">${l.pw}</label><input id="pw" type="password" autocomplete="current-password" required></div>
+   <form id="login"><div class="f" style="margin-top:16px"><label for="em">${l.em}</label><input id="em" type="email" autocomplete="username" required></div>
+   <div class="f" style="margin-top:12px"><label for="pw">${l.pw}</label><input id="pw" type="password" autocomplete="current-password" required></div>
    <p class="err" id="err">${esc(err)}</p><div class="nav"><button class="btn go" type="submit">${l.signIn}</button></div></form></div>`;
 }
 
@@ -235,7 +236,7 @@ document.addEventListener("submit", async e => {
   }
   if (e.target.id !== "login") return;
   e.preventDefault();
-  try { await API.login($("pw").value); signedIn = true; err = ""; await load(); timer = setInterval(load, 30000); }
+  try { await API.login($("em").value, $("pw").value); signedIn = true; err = ""; await load(); timer = setInterval(load, 30000); }
   catch (x) { err = x.status === 401 || x.status === 429 ? L().badPw : x.message; render(); }
 });
 document.addEventListener("change", async e => {
