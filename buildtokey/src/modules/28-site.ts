@@ -392,15 +392,18 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
       + `<meta property="og:type" content="website"><meta property="og:site_name" content="${brand}"><meta property="og:title" content="${esc(pageTitle)}"><meta property="og:description" content="${esc(pageDesc)}"><meta property="og:url" content="${pageUrl}">`
       + `<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(pageTitle)}"><meta name="twitter:description" content="${esc(pageDesc)}">`;
   })();
-  // Tab order (Miguel, Dec 1 2026): Smart Hub → Land → Design → Build →
-  // Lending → Accounting → Permits → Warranty. Smart Hub is the platform's
-  // front-door tab — the login home where new customers are created — and
-  // is labeled exactly "Smart Hub" (never Brain / Login / New Customer); it
-  // points at /app, the shell anchor for the customer back-end build. The
-  // Lending tab routes to the signed-in lender area (the Smart Lend channel
-  // lives in /app, gated off until counsel clears it), sits right after
-  // Build, and is a PLAIN LABEL — no logo or icon until Miguel approves one.
-  const nav = priv ? '' : `<div class="topbanner"><span class="tb-text">Now checking parcels live — Hillsborough County, Florida</span><a class="tb-link" href="/land#check">Check your land →</a></div><nav class="tabs" aria-label="Platform areas"><a href="/app">Smart Hub</a>${AREAS.map((a) => `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>${a.key === 'build' ? '<a href="/app">Lending</a>' : ''}`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
+  // Tab order (Miguel, Dec 1 2026, corrected ~9:15 AM): Smart Hub → Land →
+  // Design → Lending → Build → Accounting → Smart Path → Warranty. Lending
+  // sits BEFORE Build. Smart Hub is the platform's front-door tab — the
+  // login home where new customers are created — labeled exactly "Smart
+  // Hub" (never Brain / Login / New Customer); it points at /app, the shell
+  // anchor for the customer back-end build. The Lending tab routes to the
+  // signed-in lender area (the Smart Lend channel lives in /app, gated off
+  // until counsel clears it) and is a PLAIN LABEL — no logo or icon until
+  // Miguel approves one. The Permits tab is renamed "Smart Path" in the
+  // strip, with a plain-language subtitle (permits, the sequence of steps,
+  // and the schedule — the critical path); it still routes to /permitting.
+  const nav = priv ? '' : `<div class="topbanner"><span class="tb-text">Now checking parcels live — Hillsborough County, Florida</span><a class="tb-link" href="/land#check">Check your land →</a></div><nav class="tabs" aria-label="Platform areas"><a href="/app">Smart Hub</a>${AREAS.map((a) => a.key === 'permitting' ? `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}><span class="tab-name">Smart Path</span><span class="tab-sub">Permits, the sequence of steps, and the schedule — the critical path</span></a>` : `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>${a.key === 'design' ? '<a href="/app">Lending</a>' : ''}`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
   const util = priv ? '<a class="btn pri signin" href="/app">Sign in</a>' : `<nav class="util" aria-label="Account">${UTIL_ITEMS.map((u) => `<a href="/app">${uIcon(u.icon)}<span>${u.label}</span></a>`).join('')}</nav>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${seo}${priv ? `<title>${esc(cfg.brand)}</title>` : ''}
 <style>:root{color-scheme:light;--bg:#f6faf8;--surface:#fff;--ink:#0e2f36;--mute:#52707a;--line:#d8e8e2;--teal:#0e7c86;--sea:#2fa36b;--sky:#38a3d1;--sand:#f2e7c9}*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
@@ -422,6 +425,7 @@ nav.tabs a.ai-tools{color:var(--teal);font-weight:700}
 .brain-band{background:linear-gradient(120deg,#e8f6f0,#e3f2fb)}
 nav.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-top:12px}
 nav.tabs a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:9px 13px;border-radius:9px 9px 0 0;border:1px solid transparent;border-bottom:none}
+nav.tabs a .tab-sub{display:block;font-size:11px;font-weight:500;color:var(--mute);line-height:1.3;white-space:normal;max-width:210px}
 nav.tabs a:hover{background:#eef7f2}
 nav.tabs a.on{background:var(--bg);border-color:var(--line);color:var(--teal)}
 .hero{padding:clamp(44px,8vw,96px) max(5vw,16px);max-width:1100px}.hero h1{font-size:clamp(38px,6vw,64px);line-height:1.04;margin:0 0 16px;letter-spacing:-.02em}.hero p{max-width:640px;color:var(--mute)}

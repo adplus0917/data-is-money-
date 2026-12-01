@@ -139,12 +139,15 @@ function render() {
   const builder = ['builder_owner', 'builder_staff'].includes(S.me?.role);
   const lender = S.me?.role === 'lender';
   const vendor = ['vendor', 'manufacturer'].includes(S.me?.role);
-  // Tab order follows the platform areas (Miguel, Dec 1 2026): Smart Hub
-  // first (the /app home anchor above), then Land, Design, Build, Lending,
-  // Accounting, Permits, Warranty — the Lender tab sits right after the
-  // build/back-office group, before Loans and Home Records, and is a PLAIN
-  // LABEL only (no logo/icon until Miguel approves a design).
-  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['office', 'Back office'], ['lender', 'Lender'], ['loans', 'Loans'], ['homes', 'Home Records']] : lender ? [['loans', 'Loans'], ['lender', 'Lender']] : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
+  // Tab order follows the platform areas (Miguel, Dec 1 2026, corrected
+  // ~9:15 AM): Smart Hub first (the /app home anchor above), then Land,
+  // Design, Lending, Build, Accounting, Smart Path (Permits), Warranty —
+  // Lending sits BEFORE Build, so the Lender tab precedes the
+  // build/back-office group here. The Lender tab is a PLAIN LABEL only
+  // (no logo/icon until Miguel approves a design). No separate Permits tab
+  // exists in /app yet — permit tools live in Back office; the Smart Path
+  // rename is live in the public tab strip.
+  const tabs = builder ? [['design', 'Design + price'], ['prices', 'My prices'], ['lender', 'Lender'], ['office', 'Back office'], ['loans', 'Loans'], ['homes', 'Home Records']] : lender ? [['loans', 'Loans'], ['lender', 'Lender']] : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
   const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, lender: lenderView, vendor: vendorView }[S.tab]();
   $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
     <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><a class="home" href="/app">Smart Hub</a>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
