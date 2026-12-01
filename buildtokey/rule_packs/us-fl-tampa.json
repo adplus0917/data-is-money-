@@ -1,0 +1,2635 @@
+{
+  "jurisdiction_id": "us-fl-tampa",
+  "name": "City of Tampa, FL",
+  "code_url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE",
+  "governed_by": null,
+  "unzoned": null,
+  "districts": {
+    "RS-150": {
+      "aliases": [
+        "RS-150",
+        "RS150",
+        "RS 150",
+        "RS/150"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 15000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 100,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 15000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 30,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_rear_ft",
+          "value": 12,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1).",
+          "when": {
+            "corner_lot": true
+          }
+        },
+        {
+          "key": "setback_corner_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27 \u2014 Zoning and Land Development",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS150. FAR cell reads '\u2014' in Table 4-2 for every district; per Note 17, density/FAR limits are in the Tampa Comprehensive Plan (record T-N1). Table 4-2 has NO lot coverage column (gap record GAP-1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RS-100": {
+      "aliases": [
+        "RS-100",
+        "RS100",
+        "RS 100",
+        "RS/100"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 100,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_rear_ft",
+          "value": 12,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1).",
+          "when": {
+            "corner_lot": true
+          }
+        },
+        {
+          "key": "setback_corner_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS100. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RS-75": {
+      "aliases": [
+        "RS-75",
+        "RS75",
+        "RS 75",
+        "RS/75"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 7500,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 75,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 7500,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_rear_ft",
+          "value": 12,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1).",
+          "when": {
+            "corner_lot": true
+          }
+        },
+        {
+          "key": "setback_corner_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS75. FAR per Note 17 / Comprehensive Plan (record T-N1). No lot coverage column in Table 4-2 (GAP-1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RS-60": {
+      "aliases": [
+        "RS-60",
+        "RS60",
+        "RS 60",
+        "RS/60"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 6000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 60,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 6000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        },
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS60. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RS-50": {
+      "aliases": [
+        "RS-50",
+        "RS50",
+        "RS 50",
+        "RS/50"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        },
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RS50. Side yards may be reallocated for parking offset per Note 15 (record T-N4). FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RM-12": {
+      "aliases": [
+        "RM-12",
+        "RM12",
+        "RM 12",
+        "RM/12"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 3630,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_rear_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        },
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM12. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RM-16": {
+      "aliases": [
+        "RM-16",
+        "RM16",
+        "RM 16",
+        "RM/16"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 2723,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_rear_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        },
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM16. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RM-18": {
+      "aliases": [
+        "RM-18",
+        "RM18",
+        "RM 18",
+        "RM/18"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 2420,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_rear_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        },
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM18. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RM-24": {
+      "aliases": [
+        "RM-24",
+        "RM24",
+        "RM 24",
+        "RM/24"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM24. Table prints a single rear-yard figure (20 ft) for RM-24 and denser RM districts. Height carries Note 2 (yards grow above 35 ft \u2014 record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM24. Table prints a single rear-yard figure (20 ft) for RM-24 and denser RM districts. Height carries Note 2 (yards grow above 35 ft \u2014 record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 1815,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM24. Table prints a single rear-yard figure (20 ft) for RM-24 and denser RM districts. Height carries Note 2 (yards grow above 35 ft \u2014 record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM24. Table prints a single rear-yard figure (20 ft) for RM-24 and denser RM districts. Height carries Note 2 (yards grow above 35 ft \u2014 record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM24. Table prints a single rear-yard figure (20 ft) for RM-24 and denser RM districts. Height carries Note 2 (yards grow above 35 ft \u2014 record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM24. Table prints a single rear-yard figure (20 ft) for RM-24 and denser RM districts. Height carries Note 2 (yards grow above 35 ft \u2014 record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 60,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM24. Table prints a single rear-yard figure (20 ft) for RM-24 and denser RM districts. Height carries Note 2 (yards grow above 35 ft \u2014 record T-N2). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM24. Table prints a single rear-yard figure (20 ft) for RM-24 and denser RM districts. Height carries Note 2 (yards grow above 35 ft \u2014 record T-N2). FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RM-35": {
+      "aliases": [
+        "RM-35",
+        "RM35",
+        "RM 35",
+        "RM/35"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM35. Height carries Note 3 (yard increases with height). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM35. Height carries Note 3 (yard increases with height). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 1243,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM35. Height carries Note 3 (yard increases with height). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM35. Height carries Note 3 (yard increases with height). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM35. Height carries Note 3 (yard increases with height). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM35. Height carries Note 3 (yard increases with height). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 120,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM35. Height carries Note 3 (yard increases with height). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM35. Height carries Note 3 (yard increases with height). FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RM-50": {
+      "aliases": [
+        "RM-50",
+        "RM50",
+        "RM 50",
+        "RM/50"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM50. Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM50. Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 871,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM50. Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM50. Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM50. Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM50. Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 200,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM50. Height carries Note 3. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM50. Height carries Note 3. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RM-75": {
+      "aliases": [
+        "RM-75",
+        "RM75",
+        "RM 75",
+        "RM/75"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM75. Height cell reads 'n/a' in the table (Note 5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM75. Height cell reads 'n/a' in the table (Note 5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 580,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM75. Height cell reads 'n/a' in the table (Note 5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM75. Height cell reads 'n/a' in the table (Note 5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM75. Height cell reads 'n/a' in the table (Note 5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM75. Height cell reads 'n/a' in the table (Note 5). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_corner_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RM75. Height cell reads 'n/a' in the table (Note 5). FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RO": {
+      "aliases": [
+        "RO"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2 (density factor in Table 4-2.1)",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO. Dwelling-unit area cell is blank in Table 4-2; the RO density factor (5,000 sf per d.u.) sits in Table 4-2.1, not captured as a cell here. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2 (density factor in Table 4-2.1)",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO. Dwelling-unit area cell is blank in Table 4-2; the RO density factor (5,000 sf per d.u.) sits in Table 4-2.1, not captured as a cell here. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2 (density factor in Table 4-2.1)",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO. Dwelling-unit area cell is blank in Table 4-2; the RO density factor (5,000 sf per d.u.) sits in Table 4-2.1, not captured as a cell here. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2 (density factor in Table 4-2.1)",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO. Dwelling-unit area cell is blank in Table 4-2; the RO density factor (5,000 sf per d.u.) sits in Table 4-2.1, not captured as a cell here. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2 (density factor in Table 4-2.1)",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO. Dwelling-unit area cell is blank in Table 4-2; the RO density factor (5,000 sf per d.u.) sits in Table 4-2.1, not captured as a cell here. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2 (density factor in Table 4-2.1)",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO. Dwelling-unit area cell is blank in Table 4-2; the RO density factor (5,000 sf per d.u.) sits in Table 4-2.1, not captured as a cell here. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_corner_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2 (density factor in Table 4-2.1)",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO. Dwelling-unit area cell is blank in Table 4-2; the RO density factor (5,000 sf per d.u.) sits in Table 4-2.1, not captured as a cell here. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "RO-1": {
+      "aliases": [
+        "RO-1",
+        "RO1",
+        "RO 1",
+        "RO/1"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO1. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO1. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 2723,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO1. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO1. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO1. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO1. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO1. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": [
+        {
+          "key": "setback_corner_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-RO1. FAR per Note 17 (record T-N1).",
+          "when": {
+            "corner_lot": true
+          }
+        }
+      ]
+    },
+    "OP": {
+      "aliases": [
+        "OP"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 2 (record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 60,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 2 (record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 1815,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 2 (record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 2 (record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 2 (record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 2 (record T-N2). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 60,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 2 (record T-N2). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "OP-1": {
+      "aliases": [
+        "OP-1",
+        "OP1",
+        "OP 1",
+        "OP/1"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP1. Corner yard and area-per-du not captured in retrieval (gap record GAP-5). Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 60,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP1. Corner yard and area-per-du not captured in retrieval (gap record GAP-5). Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP1. Corner yard and area-per-du not captured in retrieval (gap record GAP-5). Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP1. Corner yard and area-per-du not captured in retrieval (gap record GAP-5). Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP1. Corner yard and area-per-du not captured in retrieval (gap record GAP-5). Height carries Note 3. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 200,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-OP1. Corner yard and area-per-du not captured in retrieval (gap record GAP-5). Height carries Note 3. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "CN": {
+      "aliases": [
+        "CN"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CN. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 60,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CN. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CN. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CN. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CN. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CN. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "CG": {
+      "aliases": [
+        "CG"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CG. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR governed by the Tampa Comprehensive Plan (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 75,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CG. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR governed by the Tampa Comprehensive Plan (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CG. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR governed by the Tampa Comprehensive Plan (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CG. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR governed by the Tampa Comprehensive Plan (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CG. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR governed by the Tampa Comprehensive Plan (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 45,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CG. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR governed by the Tampa Comprehensive Plan (record T-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "CI": {
+      "aliases": [
+        "CI"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CI. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 100,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CI. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CI. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 0,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CI. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 0,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CI. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 45,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-CI. Corner yard not captured in retrieval (gap record GAP-5). Height carries Note 6. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "IG": {
+      "aliases": [
+        "IG"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IG. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IG. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IG. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 0,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IG. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 0,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IG. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 60,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IG. Corner yard not captured in retrieval (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "IH": {
+      "aliases": [
+        "IH"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IH. Height cell reads 'n/a' in the table (Note 4). Corner yard not captured (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IH. Height cell reads 'n/a' in the table (Note 4). Corner yard not captured (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IH. Height cell reads 'n/a' in the table (Note 4). Corner yard not captured (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 0,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IH. Height cell reads 'n/a' in the table (Note 4). Corner yard not captured (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 0,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-IH. Height cell reads 'n/a' in the table (Note 4). Corner yard not captured (gap record GAP-5). FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "U-C": {
+      "aliases": [
+        "U-C",
+        "UC",
+        "U C",
+        "U/C"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 43560,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-UC. Table states minimum lot area as 1 acre (= 43,560 sf). Lot width and corner yard not captured in retrieval (gap record GAP-5). Height carries Note 11. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-UC. Table states minimum lot area as 1 acre (= 43,560 sf). Lot width and corner yard not captured in retrieval (gap record GAP-5). Height carries Note 11. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-UC. Table states minimum lot area as 1 acre (= 43,560 sf). Lot width and corner yard not captured in retrieval (gap record GAP-5). Height carries Note 11. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-UC. Table states minimum lot area as 1 acre (= 43,560 sf). Lot width and corner yard not captured in retrieval (gap record GAP-5). Height carries Note 11. FAR per Note 17 (record T-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 100,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+            "section": "Sec. 27-156(c), Table 4-2",
+            "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record T-D-UC. Table states minimum lot area as 1 acre (= 43,560 sf). Lot width and corner yard not captured in retrieval (gap record GAP-5). Height carries Note 11. FAR per Note 17 (record T-N1)."
+        }
+      ],
+      "modifiers": []
+    }
+  },
+  "provisions": {
+    "districts_not_in_table_4_2": {
+      "key": "districts_not_in_table_4_2",
+      "value": {
+        "rule_text": "Per Sec. 27-156(c): 'The M-AP districts, YC subdistricts, PD and PD-A districts, CBD subdistricts, CD subdistricts, SH subdistricts, and NMU subdistricts are not shown in Table 4-2' \u2014 their regulations are set out in their own subdivisions of Chapter 27 (PD/PD-A standards come from each project's approved ordinance and site plan).",
+        "in_table_4_2": false
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+        "section": "Sec. 27-156(c) (introductory text to Table 4-2)",
+        "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record T-N5. Loader guidance: for these districts Land must answer 'standards in the district's own code section / approved plan' \u2014 never borrow an RS/RM row."
+    }
+  },
+  "wetland_buffers": [
+    {
+      "key": "wetland_protection_section",
+      "value": {
+        "operative_section": "City of Tampa Code Sec. 27-286 \u2014 'Wetlands protection and buffer' (design exceptions and variances are filed against this section).",
+        "city_review_requirement": "The City's CSD sufficiency checklist lists under 'COT 27-286': an Environmental Protection Commission (EPC) permit, if applicable.",
+        "fixed_value": null
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "City of Tampa Development Coordination Newsletter (June 2026) \u2014 DE1-26-120, a design exception 'for Section 27-286. \u2014 Wetlands protection and buffer'; City of Tampa CSD Sufficiency Checklist",
+        "section": "City Code Sec. 27-286",
+        "url": "https://www.tampa.gov/sites/default/files/document/2026/csd-sufficiency-checklist_1_ada.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record T-W1. Verified as to the section's existence, title, and the EPC-permit step in city review. The section's numeric buffer widths were NOT retrieved from the primary text \u2014 see record T-W2 (UNVERIFIED)."
+    },
+    {
+      "key": "wetland_comprehensive_plan_policy",
+      "value": {
+        "rule_text": "City Comprehensive Plan policy direction: development is prohibited within designated wetlands and other surface waters as delineated by the EPC or SWFWMD; wetland buffers follow current science including the Hillsborough County Wetland Ecological Buffers study (Feb 2012).",
+        "fixed_value": null
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Tampa Comprehensive Plan policies (Plan Hillsborough published drafts)",
+        "section": "Comprehensive Plan, environmental/coastal policies",
+        "url": "https://planhillsborough.org/wp-content/uploads/2024/03/USA-Boundary-Expansion-Mailer-English-Reduced-Size.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record T-W3. POLICY LEVEL ONLY \u2014 not a parcel rule. Recorded so the loader does not mistake plan policy for the Sec. 27-286 standard. (Linked Plan Hillsborough document is the USA-expansion mailer from the same plan program; treat this record as context, not a loadable rule.)"
+    }
+  ],
+  "water_sewer_workflow": [
+    {
+      "step": "1",
+      "question": "What does the City of Tampa Utilities address check say for this parcel? Tampa Utilities serves the city plus parts of the unincorporated county and Temple Terrace, so the address check \u2014 not jurisdiction alone \u2014 decides the provider (Utilities Call Center (813) 274-8811).",
+      "citation": {
+        "ordinance": "City of Tampa Utilities (tampa.gov)",
+        "section": "Utilities home / service availability lookup",
+        "url": "https://www.tampa.gov/utilities",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": null
+    },
+    {
+      "step": "2",
+      "question": "On the septic path, has a Chapter 62-6, F.A.C. OSTDS construction permit been issued? No portion of a septic system may be installed before the Department issues the permit (site evaluation via FL Dept. of Health in Hillsborough County).",
+      "citation": {
+        "ordinance": "Chapter 62-6, F.A.C. \u2014 Standards for Onsite Sewage Treatment and Disposal Systems (Florida Department of Environmental Protection)",
+        "section": "Rule 62-6.003 (Permits and Inspections)",
+        "url": "http://floridadep.gov/sites/default/files/Coded%20Rule.DRAFT%2062-6-001.%2062-6.024_0.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": null
+    },
+    {
+      "step": "3",
+      "question": "On the well path, has a SWFWMD well construction permit (Chapter 40D-3, F.A.C.) been issued? Required before installing a water well, by a licensed water well contractor.",
+      "citation": {
+        "ordinance": "Southwest Florida Water Management District (watermatters.org) \u2014 well construction permitting; Chapter 40D-3, F.A.C. (Regulation of Wells)",
+        "section": "Chapter 40D-3, F.A.C.",
+        "url": "https://flrules.org/gateway/ruleno.asp?id=40D-3.600",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": null
+    }
+  ],
+  "code_notes": [
+    {
+      "id": "T-N1",
+      "applies_to": "ALL Table 4-2 districts (Note 17)",
+      "rule": "FAR and density limits live in the Tampa Comprehensive Plan, not Table 4-2",
+      "value": {
+        "rule_text": "The FAR column of Table 4-2 reads '\u2014' for every district. Note 17 states: 'Refer to the Tampa Comprehensive Plan for maximum density/floor area ratio (FAR) limits.' Bonus density/FAR provisions are at Sec. 27-140.",
+        "far_in_table_4_2": null,
+        "far_source": "Tampa Comprehensive Plan (by future land use category)"
+      },
+      "citation": {
+        "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+        "section": "Sec. 27-156(c), Table 4-2, Note 17; Sec. 27-140",
+        "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Loader guidance: for Tampa parcels, Land must pull FAR from the parcel's future land use category (not yet collected \u2014 gap record GAP-2) and must never print a Table 4-2 FAR, because there isn't one."
+    },
+    {
+      "id": "T-N2",
+      "applies_to": "Districts flagged Note 2 in Table 4-2 (incl. RM-24, OP)",
+      "rule": "Yards grow with height above 35 ft",
+      "value": {
+        "rule_text": "For each foot of height above 35 feet, one additional foot is added to the required yards.",
+        "adder_ft_per_ft_over_35ft": 1
+      },
+      "citation": {
+        "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+        "section": "Sec. 27-156(c), Table 4-2, Note 2",
+        "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Note 3 applies the same height-yard logic to the tall districts (RM-35, RM-50, OP-1)."
+    },
+    {
+      "id": "T-N3",
+      "applies_to": "ALL Table 4-2 districts (Note 14)",
+      "rule": "Historic block-pattern yard reduction",
+      "value": {
+        "rule_text": "The zoning administrator may reduce or waive the front or corner yard requirement to match the historical development pattern of the block face, capped at the average of the two adjacent properties' yards.",
+        "fixed_value": null
+      },
+      "citation": {
+        "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+        "section": "Sec. 27-156(c), Table 4-2, Note 14",
+        "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Discretionary \u2014 Land should surface it as a possible relief path, never as the base requirement."
+    },
+    {
+      "id": "T-N4",
+      "applies_to": "RS-50, RS-60 (Note 15)",
+      "rule": "Side-yard reallocation for parking offset",
+      "value": {
+        "rule_text": "In RS-50 and RS-60 the two side yards may be reallocated for a parking offset provided both sides combined equal 14 feet and neither side is less than 5 feet.",
+        "combined_side_yards_ft": 14,
+        "min_one_side_ft": 5
+      },
+      "citation": {
+        "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+        "section": "Sec. 27-156(c), Table 4-2, Note 15",
+        "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Base requirement stays 7 ft + 7 ft; this is an allowed alternative configuration."
+    },
+    {
+      "id": "T-N6",
+      "applies_to": "ALL Table 4-2 districts (Note 13)",
+      "rule": "Landscape buffers can add setback",
+      "value": {
+        "rule_text": "Buffers required under Sec. 27-284.3.3 may require additional setback beyond the Table 4-2 yards on a given lot.",
+        "fixed_value": null
+      },
+      "citation": {
+        "ordinance": "City of Tampa Code of Ordinances, Chapter 27",
+        "section": "Sec. 27-156(c), Table 4-2, Note 13; Sec. 27-284.3.3",
+        "url": "https://library.municode.com/fl/tampa/codes/code_of_ordinances?nodeId=COOR_CH27ZOLADE_ARTIIIESZODIDIRE_DIV2SPDI_SD3CEBUDICBDI_S27-181.4PUARRE",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Site-specific; Land should flag buffer review for lots abutting dissimilar uses."
+    }
+  ]
+}

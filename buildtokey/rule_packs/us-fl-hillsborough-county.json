@@ -1,0 +1,3068 @@
+{
+  "jurisdiction_id": "us-fl-hillsborough-county",
+  "name": "Hillsborough County (Unincorporated), FL",
+  "code_url": "https://library.municode.com/fl/hillsborough_county/codes/land_development_code",
+  "governed_by": null,
+  "unzoned": null,
+  "districts": {
+    "AM": {
+      "aliases": [
+        "AM"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 871200,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01, Schedule of Area, Height, Bulk, and Placement Regulations",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AM. FAR/coverage/impervious shown as NA in the table. Retrieved via Zoneomics mirror of the Municode-published LDC (Supplement 58). Endnote 2 applies to lot area."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 871200,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01, Schedule of Area, Height, Bulk, and Placement Regulations",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AM. FAR/coverage/impervious shown as NA in the table. Retrieved via Zoneomics mirror of the Municode-published LDC (Supplement 58). Endnote 2 applies to lot area."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 150,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01, Schedule of Area, Height, Bulk, and Placement Regulations",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AM. FAR/coverage/impervious shown as NA in the table. Retrieved via Zoneomics mirror of the Municode-published LDC (Supplement 58). Endnote 2 applies to lot area."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01, Schedule of Area, Height, Bulk, and Placement Regulations",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AM. FAR/coverage/impervious shown as NA in the table. Retrieved via Zoneomics mirror of the Municode-published LDC (Supplement 58). Endnote 2 applies to lot area."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01, Schedule of Area, Height, Bulk, and Placement Regulations",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AM. FAR/coverage/impervious shown as NA in the table. Retrieved via Zoneomics mirror of the Municode-published LDC (Supplement 58). Endnote 2 applies to lot area."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01, Schedule of Area, Height, Bulk, and Placement Regulations",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AM. FAR/coverage/impervious shown as NA in the table. Retrieved via Zoneomics mirror of the Municode-published LDC (Supplement 58). Endnote 2 applies to lot area."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01, Schedule of Area, Height, Bulk, and Placement Regulations",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AM. FAR/coverage/impervious shown as NA in the table. Retrieved via Zoneomics mirror of the Municode-published LDC (Supplement 58). Endnote 2 applies to lot area."
+        }
+      ],
+      "modifiers": []
+    },
+    "A": {
+      "aliases": [
+        "A"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 435600,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-A. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 435600,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-A. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 150,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-A. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-A. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-A. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-A. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-A. FAR/coverage/impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "AR": {
+      "aliases": [
+        "AR"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 217800,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AR. FAR/coverage/impervious shown as NA in the table. NOTE for the Land page: the table minimum lot area (217,800 sf = 5 acres) is larger than folio 0026923068's actual 42,209 sf lot \u2014 existing-lot / nonconforming-lot provisions elsewhere in the LDC (not collected in this pack) govern such parcels; the table minimum alone never marks an existing lot \u2014 existing-lot provisions govern."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 217800,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AR. FAR/coverage/impervious shown as NA in the table. NOTE for the Land page: the table minimum lot area (217,800 sf = 5 acres) is larger than folio 0026923068's actual 42,209 sf lot \u2014 existing-lot / nonconforming-lot provisions elsewhere in the LDC (not collected in this pack) govern such parcels; the table minimum alone never marks an existing lot \u2014 existing-lot provisions govern."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 150,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AR. FAR/coverage/impervious shown as NA in the table. NOTE for the Land page: the table minimum lot area (217,800 sf = 5 acres) is larger than folio 0026923068's actual 42,209 sf lot \u2014 existing-lot / nonconforming-lot provisions elsewhere in the LDC (not collected in this pack) govern such parcels; the table minimum alone never marks an existing lot \u2014 existing-lot provisions govern."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AR. FAR/coverage/impervious shown as NA in the table. NOTE for the Land page: the table minimum lot area (217,800 sf = 5 acres) is larger than folio 0026923068's actual 42,209 sf lot \u2014 existing-lot / nonconforming-lot provisions elsewhere in the LDC (not collected in this pack) govern such parcels; the table minimum alone never marks an existing lot \u2014 existing-lot provisions govern."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AR. FAR/coverage/impervious shown as NA in the table. NOTE for the Land page: the table minimum lot area (217,800 sf = 5 acres) is larger than folio 0026923068's actual 42,209 sf lot \u2014 existing-lot / nonconforming-lot provisions elsewhere in the LDC (not collected in this pack) govern such parcels; the table minimum alone never marks an existing lot \u2014 existing-lot provisions govern."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AR. FAR/coverage/impervious shown as NA in the table. NOTE for the Land page: the table minimum lot area (217,800 sf = 5 acres) is larger than folio 0026923068's actual 42,209 sf lot \u2014 existing-lot / nonconforming-lot provisions elsewhere in the LDC (not collected in this pack) govern such parcels; the table minimum alone never marks an existing lot \u2014 existing-lot provisions govern."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AR. FAR/coverage/impervious shown as NA in the table. NOTE for the Land page: the table minimum lot area (217,800 sf = 5 acres) is larger than folio 0026923068's actual 42,209 sf lot \u2014 existing-lot / nonconforming-lot provisions elsewhere in the LDC (not collected in this pack) govern such parcels; the table minimum alone never marks an existing lot \u2014 existing-lot provisions govern."
+        }
+      ],
+      "modifiers": []
+    },
+    "AS-0.4": {
+      "aliases": [
+        "AS-0.4",
+        "AS0.4",
+        "AS 0.4",
+        "AS/0.4"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 108900,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS04. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 108900,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS04. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 150,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS04. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS04. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS04. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS04. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS04. FAR/coverage/impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "AS-1": {
+      "aliases": [
+        "AS-1",
+        "AS1",
+        "AS 1",
+        "AS/1"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 43560,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS1. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 43560,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS1. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 150,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS1. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS1. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS1. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS1. FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AS1. FAR/coverage/impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "ASC-1": {
+      "aliases": [
+        "ASC-1",
+        "ASC1",
+        "ASC 1",
+        "ASC/1"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 43560,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-ASC1. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 43560,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-ASC1. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-ASC1. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-ASC1. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-ASC1. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-ASC1. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "AI": {
+      "aliases": [
+        "AI"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 43560,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AI. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 43560,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AI. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AI. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AI. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AI. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-AI. Partial: min lot width not captured in retrieval (see gap record GAP-6). FAR/coverage/impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "RSC-2": {
+      "aliases": [
+        "RSC-2",
+        "RSC2",
+        "RSC 2",
+        "RSC/2"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 21780,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC2. FAR and impervious shown as NA in the table. Endnote 3 applies to lot size (see Sec. 6.01.06)."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 21780,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC2. FAR and impervious shown as NA in the table. Endnote 3 applies to lot size (see Sec. 6.01.06)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 100,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC2. FAR and impervious shown as NA in the table. Endnote 3 applies to lot size (see Sec. 6.01.06)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC2. FAR and impervious shown as NA in the table. Endnote 3 applies to lot size (see Sec. 6.01.06)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC2. FAR and impervious shown as NA in the table. Endnote 3 applies to lot size (see Sec. 6.01.06)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC2. FAR and impervious shown as NA in the table. Endnote 3 applies to lot size (see Sec. 6.01.06)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC2. FAR and impervious shown as NA in the table. Endnote 3 applies to lot size (see Sec. 6.01.06)."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 30,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC2. FAR and impervious shown as NA in the table. Endnote 3 applies to lot size (see Sec. 6.01.06)."
+        }
+      ],
+      "modifiers": []
+    },
+    "RSC-3": {
+      "aliases": [
+        "RSC-3",
+        "RSC3",
+        "RSC 3",
+        "RSC/3"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 14520,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC3. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 14520,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC3. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 75,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC3. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC3. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7.5,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC3. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC3. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC3. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 32,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC3. FAR and impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "RSC-4": {
+      "aliases": [
+        "RSC-4",
+        "RSC4",
+        "RSC 4",
+        "RSC/4"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC4. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC4. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 75,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC4. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC4. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7.5,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC4. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC4. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC4. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 35,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC4. FAR and impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "RSC-6": {
+      "aliases": [
+        "RSC-6",
+        "RSC6",
+        "RSC 6",
+        "RSC/6"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 7000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 7000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 70,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7.5,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 40,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC6. FAR and impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "RSC-9": {
+      "aliases": [
+        "RSC-9",
+        "RSC9",
+        "RSC 9",
+        "RSC/9"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC9. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 5000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC9. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC9. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC9. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 5,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC9. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC9. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC9. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 40,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC9. FAR and impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "RSC-10": {
+      "aliases": [
+        "RSC-10",
+        "RSC10",
+        "RSC 10",
+        "RSC/10"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 4000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC10. Table shows width as 40 ft / 50 ft and front yard as 15 ft / 5 ft under endnotes 32 and 33 (paired alternatives); primary values recorded here. FAR and impervious shown as NA."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 4000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC10. Table shows width as 40 ft / 50 ft and front yard as 15 ft / 5 ft under endnotes 32 and 33 (paired alternatives); primary values recorded here. FAR and impervious shown as NA."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 40,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC10. Table shows width as 40 ft / 50 ft and front yard as 15 ft / 5 ft under endnotes 32 and 33 (paired alternatives); primary values recorded here. FAR and impervious shown as NA."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC10. Table shows width as 40 ft / 50 ft and front yard as 15 ft / 5 ft under endnotes 32 and 33 (paired alternatives); primary values recorded here. FAR and impervious shown as NA."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 5,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC10. Table shows width as 40 ft / 50 ft and front yard as 15 ft / 5 ft under endnotes 32 and 33 (paired alternatives); primary values recorded here. FAR and impervious shown as NA."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 15,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC10. Table shows width as 40 ft / 50 ft and front yard as 15 ft / 5 ft under endnotes 32 and 33 (paired alternatives); primary values recorded here. FAR and impervious shown as NA."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC10. Table shows width as 40 ft / 50 ft and front yard as 15 ft / 5 ft under endnotes 32 and 33 (paired alternatives); primary values recorded here. FAR and impervious shown as NA."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 55,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RSC10. Table shows width as 40 ft / 50 ft and front yard as 15 ft / 5 ft under endnotes 32 and 33 (paired alternatives); primary values recorded here. FAR and impervious shown as NA."
+        }
+      ],
+      "modifiers": []
+    },
+    "RDC-6": {
+      "aliases": [
+        "RDC-6",
+        "RDC6",
+        "RDC 6",
+        "RDC/6"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 7260,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 7260,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 60,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 7.5,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC6. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 30,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC6. FAR and impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "RDC-12": {
+      "aliases": [
+        "RDC-12",
+        "RDC12",
+        "RDC 12",
+        "RDC/12"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 3500,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC12. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 3500,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC12. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 40,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC12. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC12. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 5,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC12. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC12. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC12. FAR and impervious shown as NA in the table."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 35,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RDC12. FAR and impervious shown as NA in the table."
+        }
+      ],
+      "modifiers": []
+    },
+    "RMC-6": {
+      "aliases": [
+        "RMC-6",
+        "RMC6",
+        "RMC 6",
+        "RMC/6"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 21780,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 7260,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 70,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 35,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 60,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC6. FAR shown as NA in the table; see endnote 34 record HC-N7 for multi-family FAR."
+        }
+      ],
+      "modifiers": []
+    },
+    "RMC-9": {
+      "aliases": [
+        "RMC-9",
+        "RMC9",
+        "RMC 9",
+        "RMC/9"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 14520,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 4840,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 70,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 35,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 70,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC9. FAR shown as NA in the table; see endnote 34 record HC-N7."
+        }
+      ],
+      "modifiers": []
+    },
+    "RMC-12": {
+      "aliases": [
+        "RMC-12",
+        "RMC12",
+        "RMC 12",
+        "RMC/12"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 10890,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 3630,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 70,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 35,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 40,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 70,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC12. Height carries endnote 8 (added setback over 20 ft \u2014 record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        }
+      ],
+      "modifiers": []
+    },
+    "RMC-16": {
+      "aliases": [
+        "RMC-16",
+        "RMC16",
+        "RMC 16",
+        "RMC/16"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 8175,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 2725,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 70,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 45,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 40,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 75,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC16. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        }
+      ],
+      "modifiers": []
+    },
+    "RMC-20": {
+      "aliases": [
+        "RMC-20",
+        "RMC20",
+        "RMC 20",
+        "RMC/20"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 6540,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "area_per_du_sqft",
+          "value": 2180,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 70,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 25,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 20,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 45,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 40,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 75,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-RMC20. Height carries endnote 8 (record HC-N1). FAR shown as NA; see endnote 34 record HC-N7."
+        }
+      ],
+      "modifiers": []
+    },
+    "B-PO": {
+      "aliases": [
+        "B-PO",
+        "BPO",
+        "B PO",
+        "B/PO"
+      ],
+      "standards": [
+        {
+          "key": "max_far",
+          "value": 0.2,
+          "unit": "ratio",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-BPO. PARTIAL: only FAR, building coverage and impervious surface were captured in retrieval; lot size, width, yards and height were not (see gap record GAP-4). Nulls here mean NOT CAPTURED, not NA."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 20,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-BPO. PARTIAL: only FAR, building coverage and impervious surface were captured in retrieval; lot size, width, yards and height were not (see gap record GAP-4). Nulls here mean NOT CAPTURED, not NA."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 60,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-BPO. PARTIAL: only FAR, building coverage and impervious surface were captured in retrieval; lot size, width, yards and height were not (see gap record GAP-4). Nulls here mean NOT CAPTURED, not NA."
+        }
+      ],
+      "modifiers": []
+    },
+    "O-R": {
+      "aliases": [
+        "O-R",
+        "OR",
+        "O R",
+        "O/R"
+      ],
+      "standards": [
+        {
+          "key": "max_far",
+          "value": 0.2,
+          "unit": "ratio",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-OR. PARTIAL: only FAR, building coverage and impervious surface captured; see gap record GAP-4."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 20,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-OR. PARTIAL: only FAR, building coverage and impervious surface captured; see gap record GAP-4."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 60,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-OR. PARTIAL: only FAR, building coverage and impervious surface captured; see gap record GAP-4."
+        }
+      ],
+      "modifiers": []
+    },
+    "C-N": {
+      "aliases": [
+        "C-N",
+        "CN",
+        "C N",
+        "C/N"
+      ],
+      "standards": [
+        {
+          "key": "max_far",
+          "value": 0.2,
+          "unit": "ratio",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CN. PARTIAL: only FAR, building coverage and impervious surface captured; see gap record GAP-4."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 20,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CN. PARTIAL: only FAR, building coverage and impervious surface captured; see gap record GAP-4."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 60,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CN. PARTIAL: only FAR, building coverage and impervious surface captured; see gap record GAP-4."
+        }
+      ],
+      "modifiers": []
+    },
+    "C-G": {
+      "aliases": [
+        "C-G",
+        "CG",
+        "C G",
+        "C/G"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 10000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 75,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 30,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "setback_side_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "setback_rear_ft",
+          "value": 10,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_far",
+          "value": 0.27,
+          "unit": "ratio",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 27,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 70,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CG. Side/rear yards carry endnotes 10/11 (use- and buffer-based adjustments \u2014 record HC-N5). FAR drops to 0.25 in eleven agricultural/residential future land use categories per endnote 29 (record HC-N6). Height carries endnote 8 (record HC-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "C-I": {
+      "aliases": [
+        "C-I",
+        "CI",
+        "C I",
+        "C/I"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 20000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CI. Side/rear yards are NOT fixed numbers in the table \u2014 they are set by use and buffer standards under endnotes 10/11 (record HC-N5). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 100,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CI. Side/rear yards are NOT fixed numbers in the table \u2014 they are set by use and buffer standards under endnotes 10/11 (record HC-N5). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 30,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CI. Side/rear yards are NOT fixed numbers in the table \u2014 they are set by use and buffer standards under endnotes 10/11 (record HC-N5). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_far",
+          "value": 0.3,
+          "unit": "ratio",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CI. Side/rear yards are NOT fixed numbers in the table \u2014 they are set by use and buffer standards under endnotes 10/11 (record HC-N5). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 50,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CI. Side/rear yards are NOT fixed numbers in the table \u2014 they are set by use and buffer standards under endnotes 10/11 (record HC-N5). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 30,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CI. Side/rear yards are NOT fixed numbers in the table \u2014 they are set by use and buffer standards under endnotes 10/11 (record HC-N5). Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 75,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-CI. Side/rear yards are NOT fixed numbers in the table \u2014 they are set by use and buffer standards under endnotes 10/11 (record HC-N5). Height carries endnote 8 (record HC-N1)."
+        }
+      ],
+      "modifiers": []
+    },
+    "M": {
+      "aliases": [
+        "M"
+      ],
+      "standards": [
+        {
+          "key": "min_lot_sqft",
+          "value": 20000,
+          "unit": "sqft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01 (Supplement 58, Aug 2026)",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-M. Front yard rises to 50 ft where the lot is across from residential zoning or a residential future land use designation (endnote 13). Side/rear yards are set by use and buffer standards under endnotes 10/11 (record HC-N5) \u2014 a secondary parcel tool reads them as 0 ft base, but the table itself does not print fixed numbers, so they are left null here. Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "min_lot_width_ft",
+          "value": 100,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01 (Supplement 58, Aug 2026)",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-M. Front yard rises to 50 ft where the lot is across from residential zoning or a residential future land use designation (endnote 13). Side/rear yards are set by use and buffer standards under endnotes 10/11 (record HC-N5) \u2014 a secondary parcel tool reads them as 0 ft base, but the table itself does not print fixed numbers, so they are left null here. Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "setback_front_ft",
+          "value": 30,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01 (Supplement 58, Aug 2026)",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-M. Front yard rises to 50 ft where the lot is across from residential zoning or a residential future land use designation (endnote 13). Side/rear yards are set by use and buffer standards under endnotes 10/11 (record HC-N5) \u2014 a secondary parcel tool reads them as 0 ft base, but the table itself does not print fixed numbers, so they are left null here. Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_far",
+          "value": 0.75,
+          "unit": "ratio",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01 (Supplement 58, Aug 2026)",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-M. Front yard rises to 50 ft where the lot is across from residential zoning or a residential future land use designation (endnote 13). Side/rear yards are set by use and buffer standards under endnotes 10/11 (record HC-N5) \u2014 a secondary parcel tool reads them as 0 ft base, but the table itself does not print fixed numbers, so they are left null here. Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_height_ft",
+          "value": 110,
+          "unit": "ft",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01 (Supplement 58, Aug 2026)",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-M. Front yard rises to 50 ft where the lot is across from residential zoning or a residential future land use designation (endnote 13). Side/rear yards are set by use and buffer standards under endnotes 10/11 (record HC-N5) \u2014 a secondary parcel tool reads them as 0 ft base, but the table itself does not print fixed numbers, so they are left null here. Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_lot_coverage_pct",
+          "value": 75,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01 (Supplement 58, Aug 2026)",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-M. Front yard rises to 50 ft where the lot is across from residential zoning or a residential future land use designation (endnote 13). Side/rear yards are set by use and buffer standards under endnotes 10/11 (record HC-N5) \u2014 a secondary parcel tool reads them as 0 ft base, but the table itself does not print fixed numbers, so they are left null here. Height carries endnote 8 (record HC-N1)."
+        },
+        {
+          "key": "max_impervious_pct",
+          "value": 75,
+          "unit": "pct",
+          "citation": {
+            "ordinance": "Hillsborough County Land Development Code",
+            "section": "Sec. 6.01.01 (Supplement 58, Aug 2026)",
+            "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+            "retrieved": "2026-12-01"
+          },
+          "status": "VERIFIED",
+          "note": "Source record HC-D-M. Front yard rises to 50 ft where the lot is across from residential zoning or a residential future land use designation (endnote 13). Side/rear yards are set by use and buffer standards under endnotes 10/11 (record HC-N5) \u2014 a secondary parcel tool reads them as 0 ft base, but the table itself does not print fixed numbers, so they are left null here. Height carries endnote 8 (record HC-N1)."
+        }
+      ],
+      "modifiers": []
+    }
+  },
+  "provisions": {
+    "pd_district_standards": {
+      "key": "pd_district_standards",
+      "value": {
+        "determination": "A PD parcel's setbacks, coverage, FAR and height are whatever its approved PD plan / zoning conditions say. Retrieve the approved plan from the county's PGM Store; the Sec. 6.01.01 table does not apply.",
+        "table_applies": false
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code; county zoning guidance (hcfl.gov) \u2014 development standards for standard districts are in the LDC; PD districts are per their approved plans (PGM Store)",
+        "section": "LDC Part 6 (PD zoning)",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record HC-N8. Loader guidance: if a parcel's district is PD, Land must say 'standards set by approved PD plan' and link the plan lookup \u2014 never fall back to a neighboring standard district's row."
+    }
+  },
+  "wetland_buffers": [
+    {
+      "key": "wetland_setback_conservation_preservation",
+      "value": {
+        "setback_from_conservation_area_ft": 30,
+        "setback_from_preservation_area_ft": 50,
+        "measured_from": "the EPC-approved wetland / jurisdictional line"
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code, Sec. 4.01.07 (Environmentally Sensitive Areas \u2014 Wetlands and Natural Water Bodies); county permit guidance restates the same lines: 'Depict a 30-foot wetland setback conservation or 50-foot wetland setback preservation area line'",
+        "section": "LDC Sec. 4.01.07",
+        "url": "https://hcfl.gov/businesses/hillsgovhub/residential-and-mobile-home-checklists/residential-single-family-new-construction-requirements/residential-new-construction-site-plan-requirements",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record HC-W1. Setback text read in the county's official LDC Text Amendment 24-0342 document (which restates Sec. 4.01.07) and the county/PGM\u2013EPC Wetland Setback Encroachment Vegetative Compensation Guidelines (approved Apr 15, 2009, effective May 18, 2009); the 30/50 lines are independently confirmed on the county's own site-plan requirements page linked here."
+    },
+    {
+      "key": "wetland_setback_adjustment",
+      "value": {
+        "wider_may_be_required": "EPC may require a wider setback based on the sensitivity of the area and the intensity of the proposed use.",
+        "narrower_possible": "A narrower setback may be approved for tree preservation with approval of the Administrator and EPC.",
+        "fixed_value": null
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code (text as restated in LDC Text Amendment 24-0342)",
+        "section": "LDC Sec. 4.01.07",
+        "url": "https://assets.contentstack.io/v3/assets/blteea73b27b731f985/bltad6ac5a520040ef5/6512d5532a06d73973f4f074/Wetland_Setback_Encroachment_Determination_App_Fillable.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record HC-W2. The linked county application is the county's own Sec. 4.01.07 wetland setback encroachment determination form; encroachments into the setback go through that administrative determination or a variance."
+    },
+    {
+      "key": "wetland_seawall_exception",
+      "value": {
+        "rule_text": "No wetland setback is required landward of an approved seawall \u2014 EXCEPT behind a seawall permitted along a lake, where the setbacks still apply.",
+        "fixed_value": null
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code (text as restated in LDC Text Amendment 24-0342)",
+        "section": "LDC Sec. 4.01.07",
+        "url": "https://assets.contentstack.io/v3/assets/blteea73b27b731f985/bltad6ac5a520040ef5/6512d5532a06d73973f4f074/Wetland_Setback_Encroachment_Determination_App_Fillable.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record HC-W3. Shoreline parcels need the seawall status checked before the 30/50 lines are applied."
+    },
+    {
+      "key": "wetland_setback_permitted_uses",
+      "value": {
+        "prohibited_in_setback": "No fill, excavation, permanent structures, or impervious surfaces within the setback, except the activities listed in Sec. 4.01.07.",
+        "pool_screen_enclosures": "Allowed in portions of the setback provided there is no encroachment within 15 ft of a Conservation Area or 25 ft of a Preservation Area.",
+        "pool_enclosure_min_from_conservation_ft": 15,
+        "pool_enclosure_min_from_preservation_ft": 25
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code (Sec. 4.01.07.B.4 as cited in county variance records; enclosure text as restated in LDC Text Amendment 24-0342)",
+        "section": "LDC Sec. 4.01.07.B.4",
+        "url": "https://assets.contentstack.io/v3/assets/blteea73b27b731f985/bltad6ac5a520040ef5/6512d5532a06d73973f4f074/Wetland_Setback_Encroachment_Determination_App_Fillable.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record HC-W4. Directly relevant to BuildToKey's pool rules: a pool screen enclosure can enter the outer setback but never the inner 15 ft / 25 ft."
+    },
+    {
+      "key": "wetland_impacts_and_river_buffer",
+      "value": {
+        "rule_text": "Land alteration impacting a wetland is prohibited unless approved by the Environmental Protection Commission (EPC) under EPC Rule Chapter 1-11. Impacts within 500 ft of the Hillsborough, Alafia, or Little Manatee Rivers are prohibited regardless of any other agency's authorization, measured from the EPC jurisdictional line.",
+        "river_buffer_ft": 500,
+        "rivers": [
+          "Hillsborough River",
+          "Alafia River",
+          "Little Manatee River"
+        ]
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code, Sec. 4.01.07; Rules of the EPC of Hillsborough County, Chapter 1-11 (Wetlands)",
+        "section": "LDC Sec. 4.01.07; EPC Rule Ch. 1-11",
+        "url": "https://www.epchc.org/home/showdocument?id=416",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record HC-W5. A SWFWMD or FDEP permit does NOT substitute for EPC authorization inside Hillsborough County."
+    },
+    {
+      "key": "wetland_line_determination",
+      "value": {
+        "delineation_method": "Statewide methodology, Chapter 62-340, F.A.C. (Secs. 62-340.300/.400/.450/.500/.550/.600), adopted by reference in EPC Rule 1-11.04.",
+        "formal_determination": "On request of a person with a legal/equitable interest, EPC issues a formal determination approving a certified survey of the wetland limits. Binding for 5 years if physical conditions do not change.",
+        "informal_determination": "An approximate delineation on a scaled site plan; valid only for review of the specific project and NOT binding.",
+        "aerial_delineations": "Delineations made from aerial photography are subject to modification by on-site inspection.",
+        "formal_determination_binding_years": 5
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Rules of the Environmental Protection Commission of Hillsborough County, Chapter 1-11 \u2014 Wetlands; EPC Basis of Review wetland delineation guidance",
+        "section": "EPC Rule 1-11.03 (identification), 1-11.04 (delineations)",
+        "url": "https://tampabay.wateratlas.usf.edu/upload/documents/BOR%20Wetland%20Delineation%20info%20draft%20(az)%203-31-08.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record HC-W6. Loader guidance: the ONLY authoritative parcel-level wetland flag is an EPC determination / EPC-approved certified survey. GIS wetland layers and aerial reads are screening hints \u2014 Land must label them 'screening only, EPC determination required'."
+    },
+    {
+      "key": "wetland_site_plan_requirements",
+      "value": {
+        "site_plan_must_identify": "All easements, floodplain, and environmentally sensitive areas (wetlands, conservation, preservation and/or the wetland setback lines, and Significant Wildlife Habitat).",
+        "delineations_required": "All wetland delineations and formal determinations reviewed and approved by EPC must be provided with the permit application.",
+        "survey_currency": "The EPC-approved certified survey must be valid and approved within the five (5) year period.",
+        "survey_currency_years": 5
+      },
+      "unit": null,
+      "citation": {
+        "ordinance": "Hillsborough County \u2014 Residential New Construction Site Plan Requirements (HillsGovHub)",
+        "section": "Site plan drawing requirements",
+        "url": "https://hcfl.gov/businesses/hillsgovhub/residential-and-mobile-home-checklists/residential-single-family-new-construction-requirements/residential-new-construction-site-plan-requirements",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Source record HC-W7. County also requires the site plan to depict the waterline from road to residence or the well location \u2014 the permit set itself records the well/septic vs county-water answer for the parcel."
+    }
+  ],
+  "water_sewer_workflow": [
+    {
+      "step": "1",
+      "question": "Is the parcel adjacent to a Hillsborough County potable water line? Determination: Hillsborough County Water Resources Service Availability ((813) 307-1000, Waterdept@HCFL.gov) decides parcel by parcel; no public per-parcel dataset substitutes for it.",
+      "citation": {
+        "ordinance": "Hillsborough County Water Resources \u2014 'Apply to Convert My Well to County Water' (hcfl.gov)",
+        "section": "How to convert your well, step 1; connection contract step 3",
+        "url": "https://hcfl.gov/residents/property-owners-and-renters/water-and-sewer/apply-to-convert-my-well-to-county-water",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": null
+    },
+    {
+      "step": "2",
+      "question": "Is the parcel inside the Urban Service Area on the Future Land Use Map? Inside = county-programmed water/sewer service area; outside = well/septic is the default path and utility extensions are restricted (LDC Sec. 4.02.02).",
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code Sec. 4.02.02 (Required Determinations for Potable Water, Sanitary Sewer, ...) as published in BOCC LDC workshop materials; Plan Hillsborough \u2014 Urban Service Area Boundary Expansion FAQ",
+        "section": "LDC Sec. 4.02.02.A",
+        "url": "https://planhillsborough.org/wp-content/uploads/2024/03/USA-Boundary-Expansion-Mailer-English-Reduced-Size.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": null
+    },
+    {
+      "step": "3",
+      "question": "If the parcel is on septic, does it meet the minimum upland lot size? One-half acre of upland minimum; one acre of upland inside a Wellhead Protection Area (LDC Sec. 6.01.06.3/.4). Wetland acreage does not count.",
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code Sec. 6.01.06, as quoted in county Land Use Hearing Officer variance records (VAR 26-0763 and VAR 26-0467, hillsboroughcounty.legistar1.com)",
+        "section": "LDC Sec. 6.01.06.3 and Sec. 6.01.06.4",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": null
+    },
+    {
+      "step": "4",
+      "question": "Screening only: do county GIS wastewater layers (HC_WASTEWATER) show mains near the parcel? A nearby main is a hint to ask Service Availability, never an availability answer.",
+      "citation": {
+        "ordinance": "Hillsborough County GIS (maps.hillsboroughcounty.org), HC_WASTEWATER ArcGIS MapServer",
+        "section": "HC_WASTEWATER service layers",
+        "url": "https://maps.hillsboroughcounty.org/arcgis/rest/services/CORPORATE/HC_WASTEWATER/MapServer",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": "https://maps.hillsboroughcounty.org/arcgis/rest/services/CORPORATE/HC_WASTEWATER/MapServer"
+    },
+    {
+      "step": "5",
+      "question": "On the septic path, has a Chapter 62-6, F.A.C. OSTDS construction permit been issued? No portion of a septic system may be installed before the Department issues the permit (site evaluation via FL Dept. of Health in Hillsborough County).",
+      "citation": {
+        "ordinance": "Chapter 62-6, F.A.C. \u2014 Standards for Onsite Sewage Treatment and Disposal Systems (Florida Department of Environmental Protection)",
+        "section": "Rule 62-6.003 (Permits and Inspections)",
+        "url": "http://floridadep.gov/sites/default/files/Coded%20Rule.DRAFT%2062-6-001.%2062-6.024_0.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": null
+    },
+    {
+      "step": "6",
+      "question": "On the well path, has a SWFWMD well construction permit (Chapter 40D-3, F.A.C.) been issued? Required before installing a water well, by a licensed water well contractor.",
+      "citation": {
+        "ordinance": "Southwest Florida Water Management District (watermatters.org) \u2014 well construction permitting; Chapter 40D-3, F.A.C. (Regulation of Wells)",
+        "section": "Chapter 40D-3, F.A.C.",
+        "url": "https://flrules.org/gateway/ruleno.asp?id=40D-3.600",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "auto_layer_url": null
+    }
+  ],
+  "code_notes": [
+    {
+      "id": "HC-N1",
+      "applies_to": "ALL (table endnote 8)",
+      "rule": "Added setback for tall structures",
+      "value": {
+        "rule_text": "Structures with a permitted height greater than 20 feet shall be set back an additional two feet for every one foot of structure height over 20 feet.",
+        "adder_ft_per_ft_over_20ft": 2,
+        "applies_to": "side and rear yards"
+      },
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code",
+        "section": "Sec. 6.01.01, endnote 8",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Must be applied on top of the base yards in every district row whose height exceeds 20 ft (in practice: all of them)."
+    },
+    {
+      "id": "HC-N2",
+      "applies_to": "I-75 corridor districts (table endnote 15)",
+      "rule": "Added setback for structures over 30 ft",
+      "value": {
+        "rule_text": "For all structures with a height greater than 30 feet, setbacks shall be one additional foot for each foot of structure height over 30 feet.",
+        "adder_ft_per_ft_over_30ft": 1
+      },
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code",
+        "section": "Sec. 6.01.01, endnote 15",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Endnote text as published with the Sec. 6.01.01 table."
+    },
+    {
+      "id": "HC-N3",
+      "applies_to": "ALL (table endnote 26)",
+      "rule": "Added street setback for buildings over 65 ft",
+      "value": {
+        "rule_text": "Where the building exceeds 65 feet in height, the setbacks from the street shall be one additional foot for each foot of building height above 65 feet.",
+        "adder_ft_per_ft_over_65ft": 1
+      },
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code",
+        "section": "Sec. 6.01.01, endnote 26",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Endnote text as published with the Sec. 6.01.01 table."
+    },
+    {
+      "id": "HC-N4",
+      "applies_to": "ALL (table endnote 3)",
+      "rule": "Minimum lot size varies by available utility",
+      "value": {
+        "rule_text": "Endnote 3 on the lot-area columns of the Sec. 6.01.01 table refers the reader to Sec. 6.01.06 (Minimum Lot Size by Available Utility) \u2014 the district minimum lot area can change depending on whether public water/sewer, well, or septic serves the lot.",
+        "see_section": "Sec. 6.01.06"
+      },
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code",
+        "section": "Sec. 6.01.01, endnote 3",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "This is why Land must resolve water/sewer BEFORE finalizing a lot-size verdict. The two Sec. 6.01.06 tiers we could verify are in record HC-S3; the rest of 6.01.06 is gap record GAP-3."
+    },
+    {
+      "id": "HC-N5",
+      "applies_to": "C-I, M (table endnotes 10 and 11)",
+      "rule": "Side/rear yards set by use and buffer standards, not fixed numbers",
+      "value": {
+        "rule_text": "For C-I and M, side and rear yards are determined by the proposed use and the buffer standards (Secs. 6.01.03, 6.06.06 and the use standards in Part 6.11.00), with larger buffers next to residential uses.",
+        "fixed_side_yard_ft": null,
+        "fixed_rear_yard_ft": null
+      },
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code",
+        "section": "Sec. 6.01.01, endnotes 10 and 11",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Loader guidance: for C-I/M parcels, Land should answer side/rear as 'set by use + buffer standards (LDC 6.01.01 endnotes 10/11)' \u2014 never a fixed 0."
+    },
+    {
+      "id": "HC-N6",
+      "applies_to": "C-G (table endnote 29)",
+      "rule": "C-G FAR reduction in agricultural/residential plan categories",
+      "value": {
+        "rule_text": "The C-G maximum FAR of 0.27 drops to 0.25 in eleven agricultural and residential future land use categories.",
+        "max_far_default": 0.27,
+        "max_far_in_listed_plan_categories": 0.25
+      },
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code",
+        "section": "Sec. 6.01.01, endnote 29",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Endnote text as published with the table; the eleven categories are listed in the endnote itself."
+    },
+    {
+      "id": "HC-N7",
+      "applies_to": "RMC family (table endnote 34)",
+      "rule": "Multi-family FAR notes; wetland-site FAR formula",
+      "value": {
+        "rule_text": "Endnote 34 carries the FAR notes for the multi-family districts; sites with more than 25% wetlands use the Comprehensive Plan's FAR formula instead of a flat table value.",
+        "table_far_for_rmc": null
+      },
+      "citation": {
+        "ordinance": "Hillsborough County Land Development Code",
+        "section": "Sec. 6.01.01, endnote 34",
+        "url": "https://www.zoneomics.com/code/hillsborough-county-unincorporated-FL/chapter_7",
+        "retrieved": "2026-12-01"
+      },
+      "status": "VERIFIED",
+      "note": "Explains why the RMC rows show FAR as NA in the table. Loader guidance: do not invent an RMC FAR; apply endnote 34 / Comp Plan formula at project level."
+    }
+  ]
+}

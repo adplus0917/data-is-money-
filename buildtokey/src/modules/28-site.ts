@@ -19,6 +19,7 @@ import { App, HttpError, bad, newId, now, requireFields } from '../core/http.ts'
 import { TIERS } from '../core/gates.ts';
 import { lookup } from './01-land.ts';
 import { listSources, type LandIntel } from './land-providers/registry.ts';
+import { evaluateForParcel, loadRulePacks, type EvalResult } from './smartland/engine.ts';
 
 export function siteConfig(db: any) {
   const r = one(db, "SELECT json FROM platform_settings WHERE key = 'site'");
@@ -293,7 +294,9 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
   // parcel number, full or partial — runs the parcel check and returns the
   // property's full picture. Facts name their source; a fact with no source
   // says "no source" — never a guess.
-  const parcelCheck = `<section class="band check-band" id="check"><h2 class="band-h">Check a parcel</h2><p class="lede">Enter a street address <strong>or</strong> a folio / parcel number — full or partial. The check runs against the county’s own records and returns the property’s full picture: zoning, setbacks, flood, buildable area, and what can really be built there. The live check covers Hillsborough County, Florida today.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="15507 Furlong Circle — or folio 002692…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Every fact names its source. Where no source exists yet, the report says “no source” — we never guess a rule.</p><div id="pcOut" class="pc-out" hidden></div></section>`;
+  // Smart Land Phase 0 (Dec 1 2026): the form lives INSIDE the Land hero, so
+  // the search is on the first phone screen instead of ~800px down the page.
+  const parcelCheck = `<div class="hero-check" id="check"><h2>Check a parcel</h2><p>Enter a street address <strong>or</strong> a folio / parcel number — full or partial. The check runs against the county’s own records and the cited municipal rule packs, and returns the property’s full picture: zoning, setbacks, flood, buildable area, and what can really be built there. The live check covers Hillsborough County, Florida today.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="15507 Furlong Circle — or folio 002692…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Every fact names its source. Where no source exists yet, the report says “no source” — we never guess a rule.</p><div id="pcOut" class="pc-out" hidden></div></div>`;
   const parcelScript = `<script>
 {const form=document.getElementById('pcForm'),input=document.getElementById('pcInput'),out=document.getElementById('pcOut');
 const el=(tag,text,cls)=>{const d=document.createElement(tag);if(text!=null)d.textContent=text;if(cls)d.className=cls;return d;};
@@ -303,7 +306,7 @@ const render=(j)=>{
     const list=el('div',null,'pc-cands');
     for(const cd of j.candidates){const b=el('button',cd.folio+' — '+cd.address,'btn pc-cand');b.type='button';b.addEventListener('click',()=>{input.value=cd.folio;form.requestSubmit();});list.appendChild(b);}
     out.appendChild(list);return;}
-  const head=el('div',null,'pc-head');head.appendChild(el('h3',j.parcel.address||j.parcel.folio));head.appendChild(el('p','Folio '+j.parcel.folio+' · checked '+new Date(j.fetchedAt).toLocaleString(),'pc-meta'));out.appendChild(head);
+  const head=el('div',null,'pc-head');head.appendChild(el('h3',j.parcel.address||j.parcel.folio));head.appendChild(el('p','Folio '+j.parcel.folio+' · checked '+new Date(j.fetchedAt).toLocaleString(),'pc-meta'));if(j.coverageTier)head.appendChild(el('p','Coverage Tier '+j.coverageTier+(j.smartLand&&j.smartLand.tier==='A'?' — verified rule pack, every number cited':''),'pc-tier'));out.appendChild(head);
   const table=el('div',null,'pc-facts');
   for(const f of j.facts){const row=el('div',null,'pc-row');row.appendChild(el('span',f.label,'pc-label'));
     if(f.value!=null){row.appendChild(el('span',f.value,'pc-value'));if(f.source)row.appendChild(el('span',f.source,'pc-src'));}
@@ -376,8 +379,7 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
     pageTitle = `${a.tab} — ${cfg.brand}`;
     pageDesc = a.desc;
     pageUrl = `https://buildtokey.com${a.path}`;
-    body = `<section class="hero area-hero" style="background:${a.grad}"><span class="hero-icon">${iconSvg(a.icon)}</span><h1>${esc(a.tab)}</h1><p>${esc(a.desc)}</p><p><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a></p></section>
-         ${page === 'land' ? parcelCheck : ''}
+    body = `<section class="hero area-hero" style="background:${a.grad}"><span class="hero-icon">${iconSvg(a.icon)}</span><h1>${esc(a.tab)}</h1><p>${esc(a.desc)}</p><p><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a></p>${page === 'land' ? parcelCheck : ''}</section>
          <section class="band"><div class="points">${a.points.map(([h, p]) => `<div class="point"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band"><h2 class="band-h">Everything in ${esc(a.tab)}</h2><p class="lede catalog-lede">The real checks, documents, steps and tools in this area — the catalog grows as builders load their own sheets, checklists and prices.</p><div class="catalog">${a.items.map(([h, p]) => `<div class="cat-item"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
@@ -479,8 +481,15 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .hero-cap{color:var(--mute);font-size:13.5px;margin:9px 2px 0;text-align:center}
 @media (max-width:1100px){.panels{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:860px){.hero-split{flex-direction:column;align-items:stretch}.hero-media{max-width:none}}
+@media (max-width:860px){nav.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin}nav.tabs a{white-space:nowrap;flex:0 0 auto}}
 @media (max-width:560px){.panels{grid-template-columns:repeat(2,1fr)}}
 .check-band{background:linear-gradient(120deg,#f3f0fc,#eef7f2)}
+.hero-check{margin-top:28px;max-width:760px;text-align:left}
+.hero-check h2{color:#fff;margin:0 0 8px;font-size:25px}
+.hero-check>p{color:#eafaf5;max-width:680px}
+.hero-check .pc-note{color:#d9f2ea}
+.hero-check .pc-out{color:var(--ink)}
+.pc-tier{display:inline-block;background:#e8f6f0;color:var(--teal);font-weight:700;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 11px;margin:0 0 10px}
 .pc-form{display:flex;gap:10px;flex-wrap:wrap;max-width:680px;margin-top:14px}
 .pc-form input{flex:1 1 320px;font:16px system-ui;min-height:46px;padding:8px 12px;border:1.5px solid #c9c2e6;border-radius:10px;background:#fff;color:var(--ink)}
 .pc-note{color:var(--mute);font-size:14px;max-width:680px}
@@ -501,6 +510,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .pc-msg{font-size:16px}
 .pc-cands{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
 @media (max-width:560px){.pc-row{grid-template-columns:1fr}.pc-src{grid-column:1}}
+@media (max-width:560px){.pc-form{flex-direction:column;flex-wrap:nowrap;max-width:none}.pc-form input{flex:1 1 auto;width:100%}.pc-form .btn{width:100%;justify-content:center}}
 </style></head>
 <body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to keys, one honest price.</small></a>${util}</div>${nav}</header>${body}
 <footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to keys, one honest price.</footer>
@@ -552,20 +562,61 @@ export function parcelReport(db: any, intel: LandIntel) {
   if (intel.zoningCode) facts.push({ label: 'Zoning', value: intel.zoningCode + (intel.zoningAllowsSingleFamilyHint ? ' — single-family homes are typical in this district' : ''), source: layer('zoning')?.source ?? undefined });
   else facts.push({ label: 'Zoning', value: null, note: 'No zoning source answered for this parcel’s jurisdiction yet — for example, inside a city whose zoning layer is not loaded.' });
 
+  // Smart Land v0.1 (Phase 0): the cited rule packs are the first source for
+  // district standards. Every number they state is VERIFIED with its
+  // ordinance citation; keys the pack does not carry stay "no source". The
+  // human-encoded zoning_districts table still drives the buildable math
+  // below (it carries stories, which the ordinance tables do not state the
+  // same way) and remains the fallback when no pack covers the district.
+  const smart: EvalResult | null = evaluateForParcel(loadRulePacks(), {
+    municipalityId: intel.municipalityId, zoningSourceMunicipality: intel.zoningSourceMunicipality,
+    zoningCode: intel.zoningCode, lotSqFt: intel.lotAreaSqFt,
+  });
+  const sfact = (key: string) => smart?.facts.find((f) => f.key === key && f.status === 'VERIFIED');
+  const cite = (f: { citation: { ordinance: string; section: string; retrieved: string } | null }) => f.citation ? `${f.citation.ordinance}, ${f.citation.section} (retrieved ${f.citation.retrieved})` : undefined;
+
   // Rules only from the encoded district table, and never from DEMO rows.
   let rules: any = null, rulesSource: string | null = null;
   if (intel.municipalityId && intel.zoningCode) {
     const z = one(db, 'SELECT json, source FROM zoning_districts WHERE municipality_id = ? AND code = ?', intel.municipalityId, intel.zoningCode);
     if (z && !/DEMO/i.test(String(z.source))) { try { rules = JSON.parse(z.json); rulesSource = String(z.source); } catch { rules = null; } }
   }
-  if (rules) facts.push({ label: 'Setbacks', value: `Front ${rules.setbacksFt.front} ft · rear ${rules.setbacksFt.rear} ft · sides ${rules.setbacksFt.side} ft`, source: rulesSource ?? undefined });
+  const sbF = sfact('setback_front_ft'), sbS = sfact('setback_side_ft'), sbR = sfact('setback_rear_ft');
+  if (sbF && sbS && sbR) facts.push({ label: 'Setbacks', value: `Front ${sbF.value} ft · rear ${sbR.value} ft · sides ${sbS.value} ft`, source: cite(sbF) });
+  else if (rules) facts.push({ label: 'Setbacks', value: `Front ${rules.setbacksFt.front} ft · rear ${rules.setbacksFt.rear} ft · sides ${rules.setbacksFt.side} ft`, source: rulesSource ?? undefined });
   else facts.push({ label: 'Setbacks', value: null, note: 'The setback rules for this district are not loaded yet — no source.' });
+
+  // The rest of the cited district standards, each with its citation — and an
+  // explicit "no source" row for the caps the pack does not carry (building
+  // coverage and impervious surface are DIFFERENT caps and stay separate).
+  if (smart?.district) {
+    const minLot = sfact('min_lot_sqft');
+    if (minLot) facts.push({ label: 'District minimum lot', value: `${num(minLot.value as number)} sq ft`, source: cite(minLot) });
+    const height = sfact('max_height_ft');
+    if (height) facts.push({ label: 'Max height', value: `${height.value} ft`, source: cite(height) });
+    for (const [key, label] of [['max_lot_coverage_pct', 'Lot coverage (building)'], ['max_impervious_pct', 'Impervious surface'], ['max_far', 'Floor area ratio (FAR)']] as Array<[string, string]>) {
+      const f = sfact(key);
+      if (f) facts.push({ label, value: key === 'max_far' ? String(f.value) : `${f.value}% of the lot`, source: cite(f) });
+      else facts.push({ label, value: null, note: `No verified source carries this number for district ${smart.district} yet — not loaded, never guessed.` });
+    }
+    const lotFlag = smart.facts.find((f) => f.key === 'lot_vs_table_minimum');
+    if (lotFlag) facts.push({ label: 'Existing lot — needs review', value: 'Flagged for review', source: cite(lotFlag), note: lotFlag.message ?? undefined });
+  }
 
   const floodL = layer('flood');
   if (intel.floodZone) facts.push({ label: 'Flood zone', value: `${intel.floodZone}${intel.floodZoneSubtype ? ` (${intel.floodZoneSubtype})` : ''}${intel.baseFloodElevationFt ? ` · base flood elevation ${intel.baseFloodElevationFt} ft` : ''}`, source: floodL?.source ?? undefined });
   else if (floodL?.status === 'none_at_point') facts.push({ label: 'Flood zone', value: 'Outside the mapped flood hazard area', source: floodL?.source ?? undefined });
   else facts.push({ label: 'Flood zone', value: null, note: 'No flood source answered for this parcel yet.' });
-  facts.push({ label: 'Wetlands', value: null, note: 'No wetlands source is loaded yet — no source.' });
+  // Wetlands: the packs carry the jurisdiction's cited setback rules, but
+  // whether THIS parcel touches a wetland is a screening question — in
+  // Hillsborough only an EPC determination is authoritative — so the value
+  // stays "no source" and the note carries the cited rule.
+  const wetlandNote = smart?.jurisdictionId === 'us-fl-hillsborough-county'
+    ? 'Setbacks on record: 30 ft from a Conservation Area, 50 ft from a Preservation Area (Hillsborough County Land Development Code, Sec. 4.01.07). Whether this parcel touches a wetland needs an EPC determination — map layers are screening only.'
+    : smart?.jurisdictionId === 'us-fl-tampa'
+      ? 'Wetland protection and buffers are governed by City of Tampa Code Sec. 27-286, with an EPC permit in city review where applicable. The section’s numeric buffer widths are not loaded yet — no source.'
+      : 'No wetlands source is loaded yet — no source.';
+  facts.push({ label: 'Wetlands', value: null, note: wetlandNote });
   facts.push({ label: 'Water', value: intel.water === 'public' ? 'Public water service area' : null, source: layer('water_service')?.source ?? undefined, note: 'Not confirmed by a source at this point.' });
   facts.push({ label: 'Sewer', value: intel.sewer === 'public' ? 'Public sewer service area' : null, source: layer('sewer_service')?.source ?? undefined, note: 'Not confirmed by a source at this point.' });
   if (intel.futureLandUse) facts.push({ label: 'Future land use', value: intel.futureLandUse, source: layer('future_land_use')?.source ?? undefined });
@@ -587,6 +638,13 @@ export function parcelReport(db: any, intel: LandIntel) {
       verdict.push(`A single-family home is allowed here (${intel.zoningCode}). After the setbacks, the building area is about ${bw} × ${bd} ft — ${num(setbackArea)} sq ft.`);
       verdict.push(`Lot coverage is capped at ${rules.maxCoveragePct}%, so the largest footprint is about ${num(footprint)} sq ft and the largest home about ${num(total)} sq ft over ${rules.maxStories} ${rules.maxStories === 1 ? 'story' : 'stories'} (max height ${rules.maxHeightFt} ft).`);
     }
+  } else if (smart?.district) {
+    const bits: string[] = [];
+    if (sbF && sbS && sbR) bits.push(`setbacks front ${sbF.value} ft · side ${sbS.value} ft · rear ${sbR.value} ft`);
+    const height = sfact('max_height_ft');
+    if (height) bits.push(`max height ${height.value} ft`);
+    verdict.push(`Rule pack loaded — Coverage Tier ${smart.tier}: the ${smart.district} standards are cited from ${smart.jurisdictionName}’s code${bits.length ? ` — ${bits.join(', ')}` : ''}. The buildable area is computed only when the district’s full envelope inputs are encoded, so no envelope is invented here.`);
+    for (const w of smart.warnings) verdict.push(`Needs review: ${w}`);
   } else {
     verdict.push('We found the parcel in the county’s own records. The zoning rules for its district are not loaded yet, so the buildable area is not computed — when a rule has no source, we say so instead of guessing it.');
   }
@@ -597,6 +655,14 @@ export function parcelReport(db: any, intel: LandIntel) {
     found: true,
     parcel: { folio: intel.parcelId, address: fullAddress(intel), municipalityId: intel.municipalityId },
     facts, buildable, verdict,
+    // Smart Land Phase 0 additions — the existing contract above is unchanged.
+    coverageTier: smart?.tier ?? (intel.zoningCode ? 'C' : 'D'),
+    smartLand: smart ? {
+      engine: 'smartland-0.1-ts-port', tier: smart.tier,
+      jurisdictionId: smart.jurisdictionId, jurisdictionName: smart.jurisdictionName, district: smart.district,
+      facts: smart.facts, warnings: smart.warnings, codeNotes: smart.codeNotes,
+      wetlandBuffers: smart.wetlandBuffers, waterSewerWorkflow: smart.waterSewerWorkflow, provisions: smart.provisions,
+    } : null,
     completeness: intel.completeness, fetchedAt: intel.fetchedAt,
   };
 }
