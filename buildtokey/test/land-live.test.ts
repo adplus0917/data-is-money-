@@ -40,6 +40,11 @@ const ROUTES: Record<string, any> = {
   // the test parcel in the recorded responses).
   'UtilityWater/MapServer/1': feat({ SERVICEBY: 'City of Tampa Water Service Area' }),
   'UtilitySewer/MapServer/7': feat({ SERVICEBY: 'City of Tampa Sewer Service Area' }),
+  // Seeded Dec 1, 2026 (evening): Tampa GIS municipal boundary + zoning.
+  // The recorded parcel sits in unincorporated county, outside every
+  // municipal boundary in the recorded responses.
+  'Boundary/MapServer/4': NONE,
+  'Planning/MapServer/28': NONE,
   'UtilitySewer/MapServer/6': NONE,
   'UtilitySewer/MapServer/5': NONE,
   'COT_WATER': NONE,
@@ -75,21 +80,25 @@ test('nationwide land intelligence: most specific source wins, every layer repor
     assert.equal(by(cov).zoning.level, 'municipality');
     assert.equal(by(cov).water_service.source, 'Water Service Area — City of Tampa GIS (OpenData/UtilityWater)', 'utility service areas seeded Dec 1, 2026');
     assert.equal(by(cov).sewer_service.source, 'Sewer Service Area — City of Tampa GIS (OpenData/UtilitySewer)');
+    assert.equal(by(cov).jurisdiction.source, 'Municipal Boundary — City of Tampa GIS (OpenData/Boundary)', 'jurisdiction source seeded Dec 1, 2026');
     cov = (await call(O, 'GET', '/land/coverage?state=TX&county=travis')).json.layers;
     assert.equal(by(cov).flood.level, 'national', 'FEMA NFHL covers every state');
     assert.equal(by(cov).parcel.source, null);
 
-    // Hillsborough, no jurisdiction source yet: a person must name the jurisdiction.
+    // Hillsborough: the seeded Municipal Boundary source (City of Tampa
+    // GIS) resolves the jurisdiction on its own — this parcel is outside
+    // every city, so the unincorporated county zoning applies directly
+    // (before Dec 1, 2026 a person had to name the jurisdiction first).
     fakeNet();
     const look = (await call(O, 'GET', '/land/lookup?state=FL&county=hillsborough&folio=0026923068')).json;
-    assert.equal(look.municipalityId, null);
+    assert.equal(look.municipalityId, 'hillsborough-unincorporated');
     assert.equal(look.floodZone, 'AE');
     assert.equal(look.baseFloodElevationFt, 9);
-    assert.equal(look.zoningCode, null, 'the unincorporated-county zoning layer is not used when the jurisdiction is unknown');
+    assert.equal(look.zoningCode, 'AR', 'jurisdiction resolved -> county zoning layer applies');
     assert.ok(!look.completeness.missing.includes('water_service'), 'water service area source is seeded (Dec 1, 2026)');
     assert.ok(look.completeness.missing.includes('future_land_use'));
     const need = await call(O, 'POST', '/land/import', { state: 'FL', county: 'hillsborough', folio: '0026923068', area: 'odessa' });
-    assert.equal(need.status, 422);
+    assert.equal(need.status, 201, 'jurisdiction resolves from the boundary source — no person has to name it');
     let imp = await call(O, 'POST', '/land/import', { state: 'FL', county: 'hillsborough', folio: '0026923068', area: 'odessa', municipalityId: 'hillsborough-unincorporated' });
     assert.equal(imp.status, 201, JSON.stringify(imp.json));
     assert.equal(imp.json.intel.zoningCode, 'AR');

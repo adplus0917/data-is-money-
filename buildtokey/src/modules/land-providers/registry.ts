@@ -116,6 +116,21 @@ export function coverage(db: DB, state: string, county: string, municipality: st
 
 // ---------- Geometry helpers ----------
 function centroid(ring: number[][]) { let x = 0, y = 0; for (const p of ring) { x += p[0]; y += p[1]; } return { lon: x / ring.length, lat: y / ring.length }; }
+// Lot area from the parcel's own polygon (shoelace, sq ft). This is the
+// honest area: a source's area ATTRIBUTE is not always in sq ft — the
+// Hillsborough County Property Appraiser's ShapeArea, for example, is in
+// Web Mercator square meters, and reading it as sq ft understated every
+// lot ~8.4x (found Dec 1, 2026 on 1608 N MacDill Ave: attribute 1,465 vs
+// the parcel polygon's own 12,276 sq ft; Miguel's Furlong lot: attribute
+// 42,209 vs polygon ~352,700 sq ft). The polygon is the county's own
+// geometry, so where a polygon exists, its computed area wins.
+export function polygonAreaSqFt(ring: number[][]): number {
+  const lat0 = (ring.reduce((s, p) => s + p[1], 0) / ring.length) * (Math.PI / 180);
+  const kx = 365220 * Math.cos(lat0), ky = 364320;
+  let a = 0;
+  for (let i = 0; i + 1 < ring.length; i++) a += ring[i][0] * kx * (ring[i + 1][1] * ky) - ring[i + 1][0] * kx * (ring[i][1] * ky);
+  return Math.abs(a) / 2;
+}
 function bboxFt(ring: number[][]) {
   const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
   const lat = ((Math.max(...ys) + Math.min(...ys)) / 2) * (Math.PI / 180);
@@ -291,7 +306,7 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
   return {
     state: q.state.toUpperCase(), county: q.county.toLowerCase(),
     parcelId: String(a[c.idField] ?? ''), address: String(a[c.addressField] ?? ''), mailingCity: c.cityField ? (a[c.cityField] ?? null) : null,
-    lotAreaSqFt: c.areaField && typeof a[c.areaField] === 'number' ? a[c.areaField] : null,
+    lotAreaSqFt: ring?.length ? Math.round(polygonAreaSqFt(ring)) : (c.areaField && typeof a[c.areaField] === 'number' ? a[c.areaField] : null),
     lotWidthFt: dims ? Math.round(dims.w) : null, lotDepthFt: dims ? Math.round(dims.d) : null, centroid: pt,
     municipalityId: municipality,
     zoningCode, zoningSourceMunicipality: zoningSrc?.municipality ?? null,
@@ -327,9 +342,34 @@ export function ensureUtilityServiceSources(db: DB) {
   }
 }
 
+// Jurisdiction + City of Tampa zoning — City of Tampa GIS open data
+// (verified live Dec 1, 2026, on 1608 N MacDill Ave: boundary NAME=Tampa,
+// zoning ZONECLASS=PD). The Municipal Boundary layer covers every
+// municipality in the county, so one source resolves city vs
+// unincorporated for the whole county; the Tampa Zoning District layer
+// then supplies the district that the Tampa rule pack (22 districts,
+// cited) turns into setbacks and standards. Without these, a city parcel
+// matched the parcel and flood layers but never the city's rules —
+// Miguel's MacDill check came back Tier D with zoning "No source."
+export function ensureTampaJurisdictionSources(db: DB) {
+  const by = 'platform-seed';
+  const defs: Array<Omit<SourceRow, 'verifiedAt'>> = [
+    { id: 'fl-hillsborough-municipal-boundary', layer: 'jurisdiction', state: 'FL', county: 'hillsborough', municipality: null, label: 'Municipal Boundary — City of Tampa GIS (OpenData/Boundary)',
+      config: { kind: 'arcgis', url: 'https://arcgis.tampagov.net/arcgis/rest/services/OpenData/Boundary/MapServer/4/query', fields: { name: 'NAME' },
+        municipalityMap: { 'TAMPA': 'city-of-tampa', 'PLANT CITY': 'city-of-plant-city', 'TEMPLE TERRACE': 'city-of-temple-terrace' }, outsideMunicipality: 'hillsborough-unincorporated' } },
+    { id: 'fl-tampa-zoning', layer: 'zoning', state: 'FL', county: 'hillsborough', municipality: 'city-of-tampa', label: 'City of Tampa Zoning District — City of Tampa GIS (OpenData/Planning)',
+      config: { kind: 'arcgis', url: 'https://arcgis.tampagov.net/arcgis/rest/services/OpenData/Planning/MapServer/28/query', fields: { code: 'ZONECLASS', description: 'ZONEDESC' },
+        singleFamilyPrefixes: ['RS-', 'RM-', 'RO', 'OP', 'CN', 'CI', 'CG', 'IG', 'M-AP', 'YC'] } },
+  ];
+  for (const d of defs) {
+    if (!one(db, 'SELECT 1 FROM land_sources WHERE id = ?', d.id)) { addSource(db, d, by); markVerified(db, d.id); }
+  }
+}
+
 // ---------- Starting sources (public services). Everything else is an empty slot until added. ----------
 export function seedSources(db: DB) {
   ensureUtilityServiceSources(db);
+  ensureTampaJurisdictionSources(db);
   if (one(db, "SELECT 1 FROM land_sources WHERE id = 'us-fema-nfhl-flood'")) return;
   const by = 'platform-seed';
   // National: FEMA National Flood Hazard Layer — Flood Hazard Zones (28). Covers every state.
