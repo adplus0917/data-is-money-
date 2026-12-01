@@ -13,6 +13,7 @@ const multer = require("multer");
 const db = require("./db");
 const storage = require("./storage");
 const auth = require("./auth");
+const staff = require("./staff");
 const { valueDataset, ENGINE_VERSION } = require("./engine");
 const opt = require("./options");
 const zoom = require("./zoom");
@@ -551,7 +552,9 @@ app.post("/api/admin/login", limiter(8, 60e3), (req, res) => {
   auth.issue(res); res.json({ ok: true });
 });
 app.post("/api/admin/logout", (req, res) => { auth.clear(res); res.json({ ok: true }); });
-app.get("/api/admin/me", (req, res) => res.json({ signedIn: auth.isAdmin(req) }));
+/* "Am I signed in?" for the panel: an individual staff session counts,
+   not just the legacy shared-password cookie (Dec 1 2026 login fix). */
+app.get("/api/admin/me", (req, res) => { const w = staff.who(req); res.json(w ? { signedIn: true, staff: { email: w.email, name: w.name, role: w.role, legacy: !!w.legacy } } : { signedIn: false }); });
 
 /* Panel guard for the data routes below (Nov 29 2026, panel-views fix):
    the legacy shared-password cookie OR the staff identity the access
@@ -562,7 +565,13 @@ app.get("/api/admin/me", (req, res) => res.json({ signedIn: auth.isAdmin(req) })
    module session only ever reaches the routes its lane owns. Legacy
    sessions and staff-cookie behavior are unchanged. */
 const panelGuard = (req, res, next) => {
-  if (auth.isAdmin(req) || (req.staff && req.staff.actor)) return next();
+  if (auth.isAdmin(req)) return next();
+  /* Individual staff sessions (dp_staff cookie) count too — Dec 1 2026:
+     the panel sign-in is per-person now, so the data routes must accept
+     the person's own session, not only the legacy shared password.
+     staff.who() also covers the bridge-synthesized req.staff above. */
+  const w = staff.who(req);
+  if (w) { req.staff = w; return next(); }
   res.status(401).json({ error: "sign in required" });
 };
 
