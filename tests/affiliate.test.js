@@ -229,6 +229,48 @@ test("monthly payout flow: accrued → payable → paid", async () => {
   assert.equal(again.status, 400);
 });
 
+test("deactivate: admin-only flag flip — login dies, history survives, code stops stamping", async () => {
+  const list = await call("GET", "/api/admin/console/affiliates", undefined, "admin");
+  const maria = list.body.find(a => a.code === "MARIA-305");
+  assert.equal(maria.active, true);
+  // Not a public or affiliate-self-service action:
+  const anon = await call("POST", `/api/admin/console/affiliates/${maria.id}/deactivate`, {});
+  assert.equal(anon.status, 401);
+  const self = await call("POST", `/api/admin/console/affiliates/${maria.id}/deactivate`, {}, "maria");
+  assert.equal(self.status, 401);
+  const missing = await call("POST", "/api/admin/console/affiliates/no-such-id/deactivate", {}, "admin");
+  assert.equal(missing.status, 404);
+  // The admin deactivates:
+  const off = await call("POST", `/api/admin/console/affiliates/${maria.id}/deactivate`, {}, "admin");
+  assert.equal(off.status, 200);
+  assert.equal(off.body.affiliate.active, false);
+  const list2 = await call("GET", "/api/admin/console/affiliates", undefined, "admin");
+  assert.equal(list2.body.find(a => a.code === "MARIA-305").active, false, "console list marks her deactivated");
+  // She can no longer sign in or open her dashboard:
+  const login = await call("POST", "/api/affiliates/login", { email: "maria@example.com", password: "long-password-1" });
+  assert.equal(login.status, 401);
+  const dash = await call("GET", "/api/affiliates/dashboard", undefined, "maria");
+  assert.equal(dash.status, 401);
+  // Her code no longer stamps NEW leads:
+  await verifyEmail("after.deact@gmail.com");
+  const lead = await call("POST", "/api/leads", { ...leadBody("MARIA-305"), email: "after.deact@gmail.com" });
+  assert.equal(lead.status, 201);
+  const rows = await call("GET", "/api/admin/console/leads", undefined, "admin");
+  assert.equal(rows.body.find(x => x.id === lead.body.id).affiliate_code, null, "a deactivated code stamps nothing");
+  // But NOTHING was deleted: detail still shows her deals and payouts.
+  const d = await call("GET", `/api/admin/console/affiliates/${maria.id}/detail`, undefined, "admin");
+  assert.equal(d.status, 200);
+  assert.equal(d.body.affiliate.active, false);
+  assert.equal(d.body.deals.length, 1, "closed-deal history survives deactivation");
+  assert.equal(d.body.payouts.length, 1, "payout history survives deactivation");
+  // Reactivate restores sign-in:
+  const on = await call("POST", `/api/admin/console/affiliates/${maria.id}/reactivate`, {}, "admin");
+  assert.equal(on.status, 200);
+  assert.equal(on.body.affiliate.active, true);
+  const login2 = await call("POST", "/api/affiliates/login", { email: "maria@example.com", password: "long-password-1" }, "maria");
+  assert.equal(login2.status, 200);
+});
+
 test("admin detail opens one affiliate's whole world", async () => {
   const list = await call("GET", "/api/admin/console/affiliates", undefined, "admin");
   const maria = list.body.find(a => a.code === "MARIA-305");

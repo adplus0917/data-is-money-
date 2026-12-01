@@ -219,6 +219,15 @@ function postgres(url) {
       const { rows } = await pool.query(`SELECT * FROM affiliates WHERE id=$1`, [id]);
       return rows[0] || null;
     },
+    // Deactivate/reactivate (Dec 1 2026): flips the active flag ONLY.
+    // The affiliate row, its stamped leads, deals and ledger rows are
+    // never deleted, so attribution history survives intact.
+    async setAffiliateActive(id, active) {
+      const { rows: [r] } = await pool.query(
+        `UPDATE affiliates SET active=$2 WHERE id=$1
+         RETURNING id, name, email, code, active, w9_on_file, created_at`, [id, !!active]);
+      return r || null;
+    },
     async listAffiliates() {
       const { rows } = await pool.query(
         `SELECT a.id, a.name, a.email, a.code, a.active, a.w9_on_file, a.created_at,
@@ -685,6 +694,12 @@ function jsonFile(dir) {
     async getAffiliateByEmail(email) { return (load().affiliates || []).find(x => x.email === String(email || "").toLowerCase()) || null; },
     async getAffiliateByCode(code) { return (load().affiliates || []).find(x => x.code === String(code || "").toUpperCase()) || null; },
     async getAffiliateById(id) { return (load().affiliates || []).find(x => x.id === id) || null; },
+    setAffiliateActive: (id, active) => locked(() => {
+      const d = load(), a = (d.affiliates || []).find(x => x.id === id);
+      if (!a) return null;
+      a.active = !!active; save(d);
+      const { password_hash, ...pub } = a; return pub;
+    }),
     async affiliateTotals(id) {
       const d = load(), ac = (d.affiliateAccruals || []).filter(x => x.affiliate_id === id);
       const sum = st => ac.filter(x => x.status === st).reduce((s, x) => s + Number(x.amount_cents || 0), 0);

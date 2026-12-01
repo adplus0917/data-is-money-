@@ -283,6 +283,7 @@ Object.assign(T.en, {
  admAffBack:"← All affiliates", admAffLeads:"Stamped leads", admAffDeals:"Closed deals", admAffAccruals:"Accrual ledger", admAffPayouts:"Payouts",
  admAffClose:"Mark a deal closed + DATA paid", admAffAmount:"Amount DATA received ($)", admAffPaidAt:"Date DATA was paid", admAffNote:"Note (optional)", admAffCloseBtn:"Close deal & accrue commission",
  admAffPayoutMonth:"Payout month (YYYY-MM)", admAffPayoutBtn:"Bundle month into a payout", admAffPayBtn:"Mark paid",
+ admAffDeactivated:"Deactivated", admAffDeactivate:"Deactivate affiliate", admAffReactivate:"Reactivate affiliate",
  admAffNoLeads:"No stamped leads yet.", admAffNoDeals:"No closed deals yet — no commission accrues before a deal closes and DATA is paid.",
  admAffGross:"Gross", admAffSeller:"Seller 60%", admAffData:"DATA 40%", admAffCut:"Affiliate 5", admAffNet:"DATA net 35%",
 });
@@ -308,6 +309,7 @@ Object.assign(T.es, {
  admAffBack:"← Todos los afiliados", admAffLeads:"Leads sellados", admAffDeals:"Tratos cerrados", admAffAccruals:"Libro de comisiones", admAffPayouts:"Pagos",
  admAffClose:"Marcar un trato cerrado + DATA pagado", admAffAmount:"Monto que DATA recibió ($)", admAffPaidAt:"Fecha en que DATA recibió el pago", admAffNote:"Nota (opcional)", admAffCloseBtn:"Cerrar trato y acumular comisión",
  admAffPayoutMonth:"Mes de pago (YYYY-MM)", admAffPayoutBtn:"Agrupar el mes en un pago", admAffPayBtn:"Marcar pagado",
+ admAffDeactivated:"Desactivado", admAffDeactivate:"Desactivar afiliado", admAffReactivate:"Reactivar afiliado",
  admAffNoLeads:"Sin leads sellados todavía.", admAffNoDeals:"Sin tratos cerrados todavía — ninguna comisión se acumula antes de que un trato se cierre y DATA reciba el pago.",
  admAffGross:"Bruto", admAffSeller:"Vendedor 60%", admAffData:"DATA 40%", admAffCut:"Afiliado 5", admAffNet:"DATA neto 35%",
 });

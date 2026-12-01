@@ -13,6 +13,8 @@
 //          POST /api/admin/console/affiliates/deals     mark closed+paid
 //          POST /api/admin/console/affiliates/payouts   bundle a month
 //          POST /api/admin/console/affiliates/payouts/:id/pay
+//          POST /api/admin/console/affiliates/:id/deactivate
+//          POST /api/admin/console/affiliates/:id/reactivate
 //
 // Commission accrues ONLY at the close (deal closed AND DATA paid),
 // at the split in server/affiliate.js: seller 60% / DATA 40% /
@@ -125,6 +127,29 @@ module.exports = function mount(app, { db, limiter, log }) {
       db.listAffiliateDeals({ affiliate_id: a.id }), db.listAffiliateAccruals(a.id), db.listAffiliatePayouts(a.id),
     ]);
     res.json({ affiliate: pub(a), link: linkFor(req, a.code), totals, leads, deals, accruals, payouts });
+  });
+
+  // Deactivate / reactivate (Dec 1 2026): status flag ONLY — the
+  // affiliate row, its stamped leads, deals and ledger are never
+  // deleted, so attribution history survives. A deactivated affiliate
+  // cannot sign in (login + dashboard check `active`), and its code
+  // stops resolving for NEW lead stamps (db.resolveAffiliate requires
+  // active) — leads already stamped keep their stamp. Admin role
+  // only, audit-logged, same pattern as the deals/payouts routes.
+  app.post("/api/admin/console/affiliates/:id/deactivate", staff.guard, staff.requireAdminRole, async (req, res) => {
+    const a = await db.getAffiliateById(req.params.id);
+    if (!a) return res.status(404).json({ error: "affiliate not found" });
+    const updated = await db.setAffiliateActive(a.id, false);
+    audit({ actor: staff.actorOf(req), action: "affiliate.deactivated", detail: { affiliate: a.id, code: a.code } });
+    res.json({ ok: true, affiliate: pub(updated) });
+  });
+
+  app.post("/api/admin/console/affiliates/:id/reactivate", staff.guard, staff.requireAdminRole, async (req, res) => {
+    const a = await db.getAffiliateById(req.params.id);
+    if (!a) return res.status(404).json({ error: "affiliate not found" });
+    const updated = await db.setAffiliateActive(a.id, true);
+    audit({ actor: staff.actorOf(req), action: "affiliate.reactivated", detail: { affiliate: a.id, code: a.code } });
+    res.json({ ok: true, affiliate: pub(updated) });
   });
 
   app.get("/api/admin/console/affiliates/:id/leads", staff.guard, async (req, res) => {

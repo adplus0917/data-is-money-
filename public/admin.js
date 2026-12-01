@@ -44,6 +44,8 @@ const API = {
   affiliateCloseDeal(body) { return this.call("POST", "/api/admin/console/affiliates/deals", body); },
   affiliatePayout(body) { return this.call("POST", "/api/admin/console/affiliates/payouts", body); },
   affiliatePayoutPay(id) { return this.call("POST", "/api/admin/console/affiliates/payouts/" + encodeURIComponent(id) + "/pay", {}); },
+  affiliateDeactivate(id) { return this.call("POST", "/api/admin/console/affiliates/" + encodeURIComponent(id) + "/deactivate", {}); },
+  affiliateReactivate(id) { return this.call("POST", "/api/admin/console/affiliates/" + encodeURIComponent(id) + "/reactivate", {}); },
   staffList() { return this.call("GET", "/api/admin/staff"); },
   setLead(id, patch) { return this.call("PATCH", "/api/admin/console/leads/" + encodeURIComponent(id), patch); },
   setStatus(folio, status) { return this.call("PATCH", "/api/admin/submissions/" + encodeURIComponent(folio), { status }); },
@@ -154,15 +156,15 @@ function panelHTML() {
     // code, link, stamped leads, closed deals, accruals, payouts.
     const mc = c => usd(Number(c || 0) / 100);
     if (!affDetail) {
-      body = `<h3 style="font-size:20px">${esc(l.admAffTitle)}</h3>` + (affrows.length ? `<div class="scroll"><table class="stack"><thead><tr>${l.admAffCols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${affrows.map(a => `<tr>
-        <td><button type="button" class="pill" data-affopen="${esc(a.id)}"><b>${esc(a.code)}</b></button></td><td>${esc(a.name)}</td><td>${esc(a.email)}</td>
+      body = `<h3 style="font-size:20px">${esc(l.admAffTitle)}</h3>` + (affrows.length ? `<div class="scroll"><table class="stack"><thead><tr>${l.admAffCols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${affrows.map(a => `<tr${a.active === false ? ` style="opacity:.55"` : ""}>
+        <td><button type="button" class="pill" data-affopen="${esc(a.id)}"><b>${esc(a.code)}</b></button>${a.active === false ? `<br><span class="sub">${esc(l.admAffDeactivated)}</span>` : ""}</td><td>${esc(a.name)}</td><td>${esc(a.email)}</td>
         <td class="n">${esc(a.leads_count ?? 0)}</td><td class="n">${esc(a.closed_deals ?? 0)}</td>
         <td class="n">${esc(mc(a.accrued_cents))}</td><td class="n">${esc(mc(a.payable_cents))}</td><td class="n">${esc(mc(a.paid_cents))}</td>
         <td style="white-space:nowrap">${dt(a.created_at)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">${l.admAffEmpty}</p>`);
     } else {
       const a = affDetail.affiliate, T = affDetail.totals || {};
       const leadOpts = affDetail.leads.map(x => `<option value="${esc(x.id)}">${esc(x.company_name || x.name)} · ${dt(x.created_at)}</option>`).join("");
-      body = `<div class="nav" style="margin:0 0 14px"><button type="button" class="pill" data-affback>${esc(l.admAffBack)}</button></div>
+      body = `<div class="nav" style="margin:0 0 14px"><button type="button" class="pill" data-affback>${esc(l.admAffBack)}</button>${a.active === false ? `<span class="pill">${esc(l.admAffDeactivated)}</span><button type="button" class="pill" data-affreact="${esc(a.id)}">${esc(l.admAffReactivate)}</button>` : `<button type="button" class="pill" data-affdeact="${esc(a.id)}">${esc(l.admAffDeactivate)}</button>`}</div>
       <h3 style="font-size:20px">${esc(a.name)} · <span style="color:var(--gold,#c9a227)">${esc(a.code)}</span></h3>
       <p class="sub">${esc(a.email)} · ${esc(affDetail.link)}</p>
       <div class="kpis"><div><b>${esc(T.leads_count ?? 0)}</b><span>${esc(l.affLeads)}</span></div><div><b>${esc(T.closed_deals ?? 0)}</b><span>${esc(l.affClosed)}</span></div><div><b>${esc(mc(T.accrued_cents))}</b><span>${esc(l.affAccrued)}</span></div><div><b>${esc(mc(T.payable_cents))}</b><span>${esc(l.affPayable)}</span></div><div><b>${esc(mc(T.paid_cents))}</b><span>${esc(l.affPaid)}</span></div></div>
@@ -219,6 +221,8 @@ document.addEventListener("click", async e => {
   if (b.dataset.affopen) { try { affDetail = await API.affiliateDetail(b.dataset.affopen); } catch (x) { err = L().netErr; } render(); return; }
   if (b.dataset.affback !== undefined) { affDetail = null; await load(); return; }
   if (b.dataset.affpay) { b.disabled = true; try { await API.affiliatePayoutPay(b.dataset.affpay); await load(); } catch (x) { err = L().netErr; render(); } return; }
+  if (b.dataset.affdeact) { b.disabled = true; try { await API.affiliateDeactivate(b.dataset.affdeact); await load(); } catch (x) { err = L().netErr; render(); } return; }
+  if (b.dataset.affreact) { b.disabled = true; try { await API.affiliateReactivate(b.dataset.affreact); await load(); } catch (x) { err = L().netErr; render(); } return; }
   if (b.dataset.bkzoom) { b.disabled = true; try { await API.zoomBooking(b.dataset.bkzoom); await load(); } catch (x) { err = L().netErr; render(); } return; }
   if (tab === "vault" && await VAULT_TAB.handle(e, lang)) { render(); return; }
   if (b.id === "logout") { await API.logout().catch(() => {}); signedIn = false; clearInterval(timer); render(); }
