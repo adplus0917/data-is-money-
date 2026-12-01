@@ -256,16 +256,18 @@ Object.assign(T.es,{
 
 /* ---- DATA Affiliate Program (Idea #16, Nov 30 2026) ----
    Miguel's copy, approved on the call: direct, confident, money-
-   first. The split sentence is the ONE public statement of the
-   split and must stay exact in every surface: seller 60% / DATA
-   40% / affiliate 5 points out of DATA's share (DATA nets 35%). */
+   first. PUBLIC COPY RULE (Miguel, Dec 1 2026, supersedes the
+   Nov 30 wording): public surfaces state ONLY the affiliate's
+   own 5% — earned only when a deal closes and DATA has been
+   paid. The seller/DATA split is internal and is NEVER stated
+   publicly. */
 Object.assign(T.en, {
  affH1:"Your network is worth money. We pay you for it.",
  affSub:"Every business is sitting on years of emails, invoices, photos and records — data that AI companies pay real money for. Send business owners to us with your personal link. When their deal closes, you get paid.",
  affHowT:"How it works",
  affSteps:["Create your free account and pick your personal code.","Share your link anywhere.","When a deal closes and we're paid, your commission lands in your dashboard. Paid monthly."],
- affSplitT:"The split, plain and simple",
- affSplit:"Of every closed deal: the seller keeps 60%. DATA keeps 40%. You earn 5 points out of DATA's share — real money on real closings, not clicks, not views.",
+ affSplitT:"What you earn",
+ affSplit:"You earn 5% of what DATA receives on every closed deal that comes through your link — earned only when the deal closes and DATA has been paid. Real money on real closings, not clicks, not views.",
  affPromise:"Your referrals are stamped to your code permanently. First touch, forever yours. No games, no commission on anything that doesn't close.",
  affCta:"Get my affiliate code",
  affFtc:"Affiliate disclosure: if you share your link, disclose your relationship — use #ad and tell people you earn a commission when a deal closes. The FTC requires it, and so do we.",
@@ -289,8 +291,8 @@ Object.assign(T.es, {
  affSub:"Toda empresa guarda años de correos, facturas, fotos y registros — datos por los que las empresas de IA pagan dinero real. Envíanos dueños de empresas con tu enlace personal. Cuando su trato se cierra, te pagan a ti.",
  affHowT:"Cómo funciona",
  affSteps:["Crea tu cuenta gratis y elige tu código personal.","Comparte tu enlace donde quieras.","Cuando un trato se cierra y nos pagan, tu comisión llega a tu panel. Pago mensual."],
- affSplitT:"El reparto, claro y simple",
- affSplit:"De cada trato cerrado: el vendedor se queda con el 60%. DATA se queda con el 40%. Tú ganas 5 puntos de la parte de DATA — dinero real en cierres reales, no clics, no vistas.",
+ affSplitT:"Lo que ganas",
+ affSplit:"Ganas el 5% de lo que DATA recibe en cada trato cerrado que llegue por tu enlace — se gana solo cuando el trato cierra y DATA ha recibido el pago. Dinero real en cierres reales, no clics, no vistas.",
  affPromise:"Tus referidos quedan sellados a tu código para siempre. Primer contacto, tuyos para siempre. Sin juegos, sin comisión por nada que no se cierre.",
  affCta:"Quiero mi código de afiliado",
  affFtc:"Divulgación de afiliado: si compartes tu enlace, divulga tu relación — usa #ad y di que ganas una comisión cuando un trato se cierra. La FTC lo exige, y nosotros también.",

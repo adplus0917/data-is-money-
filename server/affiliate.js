@@ -4,21 +4,23 @@
 // the money split live in this one file so the routes, the DB
 // layer and the tests all use the exact same numbers.
 //
-// THE SPLIT (Miguel, decided Nov 30 2026 — stated identically in
-// every public place, no exceptions): of the full amount DATA
-// receives on a closed deal, the SELLER gets 60%, DATA keeps 40%,
-// and the AFFILIATE gets 5 points out of DATA's 40 — so DATA
-// nets 35%. Commission accrues ONLY when a deal has closed AND
-// DATA has been paid. Nothing here moves money: the ledger is
-// record-keeping for monthly payouts.
+// THE SPLIT (Miguel, decided Nov 30 2026 — INTERNAL numbers):
+// of the full amount DATA receives on a closed deal, the SELLER
+// gets 60%, DATA keeps 40%, and the AFFILIATE gets 5 points out
+// of DATA's 40 — so DATA nets 35%. Commission accrues ONLY when
+// a deal has closed AND DATA has been paid. Nothing here moves
+// money: the ledger is record-keeping for monthly payouts.
+// PUBLIC COPY RULE (Miguel, Dec 1 2026): public surfaces state
+// ONLY the affiliate's own 5%, earned at close — the seller/DATA
+// split above is internal and is NEVER stated publicly.
 // ============================================================
 const crypto = require("crypto");
 
 const SPLIT = { sellerPct: 60, dataPct: 40, affiliatePctOfTotal: 5, dataNetPct: 35 };
-// The one public sentence, EN + ES. Any copy about the split uses this.
+// The one public sentence, EN + ES: the affiliate's own 5% only.
 const SPLIT_COPY = {
-  en: "How the money splits on a closed deal: the seller gets 60%, DATA keeps 40%, and the affiliate earns 5 points out of DATA's 40% share — DATA nets 35%. Commission is earned only when a deal closes and DATA has been paid.",
-  es: "Cómo se reparte el dinero en un trato cerrado: el vendedor recibe 60%, DATA se queda con 40%, y el afiliado gana 5 puntos de la parte de 40% de DATA — DATA neto 35%. La comisión se gana solo cuando un trato cierra y DATA ha recibido el pago.",
+  en: "You earn 5% of the amount DATA receives on a closed deal that comes through your link. Commission is earned only when a deal closes and DATA has been paid.",
+  es: "Ganas el 5% del monto que DATA recibe en un trato cerrado que llegue por tu enlace. La comisión se gana solo cuando un trato cierra y DATA ha recibido el pago.",
 };
 
 /* ---------------- affiliate codes ----------------

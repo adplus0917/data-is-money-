@@ -3,8 +3,9 @@
    Self-service signup with a personal code, login, and the
    affiliate dashboard: code, tracked link (/screen?ref=CODE),
    referred-lead count, closed deals, accrued/payable/paid.
-   Copy lives in i18n.js (T.en / T.es) — the split sentence there
-   is the one public statement of the 60/40/5 split.
+   Copy lives in i18n.js (T.en / T.es) — per Miguel's Dec 1 2026
+   rule it states only the affiliate's own 5%, earned at close;
+   the seller/DATA split is internal and never published.
    ============================================================ */
 (() => {
   const $ = id => document.getElementById(id);
