@@ -131,12 +131,37 @@ export function observe(db: DB, tenantId: string, kind: string, area: string | n
   // Learning only from customers who granted it. The tenant id is used for this check and never stored.
   if (!tenantHasConsent(db, tenantId, 'brain_learning')) return false;
   // Payload must never carry ids or free text. Enforced here: only short scalar values allowed.
-  for (const [k, v] of Object.entries(payload)) {
-    if (/id$|Id$|email|name|address|apn/i.test(k)) throw new Error(`Brain payload may not contain ${k}`);
-    if (typeof v === 'string' && v.length > 40) throw new Error(`Brain payload value for ${k} too long`);
+  const problems = brainPayloadProblems(payload);
+  if (problems.length) {
+    // Quarantine records WHAT was wrong (key + reason), never the value — storing the
+    // offending value would put the identity we are keeping out into a table.
+    run(db, 'INSERT INTO brain_quarantine (kind, problems_json, at) VALUES (?,?,?)', kind.slice(0, 40), JSON.stringify(problems), now());
+    throw new Error(`Brain payload refused: ${problems.map((p) => `${p.key} (${p.reason})`).join(', ')}`);
   }
   run(db, 'INSERT INTO brain_observations (kind, area, payload_json, month) VALUES (?,?,?,?)', kind, area, JSON.stringify(payload), now().slice(0, 7));
   return true;
+}
+
+// The Brain learns patterns, never records. A value that could point at a house, a person or an
+// account is refused, whatever key it hides under.
+// platform ids are prefix_ + 20 hex characters; a uuid; or any long hex token
+const ID_VALUE = /^(?:[a-z]{2,8}_[0-9a-f]{12,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,})$/i;
+const ADDRESS_VALUE = /\b\d{1,6}\s+(?:[NSEW]\.?\s+)?[A-Za-z0-9.'-]+(?:\s+[A-Za-z0-9.'-]+)*\s+(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|ct|court|way|pl|place|ter|terrace|cir|circle|hwy|highway|pkwy|parkway)\b/i;
+const CONTACT_VALUE = /@|\b\d{3}[\s.-]?\d{3}[\s.-]?\d{4}\b/;
+const PARCEL_VALUE = /^\d{5,}(?:[-.]\d+)+$|^[A-Z0-9]{2,}-\d{4,}$/i;
+export function brainPayloadProblems(payload: Record<string, unknown>) {
+  const out: Array<{ key: string; reason: string }> = [];
+  for (const [k, v] of Object.entries(payload)) {
+    if (/id$|Id$|_id|email|name|address|apn|phone|owner|parcel|folio|lat|lon/i.test(k)) { out.push({ key: k, reason: 'identifying key' }); continue; }
+    if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) { out.push({ key: k, reason: 'only plain values' }); continue; }
+    if (typeof v !== 'string') continue;
+    if (v.length > 40) out.push({ key: k, reason: 'too long' });
+    else if (ID_VALUE.test(v)) out.push({ key: k, reason: 'looks like an id' });
+    else if (ADDRESS_VALUE.test(v)) out.push({ key: k, reason: 'looks like an address' });
+    else if (CONTACT_VALUE.test(v)) out.push({ key: k, reason: 'looks like contact details' });
+    else if (PARCEL_VALUE.test(v)) out.push({ key: k, reason: 'looks like a parcel number' });
+  }
+  return out;
 }
 
 export function tenantSettings(db: DB, tenantId: string): Record<string, any> {

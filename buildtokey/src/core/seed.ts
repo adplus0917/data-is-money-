@@ -79,16 +79,23 @@ const CATS: Array<{ section: string; category: string; title: string; names?: Re
   { section: '4.14', category: 'windows', title: 'Windows & patio doors' },
   { section: '4.15', category: 'pool', title: 'Pool', names: { entry: 'Standard pool, finish, equipment', mid: 'Upgraded finish + water feature or spa + decking', high: 'Custom design, integrated spa, premium finishes, lighting + automation' } },
   { section: '4.15', category: 'outdoor_kitchen', title: 'Outdoor kitchen', names: { entry: 'Grill station', mid: 'Built-in grill + counter + refrigeration', high: 'Full outdoor kitchen' } },
+  { section: '4.15', category: 'outdoor_living', title: 'Outdoor living (VIP outdoor design)', names: { entry: 'Covered patio + lighting', mid: 'Summer pavilion, fire feature, landscape lighting', high: 'Full VIP outdoor design: pavilion, fire + water features, landscape, audio' } },
   { section: '4.16', category: 'paint', title: 'Paint & interior finishes' },
 ];
 
-export const CATEGORY_TITLES: Record<string, string> = { stairs: 'Stairs', ...Object.fromEntries(CATS.map((c) => [c.category, c.title])) };
+export const CATEGORY_TITLES: Record<string, string> = { stairs: 'Stairs', build_path: 'Build path', ...Object.fromEntries(CATS.map((c) => [c.category, c.title])) };
 
 const LEVEL_WORD: Record<Level, string> = { entry: 'Entry', mid: 'Mid', high: 'High' };
 
 export const library: LibraryItem[] = [
   // The only two option prices Miguel has set.
   { id: 'stairs-regular', builderId: BUILDER, section: '4.8', category: 'stairs', name: 'Regular stairs', level: 'entry', priceCents: 1_500_000, isDefault: true, specSheetRef: 'Miguel, Nov 29 2026' },
+  // The four build paths as price lines — used only when a builder turns on per-path pricing.
+  ...(['stick_built', 'wood_panel', 'concrete_panel', 'steel'] as const).map((p): LibraryItem => ({
+    id: `build_path-${p}`, builderId: BUILDER, section: '12C', category: 'build_path',
+    name: ({ stick_built: 'Build it yourself (stick-built)', wood_panel: 'Wood-panel manufacturer', concrete_panel: 'Concrete-panel manufacturer', steel: 'All-metal manufacturer' } as const)[p],
+    level: 'entry', priceCents: null, isDefault: false, specSheetRef: null,
+  })),
   { id: 'stairs-floating', builderId: BUILDER, section: '4.8', category: 'stairs', name: 'Floating stairs', level: 'high', priceCents: 3_500_000, isDefault: false, specSheetRef: 'Miguel, Nov 29 2026' },
   ...CATS.flatMap((c) =>
     (['entry', 'mid', 'high'] as Level[]).map((level): LibraryItem => ({

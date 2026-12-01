@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { one, type DB } from './db.ts';
 import { gate } from './gates.ts';
 
-export type Role = 'builder_owner' | 'builder_staff' | 'engineer' | 'homeowner' | 'sub' | 'supplier' | 'manufacturer' | 'lender';
+export type Role = 'builder_owner' | 'builder_staff' | 'engineer' | 'homeowner' | 'sub' | 'supplier' | 'manufacturer' | 'lender' | 'vendor';
 export const BUILDER_ROLES: Role[] = ['builder_owner', 'builder_staff'];
 
 export interface Auth {
@@ -121,7 +121,7 @@ export class App {
       } else send(res, req.method === 'POST' ? 201 : 200, out ?? { ok: true });
     } catch (e: any) {
       if (e instanceof HttpError) send(res, e.status, { error: e.message, ...(e.extra ? { details: e.extra } : {}) });
-      else if (typeof e?.message === 'string' && /^(R\d|Delete rule|Home Record|price history|consent history)/.test(e.message)) send(res, 409, { error: e.message });
+      else if (typeof e?.message === 'string' && /^(R\d|Delete rule|Home Record|price history|consent history|Photo lock|Ledger|Inspection gate)/.test(e.message)) send(res, 409, { error: e.message });
       else if (Array.isArray(e?.problems)) send(res, 422, { error: 'approval_blocked', problems: e.problems });
       else if (typeof e?.message === 'string' && e.message.includes('constraint failed')) send(res, 409, { error: e.message });
       else { send(res, 500, { error: 'internal error' }); if (process.env.CP_DEBUG) console.error(e); }

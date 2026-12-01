@@ -7,15 +7,19 @@ import { one, type DB } from './db.ts';
 import { HttpError, type Auth } from './http.ts';
 
 export const TERMS_VERSION = '2026-11-29';
-export const CONSENT_KEYS = ['platform_terms', 'brain_learning', 'photo_storage', 'home_record_sharing'] as const;
+// aggregate_data: opt-in to de-identified, aggregated data products (never identity, never a single home).
+export const CONSENT_KEYS = ['platform_terms', 'brain_learning', 'photo_storage', 'home_record_sharing', 'aggregate_data'] as const;
 export type ConsentKey = (typeof CONSENT_KEYS)[number];
 
-export const TIERS = ['builder', 'pro', 'full'] as const;
+// 'free' sits under Builder: same tools as Builder, with admin-set limits (projects, storage).
+export const TIERS = ['free', 'builder', 'pro', 'full'] as const;
 export type Tier = (typeof TIERS)[number];
 
-const FREE_OF_CONSENT = [/^\/me$/, /^\/consents$/, /^\/health$/];
+const FREE_OF_CONSENT = [/^\/me$/, /^\/consents$/, /^\/health$/, /^\/public\//, /^\/export$/];
 
 const TIER_RULES: Array<[RegExp, Tier]> = [
+  // The back end starts at Builder: permitting and the engineer stage.
+  [/^\/projects\/[^/]+\/(approve|permit-package.*|seal-requests|seals|products|energy-check|permit-route)$/, 'builder'],
   [/^\/agent/, 'full'],
   [/^\/projects\/[^/]+\/loans/, 'full'],
   [/^\/loans/, 'full'],
@@ -24,7 +28,14 @@ const TIER_RULES: Array<[RegExp, Tier]> = [
   [/^\/handoffs/, 'full'],
   [/^\/homes/, 'full'],
   [/^\/warranty/, 'full'],
-  [/^\/projects\/[^/]+\/(model|model\.obj|takeoff|systems|permit-package.*|schedule.*|qc\/.*)$/, 'pro'],
+  [/^\/projects\/[^/]+\/(liens.*|lien-waivers.*|watch|close-out)$/, 'full'],
+  [/^\/(liens|lien-waivers)\//, 'full'],
+  [/^\/brain\/benchmarks/, 'full'],
+  [/^\/projects\/[^/]+\/(schedule\/notify-run|schedule\/tasks\/[^/]+\/crew|site-orders|certificate-of-occupancy)$/, 'pro'],
+  [/^\/(outbox|site-orders)/, 'pro'],
+  [/^\/projects\/[^/]+\/(proofs|inspections.*|inspection-gate|inspection-templates.*|inspection-report|purchase-orders.*|bills|invoices|job-cost|ledger.*)$/, 'pro'],
+  [/^\/(inspection-templates|purchase-orders|bills|invoices|ledger)/, 'pro'],
+  [/^\/projects\/[^/]+\/(model|model\.obj|takeoff|systems|schedule.*|qc\/.*)$/, 'pro'],
   [/^\/(cost-items|schedule-templates|orders|marketplace|qc\/)/, 'pro'],
   [/^\/prices\/suggest-from-costs$/, 'pro'],
 ];
@@ -53,6 +64,14 @@ export function gate(db: DB, auth: Auth, path: string) {
   const need = TIER_RULES.find(([re]) => re.test(p))?.[1];
   if (!need) return;
   const have = tierOf(db, auth.tenantId);
+  // The free door: an owner-builder's OWN home record, warranty and maintenance are free —
+  // that record is why homeowners come. Professional builders get records for buyers in Full.
+  // Role-based split (v4): an OWNER-BUILDER on the free plan builds their one own home end to end
+  // (permit, seals, schedule, purchasing — every vendor they book pays the platform), and keeps its
+  // Home Record. Lender and agent stay Full. A professional builder on 'free' has the front end only.
+  if (have === 'free' && JSON.parse(one(db, 'SELECT settings_json FROM tenants WHERE id = ?', auth.tenantId)?.settings_json ?? '{}').ownerBuilder) {
+    if (/^\/(homes|warranty)/.test(p) || need !== 'full') return;
+  }
   if (TIERS.indexOf(have) < TIERS.indexOf(need)) {
     throw new HttpError(402, `This feature is in the ${need === 'pro' ? 'Pro' : 'Full'} package`, { tier: have, required: need });
   }
