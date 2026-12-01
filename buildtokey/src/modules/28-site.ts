@@ -644,8 +644,19 @@ export function parcelReport(db: any, intel: LandIntel) {
       ? 'Wetland protection and buffers are governed by City of Tampa Code Sec. 27-286, with an EPC permit in city review where applicable. The section’s numeric buffer widths are not loaded yet — no source.'
       : 'No wetlands source is loaded yet — no source.';
   facts.push({ label: 'Wetlands', value: null, note: wetlandNote });
-  facts.push({ label: 'Water', value: intel.water === 'public' ? 'Public water service area' : null, source: layer('water_service')?.source ?? undefined, note: 'Not confirmed by a source at this point.' });
-  facts.push({ label: 'Sewer', value: intel.sewer === 'public' ? 'Public sewer service area' : null, source: layer('sewer_service')?.source ?? undefined, note: 'Not confirmed by a source at this point.' });
+  // Water / sewer: the nearest-main distance is the hard answer when the
+  // Tampa-network sources found one (Miguel, Dec 1, 2026 — the City of
+  // Tampa map answers this for any address, so do we). The service-area
+  // polygon (which names its provider) is the next answer; a searched
+  // radius with no main in it is stated plainly, never dressed up.
+  const util = intel.utilityLines ?? null;
+  const provider = (name: string) => { const v = layer(name)?.value?.provider; return typeof v === 'string' && v ? v : null; };
+  if (util?.waterMain) facts.push({ label: 'Water', value: `Nearest city water main ≈ ${num(util.waterMain.distanceFt)} ft away${util.waterMain.diameterIn ? ` — ${util.waterMain.diameterIn} in main` : ''}${util.waterMain.material ? ` (${util.waterMain.material})` : ''}`, source: util.waterMain.source });
+  else if (intel.water === 'public') facts.push({ label: 'Water', value: `Public water service area${provider('water_service') ? ` — ${provider('water_service')}` : ''}`, source: layer('water_service')?.source ?? undefined, note: util ? `No City of Tampa water main found within ${num(util.searchedRadiusFt)} ft of this parcel.` : undefined });
+  else facts.push({ label: 'Water', value: null, source: layer('water_service')?.source ?? undefined, note: util ? `No City of Tampa water main found within ${num(util.searchedRadiusFt)} ft of this parcel, and no water service-area source covers this point — not confirmed.` : 'Not confirmed by a source at this point.' });
+  if (util?.sewerMain) facts.push({ label: 'Sewer', value: `Nearest city sewer main ≈ ${num(util.sewerMain.distanceFt)} ft away — ${util.sewerMain.kind}${util.sewerMain.diameterIn ? `, ${util.sewerMain.diameterIn} in` : ''}${util.sewerMain.material ? ` (${util.sewerMain.material})` : ''}`, source: util.sewerMain.source });
+  else if (intel.sewer === 'public') facts.push({ label: 'Sewer', value: `Public sewer service area${provider('sewer_service') ? ` — ${provider('sewer_service')}` : ''}`, source: layer('sewer_service')?.source ?? undefined, note: util ? `No City of Tampa sewer main found within ${num(util.searchedRadiusFt)} ft of this parcel.` : undefined });
+  else facts.push({ label: 'Sewer', value: null, source: layer('sewer_service')?.source ?? undefined, note: util ? `No City of Tampa sewer main found within ${num(util.searchedRadiusFt)} ft of this parcel, and no sewer service-area source covers this point — not confirmed.` : 'Not confirmed by a source at this point.' });
   if (intel.futureLandUse) facts.push({ label: 'Future land use', value: intel.futureLandUse, source: layer('future_land_use')?.source ?? undefined });
   if (intel.codeEnforcementOpenCases != null) facts.push({ label: 'Open code cases', value: String(intel.codeEnforcementOpenCases), source: layer('code_enforcement')?.source ?? undefined });
 
@@ -691,6 +702,7 @@ export function parcelReport(db: any, intel: LandIntel) {
       wetlandBuffers: smart.wetlandBuffers, waterSewerWorkflow: smart.waterSewerWorkflow, provisions: smart.provisions,
     } : null,
     completeness: intel.completeness, fetchedAt: intel.fetchedAt,
+    utilities: util,
   };
 }
 
