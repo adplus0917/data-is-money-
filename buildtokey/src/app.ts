@@ -34,6 +34,7 @@ import * as m25 from './modules/25-liens.ts';
 import * as m26 from './modules/26-purchasing.ts';
 import * as m27 from './modules/27-accounting.ts';
 import * as m28 from './modules/28-site.ts';
+import { SITE_IMAGES } from './site-images.ts';
 import * as m29 from './modules/29-vendors.ts';
 import * as m30 from './modules/30-energy.ts';
 import * as m31 from './modules/31-field.ts';
@@ -69,6 +70,27 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'x-robots-tag': 'noindex, nofollow', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" });
       res.end(readFileSync(webPath));
       return;
+    }
+    if (req.method === 'GET' && path.startsWith('/assets/')) {
+      // Public site photography (home hero + the six area tiles), served from
+      // src/assets. Whitelisted names only — no path traversal, no other files.
+      const name = path.slice('/assets/'.length);
+      if (/^[a-z0-9][a-z0-9-]*\.jpg$/.test(name)) {
+        // Embedded copy first (what production runs — see site-images.ts);
+        // a real file in src/assets wins locally when present.
+        try {
+          const buf = readFileSync(fileURLToPath(new URL(`./assets/${name}`, import.meta.url)));
+          res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' });
+          res.end(buf);
+          return;
+        } catch { /* no local file — try the embedded copy */ }
+        const b64 = SITE_IMAGES[name];
+        if (b64) {
+          res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' });
+          res.end(Buffer.from(b64, 'base64'));
+          return;
+        }
+      }
     }
     if (req.method === 'GET' && path === '/robots.txt') {
       // Public mode: the landing + pricing pages are indexable; the app and

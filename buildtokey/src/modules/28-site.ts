@@ -43,9 +43,10 @@ export type SitePage = 'home' | 'pricing' | 'land' | 'design' | 'build' | 'accou
 
 // The six areas, in Miguel's confirmed order. Copy rule: only capabilities the
 // platform actually has (modules 01–36) — no invented features, no prices.
-const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; icon: string; title: string; desc: string; points: Array<[string, string]> }> = [
+const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; icon: string; title: string; img: string; tint: string; line: string; desc: string; points: Array<[string, string]> }> = [
   {
     key: 'land', path: '/land', tab: 'Land', grad: 'linear-gradient(135deg,#0e7c86,#38a3d1)', title: 'Land',
+    img: '/assets/land.jpg', tint: '#e2f2ec', line: 'Know the lot before you buy it — folio, zoning, flood zone, and what can really be built there.',
     icon: '<path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/>',
     desc: 'Know the lot before you buy it. BuildToKey checks the parcel against the county’s own records and the municipality’s rules, and tells you what can really be built there.',
     points: [
@@ -57,6 +58,7 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
   },
   {
     key: 'design', path: '/design', tab: 'Design & Renderings', grad: 'linear-gradient(135deg,#38a3d1,#7cc4e8)', title: 'Design & Renderings',
+    img: '/assets/design.jpg', tint: '#e2effa', line: 'Pick a plan that fits the lot, see it rendered, and price every choice on one live sheet.',
     icon: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4z"/><path d="M13.5 6.5l3 3"/>',
     desc: 'Design a house that fits the lot it will sit on. Pick from the plan library, see renderings of your choices, and watch one live price sheet — built from the builder’s own numbers.',
     points: [
@@ -68,6 +70,7 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
   },
   {
     key: 'build', path: '/build', tab: 'Build', grad: 'linear-gradient(135deg,#2fa36b,#0e7c86)', title: 'Build',
+    img: '/assets/build.jpg', tint: '#e6f4ec', line: 'The build runs on verified proof — schedules and draws move from what is proven on site.',
     icon: '<path d="M4 21h16"/><path d="M6 21V10l6-6 6 6v11"/><path d="M10 21v-5h4v5"/>',
     desc: 'The build runs on verified proof, not phone calls. Schedules move from what is proven on site, and every step is checked against the model before the walls close.',
     points: [
@@ -79,6 +82,7 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
   },
   {
     key: 'accounting', path: '/accounting', tab: 'Accounting', grad: 'linear-gradient(135deg,#e0a83c,#2fa36b)', title: 'Accounting',
+    img: '/assets/accounting.jpg', tint: '#fbf2d8', line: 'Every dollar on the job, in the open — budget vs. actual in one view.',
     icon: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/>',
     desc: 'Every dollar on the job, in the open. Job costs, bills and draws live next to the price register, and every price change leaves an audit trail.',
     points: [
@@ -90,6 +94,7 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
   },
   {
     key: 'permitting', path: '/permitting', tab: 'Permitting & Lender Proof', grad: 'linear-gradient(135deg,#0e7c86,#2fa36b)', title: 'Permitting & Lender Proof',
+    img: '/assets/permitting.jpg', tint: '#e0f3f0', line: 'The permit package as its own stage — and draws checked against verified work.',
     icon: '<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
     desc: 'The permitting package is its own full stage — and the proof a lender draws against comes from the same system of record, not from a separate inspection trip.',
     points: [
@@ -101,6 +106,7 @@ const AREAS: Array<{ key: SitePage; path: string; tab: string; grad: string; ico
   },
   {
     key: 'warranty', path: '/warranty', tab: 'Warranty & Service', grad: 'linear-gradient(135deg,#7cc4e8,#e0a83c)', title: 'Warranty & Service',
+    img: '/assets/warranty.jpg', tint: '#fdeed8', line: 'Warranties registered at handover, maintenance on a calendar — the record for life.',
     icon: '<path d="M12 20.5s-8-4.9-8-10.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 3.1c0 5.5-8 10.4-8 10.4z"/>',
     desc: 'The record never stops at move-in. Warranties are registered for the owner, maintenance runs on a calendar like a car’s, and the home’s verified history follows it for life.',
     points: [
@@ -170,6 +176,10 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
 
   const areaTiles = `<div class="tiles">${AREAS.map((a) => `<a class="tile" href="${a.path}"><span class="tile-art" style="background:${a.grad}">${iconSvg(a.icon)}</span><span class="tile-body"><strong>${esc(a.tab)}</strong><span>${esc(a.points[0][0])} — ${esc(a.points[0][1].split('.')[0].toLowerCase())}.</span></span></a>`).join('')}</div>`;
 
+  // Home page: the six areas as Wayfair-style photo category tiles — a real
+  // photo on a soft coastal-tinted card, the area name and one line under it.
+  const photoTiles = `<div class="photo-tiles">${AREAS.map((a) => `<a class="photo-tile" href="${a.path}"><span class="photo-tile-img" style="background:${a.tint}"><img src="${a.img}" alt="${esc(a.tab)}" loading="lazy"></span><span class="photo-tile-body"><strong>${esc(a.tab)}</strong><span>${esc(a.line)}</span></span></a>`).join('')}</div>`;
+
   let body: string;
   let pageTitle: string;
   let pageDesc: string;
@@ -192,8 +202,8 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
   } else if (page === 'home') {
     pageTitle = `${cfg.brand} — From land to keys, one honest price`;
     pageDesc = 'BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.';
-    body = `<section class="hero"><p class="kicker">Land · Design · Build · Accounting · Permits · Warranty</p><h1>From land to keys,<br>one honest price.</h1><p>${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p><a class="btn pri" href="/pricing#start">Get started</a> <a class="btn" href="/contact">Contact us</a> <a class="btn" href="/app">Sign in</a></p></section>
-         <section class="band"><h2 class="band-h">Everything in one place</h2>${areaTiles}</section>
+    body = `<section class="hero-photo"><div class="hero-photo-inner"><p class="kicker">Land · Design · Build · Accounting · Permits · Warranty</p><h1>From land to keys,<br>one honest price.</h1><p class="hero-sub">${esc(cfg.brand)} checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p><p class="hero-actions"><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a> <a class="btn light-ghost" href="/app">Sign in</a></p></div></section>
+         <section class="band"><h2 class="band-h">Everything in one place</h2><p class="lede tiles-lede">Six areas, one platform — everything happens right here, from the lot to the lifetime record.</p>${photoTiles}</section>
          <section class="band doors"><div><h2>Homeowners</h2><p>Know what you can build before you buy, see every price before you pick it, and keep your home’s full history.</p></div><div><h2>Builders</h2><p>Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin.</p></div><div><h2>Lenders</h2><p>Draws released against verified work, with the schedule and the reasons in plain view.</p></div></section>
          <section class="band cta"><h2>Start with the land.</h2><p>Every home in BuildToKey starts with a parcel check — what the lot is, what the rules allow, what can really be built.</p><p><a class="btn pri" href="/land">See how Land works</a></p></section>`;
   } else {
@@ -229,6 +239,21 @@ nav.tabs a.on{background:var(--bg);border-color:var(--line);color:var(--teal)}
 .hero .kicker{font-weight:700;color:var(--teal);letter-spacing:.06em;text-transform:uppercase;font-size:13px;margin:0 0 14px}
 .area-hero{max-width:none;color:#fff}.area-hero p{color:#eafaf5;max-width:720px}.area-hero h1{color:#fff}
 .hero-icon{display:inline-flex;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,.18);align-items:center;justify-content:center;margin-bottom:18px}.hero-icon svg{width:32px;height:32px}
+.hero-photo{background:linear-gradient(100deg,rgba(7,45,52,.80) 0%,rgba(7,45,52,.48) 52%,rgba(7,45,52,.10) 100%),url('/assets/hero.jpg') center/cover no-repeat;color:#fff;padding:clamp(72px,11vw,132px) max(5vw,16px)}
+.hero-photo-inner{max-width:1100px}
+.hero-photo h1{font-size:clamp(40px,6vw,68px);line-height:1.03;margin:0 0 16px;letter-spacing:-.02em;color:#fff}
+.hero-photo .kicker{font-weight:700;color:#a9e6db;letter-spacing:.06em;text-transform:uppercase;font-size:13px;margin:0 0 14px}
+.hero-sub{max-width:620px;font-size:19px;line-height:1.5;color:#eefaf6;margin:0 0 26px}
+.hero-actions{margin:0}
+.photo-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.photo-tile{display:block;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;text-decoration:none;color:var(--ink)}
+.photo-tile:hover{border-color:var(--teal);box-shadow:0 10px 26px rgba(14,124,134,.16)}
+.photo-tile-img{display:block;aspect-ratio:16/10;overflow:hidden}
+.photo-tile-img img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-tile-body{display:block;padding:14px 16px 16px}
+.photo-tile-body strong{display:block;font-size:18px;margin-bottom:3px}
+.photo-tile-body span{color:var(--mute);font-size:14.5px;line-height:1.45;display:block}
+.tiles-lede{margin:-8px 0 20px}
 .band{padding:clamp(28px,5vw,56px) max(5vw,16px);border-top:1px solid var(--line)}.band-h{margin:0 0 20px;font-size:26px}
 .lede{max-width:640px;color:var(--mute)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
