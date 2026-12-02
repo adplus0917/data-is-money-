@@ -857,7 +857,19 @@ function homesView() {
     <h3 style="margin-top:14px">Add to the record</h3><div class="grid2"><div><label for="evType">Type</label><select id="evType">${['remodel', 'repaint', 'repair', 'roof', 'flood', 'insurance_claim', 'inspection', 'appliance', 'note'].map((t) => `<option value="${t}">${nice(t)}</option>`).join('')}</select></div><div><label for="evSum">What happened</label><input id="evSum"></div></div>
     <p class="row" style="margin-top:10px"><button class="pri" type="button" id="addEvent">Add</button>${['builder_owner', 'builder_staff'].includes(S.me.role) ? '<button type="button" id="handover">Warranty handover run</button>' : ''}</p>
     ${S.me.role === 'homeowner' && S.tier === 'full' ? `<div class="agent" style="margin-top:12px"><h3>Need help?</h3><form id="homeAgent" class="row"><input id="homeAgentText" aria-label="Describe the problem" placeholder="e.g. the AC is not cooling upstairs"><button class="pri" type="submit">Send</button></form><p class="okm" id="homeAgentOut"></p></div>` : ''}</section>` : ''}
+  ${h ? wsPanel() : ''}
   ${S.me.role === 'homeowner' ? claimPanel() : ''}</main></div>`;
+}
+
+// ---------- Warranty & Service (preloaded back end, module 41) ----------
+function wsPanel() {
+  const w = S.ws, isB = ['builder_owner', 'builder_staff'].includes(S.me.role);
+  const items = w?.items ?? [];
+  return `<section class="panel"><h2>Warranty &amp; Service</h2>
+  <p class="cap">Preloaded the way maintenance and warranty companies run it: recurring visits with checklists, the 1-2-10 warranty, the final walk at 11.5 months — all on one service calendar. Trades plug in; the platform's third splits at the click. Prices are each company's own.</p>
+  ${isB ? `<div class="grid2"><div><label for="wsClose">Closing date</label><input id="wsClose" type="date"></div><div><label>&nbsp;</label><p class="row" style="margin:0"><button class="pri" type="button" id="wsPreload">Preload service program</button></p></div></div>` : ''}
+  ${w ? (items.length ? `<div class="scroll"><table><thead><tr><th>Date</th><th>What</th><th>Detail</th></tr></thead><tbody>${items.map((i) => `<tr><td>${esc(i.date)}</td><td>${esc(i.title)}</td><td>${esc(i.kind === 'maintenance' ? `${i.product} — ${nice(i.service)}${i.checklist?.length ? ` · checklist: ${i.checklist.join('; ')}` : ''}` : i.kind === 'coverage_expiry' ? esc(i.program) : i.kind === 'warranty_walk' ? esc(i.status) : '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="cap">Nothing on the calendar yet — preload the service program to fill it.</p>') : '<p class="cap">Loading…</p>'}
+  </section>`;
 }
 
 // ---------- Vendor desk ----------
@@ -1149,7 +1161,8 @@ if (b.id === 'getQuote' || b.id === 'printSheet') {
     if (b.dataset.ev) { const [id, n] = b.dataset.ev.split('|'); const v = await api('GET', `/loans/${id}/draws/${n}/evidence`); S.loanOut = { id, v: { draw: v.drawName, percentVerified: v.evidence.percentVerified, verified: v.evidence.verified.map((x) => x.item), flagged: v.evidence.flagged.map((x) => `${x.item} (${x.reason})`), open: v.evidence.open, tasks: v.tasks.map((t) => ({ task: t.name, plannedFinish: t.plannedFinish, finished: t.actualFinish || '', delays: t.delays.map((d) => `${d.workdays}d: ${d.reason}`).join('; ') })), permit: v.permit.status } }; return render(); }
     if (b.dataset.issue) { const [id, n] = b.dataset.issue.split('|'); const r = await api('POST', `/loans/${id}/draws/${n}/issue`, {}); S.loans = await api('GET', '/loans'); S.msg = `Package issued and sealed (${r.sha256.slice(0, 12)}…).`; return render(); }
     if (b.dataset.decide) { const [id, n, d] = b.dataset.decide.split('|'); await api('POST', `/loans/${id}/draws/${n}/decision`, { decision: d }); S.loans = await api('GET', '/loans'); return render(); }
-    if (b.dataset.home) { S.home = await api('GET', '/homes/' + b.dataset.home); return render(); }
+    if (b.dataset.home) { S.home = await api('GET', '/homes/' + b.dataset.home); S.ws = await api('GET', `/homes/${b.dataset.home}/service-calendar`).catch(() => null); return render(); }
+    if (b.id === 'wsPreload') { const cd = $('wsClose').value; if (!cd) { S.msg = 'Pick the closing date first.'; return render(); } const r = await api('POST', `/homes/${S.home.home.id}/service-program/preload`, { closingDate: cd }); S.ws = await api('GET', `/homes/${S.home.home.id}/service-calendar?from=${cd}`); S.home = await api('GET', '/homes/' + S.home.home.id); S.msg = `Service program preloaded: ${r.productsAdded.length} system(s) added, final warranty walk ${r.walks.find((x) => x.kind === 'final_warranty')?.dueOn ?? 'scheduled'}.`; return render(); }
     if (b.dataset.quote) {
       const id = b.dataset.quote, amt = cents($(`q-amt-${id}`).value); if (!amt) { S.msg = 'Enter your price.'; return render(); }
       await api('POST', `/bookings/${id}/quote`, { amountCents: amt, scope: $(`q-scope-${id}`).value || 'As requested' }); S.desk = await api('GET', '/vendor/dashboard'); return render();
