@@ -132,7 +132,7 @@ test('Lending standalone: program-led, all sections, honest reviews, no invented
   const { status, html } = await s.page('/lending');
   assert.equal(status, 200);
   assert.equal(html, renderSite(s.a.db, 'public', 'lending'), 'the route serves the standalone renderer');
-  for (const needle of ['sa-subnav', 'BuildToKey Lending', 'href="#loan-types"', 'Loan Types', 'Why BuildToKey', 'About', 'Partnerships', 'Reviews', 'Resources',
+  for (const needle of ['sa-subnav', 'BuildToKey Lending', 'href="#loan-types"', 'Loan Types', 'href="#draws"', 'How draws work', 'Draws follow verified work', 'The final 5% waits for the CO', 'Certificate of Occupancy', 'funding clock', 'Work done first is not drawable', 'Why BuildToKey', 'About', 'Partnerships', 'Reviews', 'Resources',
     'Get Started', 'id="ldForm"', 'href="/app"', 'Login',
     'Ground-Up Construction', 'Fix &amp; Flip', 'Bridge', 'Build-to-Rent', 'DSCR Rental',
     'opens only after counsel clears the channel design', 'No lender reviews yet']) {
