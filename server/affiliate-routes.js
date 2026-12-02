@@ -94,8 +94,8 @@ module.exports = function mount(app, { db, limiter, log }) {
   app.get("/api/affiliates/dashboard", affAuth.guard, async (req, res) => {
     const a = await db.getAffiliateById(req.affiliate.id);
     if (!a || !a.active) return res.status(401).json({ error: "affiliate sign in required" });
-    const [totals, leads, accruals, payouts] = await Promise.all([
-      db.affiliateTotals(a.id), db.listLeads({ affiliate_code: a.code }), db.listAffiliateAccruals(a.id), db.listAffiliatePayouts(a.id),
+    const [totals, leads, accruals, payouts, deals] = await Promise.all([
+      db.affiliateTotals(a.id), db.listLeads({ affiliate_code: a.code }), db.listAffiliateAccruals(a.id), db.listAffiliatePayouts(a.id), db.listAffiliateDeals({ affiliate_id: a.id }),
     ]);
     res.json({
       affiliate: pub(a),
@@ -108,6 +108,11 @@ module.exports = function mount(app, { db, limiter, log }) {
       // date, calling status — never the seller's contact details.
       leads: leads.slice(0, 200).map(l => ({ id: l.id, company_name: l.company_name, created_at: l.created_at, status: l.status })),
       accruals: accruals.map(x => ({ id: x.id, deal_id: x.deal_id, amount_cents: Number(x.amount_cents), status: x.status, accrued_at: x.accrued_at })),
+      // The referrer's own closed deals, linked to their leads so the
+      // portal can show Confirmed/Paid per company. ONLY the
+      // referrer's own commission is exposed — never the deal gross
+      // or any other party's share (public-wording rule, Dec 1 2026).
+      deals: deals.map(d => ({ id: d.id, lead_id: d.lead_id, folio: d.folio, affiliate_cents: Number(d.affiliate_cents || 0), paid_at: d.paid_at || null, created_at: d.created_at })),
       payouts: payouts.map(p => ({ id: p.id, period_month: p.period_month, total_cents: Number(p.total_cents), status: p.status, paid_at: p.paid_at })),
     });
   });

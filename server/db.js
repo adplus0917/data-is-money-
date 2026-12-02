@@ -613,6 +613,35 @@ function postgres(url) {
     async bumpCustomerRecoveryAttempts(id) {
       await pool.query(`UPDATE customer_recovery SET attempts=attempts+1 WHERE id=$1`, [id]);
     },
+    /* ----- seller pipeline (Dec 2 2026, roadmap build) ----- */
+    async getSellerPipeline(accountId) {
+      const { rows } = await pool.query(`SELECT * FROM seller_pipeline WHERE account_id=$1`, [accountId]);
+      return rows[0] || null;
+    },
+    async upsertSellerPipeline(accountId, patch) {
+      const cur = (await this.getSellerPipeline(accountId)) || {
+        account_id: accountId, ref_code: null, application: null, data_details: null,
+        agreement: null, connections: null, extraction: null, payout: null, documents: [],
+      };
+      const next = { ...cur };
+      for (const k of ["ref_code", "application", "data_details", "agreement", "connections", "extraction", "payout", "documents"])
+        if (patch[k] !== undefined) next[k] = patch[k];
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO seller_pipeline (account_id, ref_code, application, data_details, agreement, connections, extraction, payout, documents)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (account_id) DO UPDATE SET ref_code=EXCLUDED.ref_code, application=EXCLUDED.application,
+           data_details=EXCLUDED.data_details, agreement=EXCLUDED.agreement, connections=EXCLUDED.connections,
+           extraction=EXCLUDED.extraction, payout=EXCLUDED.payout, documents=EXCLUDED.documents, updated_at=now()
+         RETURNING *`,
+        [accountId, next.ref_code, next.application, next.data_details, next.agreement, next.connections, next.extraction, next.payout, JSON.stringify(next.documents || [])]);
+      return r;
+    },
+    async listSellerPipelines() {
+      const { rows } = await pool.query(
+        `SELECT p.*, a.email AS account_email, a.name AS account_name FROM seller_pipeline p
+         JOIN customer_accounts a ON a.id = p.account_id ORDER BY p.updated_at DESC`);
+      return rows;
+    },
     async close() { await pool.end(); },
   };
 }
@@ -623,7 +652,7 @@ function jsonFile(dir) {
   let chain = Promise.resolve();
   const locked = fn => (chain = chain.then(fn, fn));            // one write at a time
   const load = () => { let d; try { d = JSON.parse(fs.readFileSync(file, "utf8")); } catch { d = {}; }
-    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [], customerAccounts: [], customerRecovery: [] }, d); };
+    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [], customerAccounts: [], customerRecovery: [], sellerPipelines: [] }, d); };
   const save = d => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(d, null, 1)); fs.renameSync(file + ".tmp", file); };
   const strip = s => { const { upload_token_hash, ...r } = s; return r; };
   const jsonResolve = async (d, code) => {
@@ -1021,6 +1050,27 @@ function jsonFile(dir) {
       const d = load(), r = (d.customerRecovery || []).find(x => x.id === String(id));
       if (r) { r.attempts = (r.attempts || 0) + 1; save(d); }
     }),
+    /* ----- seller pipeline (JSON-file mirrors, Dec 2 2026) ----- */
+    async getSellerPipeline(accountId) { return (load().sellerPipelines || []).find(x => x.account_id === accountId) || null; },
+    upsertSellerPipeline: (accountId, patch) => locked(() => {
+      const d = load();
+      let r = (d.sellerPipelines = d.sellerPipelines || []).find(x => x.account_id === accountId);
+      if (!r) {
+        r = { account_id: accountId, ref_code: null, application: null, data_details: null, agreement: null,
+          connections: null, extraction: null, payout: null, documents: [], created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+        d.sellerPipelines.push(r);
+      }
+      for (const k of ["ref_code", "application", "data_details", "agreement", "connections", "extraction", "payout", "documents"])
+        if (patch[k] !== undefined) r[k] = patch[k];
+      r.updated_at = new Date().toISOString(); save(d); return r;
+    }),
+    async listSellerPipelines() {
+      const d = load();
+      return (d.sellerPipelines || []).slice().reverse().map(p => {
+        const a = (d.customerAccounts || []).find(x => x.id === p.account_id) || {};
+        return { ...p, account_email: a.email || null, account_name: a.name || null };
+      });
+    },
     async close() {},
   };
 }

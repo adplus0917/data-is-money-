@@ -746,3 +746,27 @@ CREATE TABLE IF NOT EXISTS customer_recovery (
   used_at     timestamptz
 );
 CREATE INDEX IF NOT EXISTS customer_recovery_account_idx ON customer_recovery (account_id, created_at DESC);
+
+-- ============================================================
+-- SELLER PIPELINE (Dec 2 2026, Miguel's roadmap order — the
+-- connected seller journey: Application → Data Details →
+-- Agreement → Connect Tools → Extraction → Payout, one record
+-- per customer account). Stage payloads are JSON documents so
+-- the 5-step Data Details form can save-as-you-go per step.
+-- Agreement documents are DRAFTS pending Andrew Manie's final
+-- legal paper (server/seller-documents.js) — acceptance records
+-- store doc key + version + signer + timestamp.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS seller_pipeline (
+  account_id  uuid PRIMARY KEY REFERENCES customer_accounts(id) ON DELETE CASCADE,
+  ref_code    text,                          -- affiliate code that brought this seller in (first-touch)
+  application jsonb,
+  data_details jsonb,
+  agreement   jsonb,
+  connections jsonb,
+  extraction  jsonb,
+  payout      jsonb,
+  documents   jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);

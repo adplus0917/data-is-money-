@@ -104,6 +104,12 @@ require("./affiliate-routes")(app, { db, limiter, log });
 // over TWO channels: a reset link by email, or a 6-digit code by SMS
 // to the phone on file (server/sms.js provider interface).
 require("./customer-routes")(app, { db, limiter, log });
+// Seller pipeline (Dec 2 2026, Miguel's roadmap order): the
+// connected journey on the customer account — Application →
+// Data Details → Agreement (draft paper) → Connect Tools →
+// Extraction → Payout — at /seller, APIs under /api/seller/*,
+// admin board under /api/admin/seller-pipeline.
+require("./seller-routes")(app, { db, limiter, log });
 
 /* ---------- built-in smart agent (Nov 30 2026, Miguel's direction:
    every site we build carries the same agent inside it) ----------

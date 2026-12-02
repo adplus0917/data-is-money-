@@ -32,6 +32,13 @@
   .linkbox { display: flex; gap: 8px; } .linkbox input { flex: 1; }
   .hidden { display: none; }
   .ftc { border-color: #c9a227; }
+  .portalnav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .portalnav a { color: #e8e6df; text-decoration: none; border: 1px solid #333842; border-radius: 8px; padding: 8px 14px; font-size: 14px; font-weight: 600; }
+  .portalnav a:hover { border-color: #c9a227; color: #c9a227; }
+  .portalnav button { margin-left: auto; }
+  h2.sect { font-size: 22px; margin: 22px 0 6px; }
+  .badge { display: inline-block; border: 1px solid #c9a227; color: #c9a227; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .badge.dim { border-color: #333842; color: #a7a396; }
 </style>
 </head>
 <body>
@@ -84,24 +91,59 @@
     </div>
   </section>
 
-  <!-- Dashboard -->
+  <!-- Dashboard / Referrer Portal -->
   <section id="dash" class="hidden">
-    <div class="card">
-      <h2><span data-i="affYourCode"></span>: <span class="gold" id="dCode"></span></h2>
-      <label data-i="affYourLink"></label>
-      <div class="linkbox"><input id="dLink" readonly><button class="small" id="dCopy" data-i="affCopy"></button></div>
-      <p class="muted" data-i="affFtc"></p>
+    <nav class="portalnav">
+      <a href="#portal-home" data-p="navDash"></a>
+      <a href="#data-sheet" data-p="navSheet"></a>
+      <a href="#paperwork" data-p="navPaper"></a>
+      <a href="/seller" data-p="navSeller"></a>
+      <button class="ghost small" id="dLogout" data-i="affLogout"></button>
+    </nav>
+
+    <div id="portal-home">
+      <div class="card">
+        <h2><span data-p="welcome"></span> <span class="gold" id="dName"></span></h2>
+        <p data-p="earnLine" style="font-size:16px"></p>
+        <label data-i="affYourLink"></label>
+        <div class="linkbox"><input id="dLink" readonly><button class="small" id="dCopy" data-i="affCopy"></button><button class="small ghost" id="dShare" data-p="share"></button></div>
+        <label><span data-p="yourCode"></span>: <span class="gold" id="dCode"></span></label>
+        <div class="linkbox"><input id="dCodeBox" readonly><button class="small" id="dCopyCode" data-p="copyCode"></button></div>
+        <p class="muted" data-p="codeHint"></p>
+        <p class="muted" data-i="affFtc"></p>
+      </div>
+      <div class="card ftc">
+        <h2 data-p="firstTitle"></h2>
+        <p class="muted" data-p="firstNote" style="margin:0"></p>
+      </div>
+      <div class="stats">
+        <div class="card stat"><b id="dLeads">0</b><span data-i="affLeads"></span></div>
+        <div class="card stat"><b id="dClosed">0</b><span data-i="affClosed"></span></div>
+        <div class="card stat"><b id="dAccrued">$0</b><span data-i="affAccrued"></span></div>
+        <div class="card stat"><b id="dOwed">$0</b><span data-p="owed"></span></div>
+        <div class="card stat"><b id="dPayable">$0</b><span data-i="affPayable"></span></div>
+        <div class="card stat"><b id="dPaid">$0</b><span data-i="affPaid"></span></div>
+      </div>
     </div>
-    <div class="stats">
-      <div class="card stat"><b id="dLeads">0</b><span data-i="affLeads"></span></div>
-      <div class="card stat"><b id="dClosed">0</b><span data-i="affClosed"></span></div>
-      <div class="card stat"><b id="dAccrued">$0</b><span data-i="affAccrued"></span></div>
-      <div class="card stat"><b id="dPayable">$0</b><span data-i="affPayable"></span></div>
-      <div class="card stat"><b id="dPaid">$0</b><span data-i="affPaid"></span></div>
+
+    <div id="data-sheet">
+      <h2 class="sect" data-p="sheetTitle"></h2>
+      <p class="muted" data-p="sheetSub"></p>
+      <div class="card"><h2 data-i="affRecentLeads"></h2><div id="dLeadRows"></div></div>
+      <div class="card"><h2 data-p="ledgerTitle"></h2><div id="dAccrualRows"></div>
+        <p class="muted" id="dSheetTotals"></p></div>
+      <div class="card"><h2 data-i="affPayouts"></h2><div id="dPayoutRows"></div></div>
     </div>
-    <div class="card"><h2 data-i="affRecentLeads"></h2><div id="dLeadRows"></div></div>
-    <div class="card"><h2 data-i="affPayouts"></h2><div id="dPayoutRows"></div></div>
-    <button class="ghost" id="dLogout" data-i="affLogout"></button>
+
+    <div id="paperwork">
+      <h2 class="sect" data-p="paperTitle"></h2>
+      <div class="card"><h2 data-p="agreeTitle"></h2><p class="muted" id="dAgreement"></p></div>
+      <div class="card"><h2 data-p="docsTitle"></h2><div id="dDocRows"></div></div>
+      <div class="card"><h2 data-p="payTitle"></h2>
+        <div class="row"><span>W-9</span><span id="dW9State"></span></div>
+        <div class="row"><span data-p="payDetails"></span><span id="dPayState"></span></div>
+        <p class="muted" data-i="affW9"></p></div>
+    </div>
   </section>
 </main>
 <script src="/i18n.js"></script>
