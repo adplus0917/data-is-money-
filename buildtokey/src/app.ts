@@ -53,8 +53,9 @@ import * as m40 from './modules/40-home-intake.ts';
 import * as m41 from './modules/41-warranty-service.ts';
 import * as m42 from './modules/42-spine.ts';
 import * as m43 from './modules/43-lender-access.ts';
+import * as m44 from './modules/44-warranty-desk.ts';
 
-export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43];
+export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44];
 
 export function createApp(opts: { dbPath: string; blobDir: string; adminKey: string }) {
   if (!opts.adminKey || opts.adminKey.length < 16) throw new Error('CP_ADMIN_KEY must be set (16+ characters)');
@@ -72,7 +73,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     const mode = process.env.CP_SITE_MODE === 'public' ? 'public' : 'private';
-    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/accounting': 'accounting', '/permitting': 'permitting', '/warranty': 'warranty', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations', '/smart-land': 'smartland', '/lending': 'lending' };
+    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/accounting': 'accounting', '/permitting': 'permitting', '/warranty': 'warranty', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations', '/smart-land': 'smartland', '/lending': 'lending', '/warranty-service': 'warrantyservice' };
     if (req.method === 'GET' && path in PAGES) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'" });
       res.end(m28.renderSite(db, mode, mode === 'public' ? PAGES[path] : 'home'));
@@ -134,6 +135,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
         + '<url><loc>https://buildtokey.com/pricing</loc></url>\n'
         + '<url><loc>https://buildtokey.com/smart-land</loc></url>\n'
         + '<url><loc>https://buildtokey.com/lending</loc></url>\n'
+        + '<url><loc>https://buildtokey.com/warranty-service</loc></url>\n'
         + '</urlset>\n');
       return;
     }

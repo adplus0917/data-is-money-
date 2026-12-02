@@ -86,7 +86,11 @@ test('41 warranty & service preload: templates, calendar, claim flow, one-third 
 
     await t.test('claim flow: coverage check → approval → dispatch at the third → verified → closed', async () => {
       const tk = ok(await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-tickets`, { category: 'hvac', description: 'AC not cooling upstairs' }));
-      assert.equal((await call(O, 'POST', `/warranty-tickets/${tk.id}/decision`, { decision: 'approved' })).status, 409, 'no decision before the coverage check');
+      // Module 44 (Miguel, Dec 2 2026): the Coverage check fires AT CLAIM
+      // CREATION — so the decision gate module 41 enforces is already
+      // satisfied by the intake check, and its verdict rides on the claim.
+      assert.equal(tk.intakeCoverage?.verdict, 'covered', 'coverage ran at creation, before any dispatch');
+      assert.equal(tk.coverage?.covered, true, 'the at-creation check is the coverage record of the claim');
       const chk = ok(await call(ho.apiKey, 'POST', `/warranty-tickets/${tk.id}/coverage-check`, { asOf: '2026-09-01' }));
       assert.equal(chk.coverage.covered, true);
       assert.match(chk.coverage.component, /Systems/);

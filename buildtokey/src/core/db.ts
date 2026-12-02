@@ -349,6 +349,9 @@ CREATE TABLE IF NOT EXISTS site_orders (id TEXT PRIMARY KEY, project_id TEXT NOT
 CREATE TABLE IF NOT EXISTS certificates_of_occupancy (project_id TEXT PRIMARY KEY, json TEXT NOT NULL, recorded_at TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS co_final BEFORE UPDATE ON certificates_of_occupancy BEGIN SELECT RAISE(ABORT, 'A recorded CO is final'); END;
 CREATE TABLE IF NOT EXISTS warranty_walks (id TEXT PRIMARY KEY, home_id TEXT NOT NULL, tenant_id TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL);
+-- 44. Warranty & Service Desk: the visit chain on a claim (booked → reminder → on my way →
+-- working → evidence + owner verification → review), with cancellation backfill.
+CREATE TABLE IF NOT EXISTS warranty_visits (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, home_id TEXT NOT NULL, ticket_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 -- 32. Maintenance marketplace (G25)
 CREATE TABLE IF NOT EXISTS home_products (id TEXT PRIMARY KEY, home_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS maintenance_log (id INTEGER PRIMARY KEY AUTOINCREMENT, home_id TEXT NOT NULL, home_product_id TEXT NOT NULL, task TEXT NOT NULL, done_on TEXT NOT NULL, json TEXT NOT NULL, at TEXT NOT NULL);

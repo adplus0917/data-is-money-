@@ -8,6 +8,7 @@ function addYears(d: string, y: number) { const [a, b, c] = d.split('-').map(Num
 import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newId, now, requireFields } from '../core/http.ts';
 import { appendHomeEvent, assertTenantHasBlob, observe } from '../core/repo.ts';
 import { homeAccess } from './19-home-record.ts';
+import { enrichClaimAtIntake, ticketDetail, TROUBLESHOOT } from './44-warranty-desk.ts';
 
 function ticket(c: any) {
   const t = need(one(c.db, 'SELECT id, tenant_id, home_id, json, status FROM warranty_tickets WHERE id = ?', c.params[0]), 'Ticket');
@@ -22,11 +23,26 @@ export function mount(app: App) {
     if (!isBuilder && !isOwner) throw forbidden();
     if (c.body.photoSha256) assertTenantHasBlob(c.db, c.auth.tenantId, c.body.photoSha256);
     const id = newId('wt');
-    const data = { category: String(c.body.category).slice(0, 40), description: String(c.body.description).slice(0, 4000), photoSha256: c.body.photoSha256 ?? null, openedBy: c.auth.accountId, routedTo: 'builder', manufacturerTenantId: null, resolution: null };
+    const category = String(c.body.category).slice(0, 40);
+    // Intake fields (module 44): the homeowner's photos, the product picked
+    // from the Home Record, the issue card — and the Coverage check fires
+    // inside enrichClaimAtIntake, at creation, before any dispatch.
+    const photos = Array.isArray(c.body.photos) ? c.body.photos.slice(0, 12).map((p: any) => {
+      const sha = String(p?.sha256 ?? p ?? '');
+      assertTenantHasBlob(c.db, c.auth.tenantId, sha);
+      return { sha256: sha, name: p?.name ? String(p.name).slice(0, 120) : null };
+    }) : [];
+    const data: any = { category, description: String(c.body.description).slice(0, 4000), photoSha256: c.body.photoSha256 ?? null, openedBy: c.auth.accountId, routedTo: 'builder', manufacturerTenantId: null, resolution: null, createdAt: now(),
+      productId: c.body.productId ? String(c.body.productId) : null, photos,
+      symptom: c.body.symptom ? String(c.body.symptom).slice(0, 200) : null,
+      urgency: c.body.urgency === 'urgent' ? 'urgent' : 'routine',
+      troubleshooting: { steps: TROUBLESHOOT[category] ?? TROUBLESHOOT.general, attempts: [] as any[] } };
     run(c.db, 'INSERT INTO warranty_tickets (id, tenant_id, home_id, json, status, updated_at) VALUES (?,?,?,?,?,?)', id, home.tenant_id, home.id, JSON.stringify(data), 'open', now());
     appendHomeEvent(c.db, home.id, 'warranty_opened', { ticketId: id, category: data.category }, c.auth.accountId, isBuilder);
     observe(c.db, c.auth.tenantId, 'warranty_ticket', null, { category: data.category });
-    return { id, status: 'open', ...data };
+    const row = one(c.db, 'SELECT id, tenant_id, home_id, json, status, updated_at FROM warranty_tickets WHERE id = ?', id);
+    const enriched = enrichClaimAtIntake(c.db, home, row, c.auth.accountId);
+    return { id, status: 'open', ...enriched };
   });
 
   app.post('/warranty-tickets/:id/route', BUILDER_ROLES, (c) => {
@@ -83,5 +99,5 @@ export function mount(app: App) {
     });
   });
 
-  app.get('/warranty-tickets/:id', 'any', (c) => { const t = ticket(c); return { id: t.id, homeId: t.home_id, status: t.status, ...t.data }; });
+  app.get('/warranty-tickets/:id', 'any', (c) => { const t = ticket(c); const { home } = homeAccess(c.db, c.auth, t.home_id); return ticketDetail(c.db, c.auth, home, t); });
 }

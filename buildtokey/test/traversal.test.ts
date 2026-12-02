@@ -165,8 +165,21 @@ test('one homeowner entry carries through every plug on one lot record and one l
   ok(await call(O, 'POST', `/homes/${homeId}/owner`, { accountId: HID }));
   ok(await call(O, 'POST', `/homes/${homeId}/service-program/preload`, { closingDate: '2026-12-01' }));
   const ticket = ok(await call(HK, 'POST', `/homes/${homeId}/warranty-tickets`, { category: 'hvac', description: 'AC not cooling upstairs' }));
+  // Module 44: Coverage answered AT CREATION on this same claim, and the
+  // explained recommendation rides the same Home Record.
+  assert.equal(ticket.intakeCoverage?.verdict, 'covered', 'coverage fired at claim creation, on the traversal home');
   const coverage = ok(await call(HK, 'POST', `/warranty-tickets/${ticket.id}/coverage-check`, { asOf: '2026-12-15' }));
   assert.equal(coverage.coverage.covered, true, 'the claim checks against the home’s own warranty program');
+  const rec = ok(await call(HK, 'POST', `/warranty-tickets/${ticket.id}/coverage-recommendation`, { asOf: '2026-12-15' }));
+  assert.equal(rec.recommendation.verdict, 'approve');
+  const desk = ok(await call(HK, 'GET', `/homes/${homeId}/warranty-desk`));
+  assert.ok(desk.claims.some((x: any) => x.id === ticket.id), 'the desk reads the same claim on the same home');
+  const homeView = ok(await call(HK, 'GET', `/homes/${homeId}`));
+  assert.equal(homeView.home.project_id, pid, 'the claim’s home is the home born from the same project — one record');
+  const deskEventTypes = homeView.events.map((e: any) => e.type);
+  for (const type of ['coverage_check', 'adjudication_recommendation']) {
+    assert.ok(deskEventTypes.includes(type), `the one Home Record carries ${type}`);
+  }
 
   // ---- THE ONE-RECORD PROOF, read back from both sides of the fence. ----
   const mine = ok(await call(HK, 'GET', `/spine/lots/${lotId}`));

@@ -75,6 +75,26 @@ test('the /land tab page and the public home page are unchanged by the standalon
   const sitemap = await s.page('/sitemap.xml');
   assert.ok(sitemap.html.includes('https://buildtokey.com/smart-land'), 'sitemap lists Smart Land standalone');
   assert.ok(sitemap.html.includes('https://buildtokey.com/lending'), 'sitemap lists Lending standalone');
+  assert.ok(sitemap.html.includes('https://buildtokey.com/warranty-service'), 'sitemap lists Warranty & Service standalone');
+});
+
+test('Warranty & Service standalone: own route, both doors, the three agents, no invented pricing', async (t) => {
+  const s = await bootPublic(t);
+  const { status, html } = await s.page('/warranty-service');
+  assert.equal(status, 200);
+  assert.equal(html, renderSite(s.a.db, 'public', 'warrantyservice'), 'the route serves the standalone renderer');
+  for (const needle of ['sa-subnav', 'Warranty &amp; Service', 'href="#coverage"', 'href="#how"', 'href="#visit"', 'href="#builders"', 'href="#reviews"', 'href="#resources"',
+    'href="/app"', 'Login', 'Request service', 'id="request"', 'id="svc"',
+    'Intake', 'Coverage', 'Service Desk', 'on my way', 'Year-1 Closeout', 'final warranty walk',
+    'No service reviews yet', '4211 W Waters Ave']) {
+    assert.ok(html.includes(needle), `Warranty & Service standalone is missing: ${needle}`);
+  }
+  assert.ok(!/\$\s?\d/.test(html), 'no dollar pricing anywhere on the page');
+  assertScriptsParse(html);
+  const tab = await s.page('/warranty');
+  assert.equal(tab.status, 200);
+  assert.equal(tab.html, renderSite(s.a.db, 'public', 'warranty'), 'the /warranty tab page is unchanged');
+  assert.ok(!tab.html.includes('sa-subnav'), 'the tab page did not grow the standalone sub-nav');
 });
 
 test('Lending standalone: program-led, all sections, honest reviews, no invented rates', async (t) => {
