@@ -18,7 +18,7 @@ import { all, one, run } from '../core/db.ts';
 import { App, HttpError, bad, newId, now, requireFields } from '../core/http.ts';
 import { TIERS } from '../core/gates.ts';
 import { lookup } from './01-land.ts';
-import { listSources, type LandIntel } from './land-providers/registry.ts';
+import { censusByAddress, pickSource, type LandIntel } from './land-providers/registry.ts';
 import { evaluateForParcel, loadRulePacks, type EvalResult } from './smartland/engine.ts';
 
 export function siteConfig(db: any) {
@@ -305,7 +305,7 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
   // says "no source" — never a guess.
   // Smart Land Phase 0 (Dec 1 2026): the form lives INSIDE the Land hero, so
   // the search is on the first phone screen instead of ~800px down the page.
-  const parcelCheck = `<div class="hero-check" id="check"><h2>Check a parcel</h2><p>Enter a street address <strong>or</strong> a folio / parcel number — full or partial. The check runs against the county’s own records and the cited municipal rule packs, and returns the property’s full picture: zoning, setbacks, flood, buildable area, and what can really be built there. The live check covers Hillsborough County, Florida today.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="15507 Furlong Circle — or folio 002692…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Every fact names its source. Where no source exists yet, the report says “no source” — we never guess a rule.</p><div id="pcOut" class="pc-out" hidden></div></div>`;
+  const parcelCheck = `<div class="hero-check" id="check"><h2>Check a parcel</h2><p>Enter a street address <strong>or</strong> a folio / parcel number — full or partial. The check runs against the county’s own records and the cited municipal rule packs, and returns the property’s full picture: zoning, setbacks, flood, buildable area, and what can really be built there. The live check covers every Florida county for the parcel itself — the county property appraisers’ own records, with Hillsborough and Pasco wired to the appraiser directly and the Florida Department of Revenue’s statewide cadastral covering the rest — and FEMA flood zones nationwide. Zoning and the cited rule packs are loaded county by county and city by city, and say so where they are not in yet.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="15507 Furlong Circle — or folio 002692…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Every fact names its source. Where no source exists yet, the report says “no source” — we never guess a rule.</p><div id="pcOut" class="pc-out" hidden></div></div>`;
   const parcelScript = `<script>
 {const form=document.getElementById('pcForm'),input=document.getElementById('pcInput'),out=document.getElementById('pcOut');
 const el=(tag,text,cls)=>{const d=document.createElement(tag);if(text!=null)d.textContent=text;if(cls)d.className=cls;return d;};
@@ -390,7 +390,7 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
     pageTitle = `${a.tab} — ${cfg.brand}`;
     pageDesc = a.desc;
     pageUrl = `https://buildtokey.com${a.path}`;
-    body = `<section class="hero area-hero" style="background:${a.grad}"><span class="hero-icon">${iconSvg(a.icon)}</span><h1>${esc(a.tab)}</h1><p>${esc(a.desc)}</p><p><a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a></p>${page === 'land' ? parcelCheck : ''}</section>
+    body = `<section class="hero area-hero" style="background:${a.grad}"><span class="hero-icon">${iconSvg(a.icon)}</span><h1>${esc(a.tab)}</h1><p>${esc(a.desc)}</p><p>${page === 'land' ? '<a class="btn light-ghost" href="/contact">Contact us</a>' : '<a class="btn light" href="/pricing#start">Get started</a> <a class="btn light-ghost" href="/contact">Contact us</a>'}</p>${page === 'land' ? parcelCheck : ''}</section>
          <section class="band"><div class="points">${a.points.map(([h, p]) => `<div class="point"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band"><h2 class="band-h">Everything in ${esc(a.tab)}</h2><p class="lede catalog-lede">The real checks, documents, steps and tools in this area — the catalog grows as builders load their own sheets, checklists and prices.</p><div class="catalog">${a.items.map(([h, p]) => `<div class="cat-item"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
@@ -417,7 +417,7 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
   // Permits tab is named "Smart Path" in the strip, with the subtitle
   // "Sequence, permits, and draw schedule — the critical path"; it still
   // routes to /permitting. Labels only — every route is unchanged.
-  const nav = priv ? '' : `<div class="topbanner"><span class="tb-text">Now checking parcels live — Hillsborough County, Florida</span><a class="tb-link" href="/land#check">Check your land →</a></div><nav class="tabs" aria-label="Platform areas"><a href="/app"><img class="tab-thumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</a>${AREAS.map((a) => a.key === 'permitting' ? `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}><span class="tab-name">Smart Path</span><span class="tab-sub">Sequence, permits, and draw schedule — the critical path</span></a>` : `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>${a.key === 'design' ? '<a href="/app"><img class="tab-thumb" src="/assets/tab-lending.jpg" alt="">Lending Hub</a>' : ''}`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
+  const nav = priv ? '' : `<div class="topbanner"><span class="tb-text">Now checking parcels live — every Florida county, flood zones nationwide</span><a class="tb-link" href="/land#check">Check your land →</a></div><nav class="tabs" aria-label="Platform areas"><a href="/app"><img class="tab-thumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</a>${AREAS.map((a) => a.key === 'permitting' ? `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}><span class="tab-name">Smart Path</span><span class="tab-sub">Sequence, permits, and draw schedule — the critical path</span></a>` : `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>${a.key === 'design' ? '<a href="/app"><img class="tab-thumb" src="/assets/tab-lending.jpg" alt="">Lending Hub</a>' : ''}`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
   const util = priv ? '<a class="btn pri signin" href="/app">Sign in</a>' : `<nav class="util" aria-label="Account">${UTIL_ITEMS.map((u) => `<a href="/app">${uIcon(u.icon)}<span>${u.label}</span></a>`).join('')}</nav>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${seo}${priv ? `<title>${esc(cfg.brand)}</title>` : ''}
 <style>:root{color-scheme:light;--bg:#f6faf8;--surface:#fff;--ink:#0e2f36;--mute:#52707a;--line:#d8e8e2;--teal:#0e7c86;--sea:#2fa36b;--sky:#38a3d1;--sand:#f2e7c9}*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
@@ -555,7 +555,7 @@ ${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you 
 type Fact = { label: string; value: string | null; source?: string; note?: string };
 
 async function folioCandidates(db: any, state: string, county: string, prefix: string): Promise<Array<{ folio: string; address: string }>> {
-  const src = listSources(db, state, county).find((s) => s.layer === 'parcel');
+  const src = pickSource(db, 'parcel', state, county, null);
   if (!src?.config?.url || !src.config.idField || !src.config.addressField) return [];
   const where = `${src.config.idField} LIKE '${prefix.replace(/[^0-9]/g, '')}%'`;
   const url = `${src.config.url}?${new URLSearchParams({ where, outFields: `${src.config.idField},${src.config.addressField}`, returnGeometry: 'false', resultRecordCount: '6', f: 'json' })}`;
@@ -686,7 +686,7 @@ export function parcelReport(db: any, intel: LandIntel) {
     verdict.push(`Rule pack loaded — Coverage Tier ${smart.tier}: the ${smart.district} standards are cited from ${smart.jurisdictionName}’s code${bits.length ? ` — ${bits.join(', ')}` : ''}. The buildable area is computed only when the district’s full envelope inputs are encoded, so no envelope is invented here.`);
     for (const w of smart.warnings) verdict.push(`Needs review: ${w}`);
   } else {
-    verdict.push('We found the parcel in the county’s own records. The zoning rules for its district are not loaded yet, so the buildable area is not computed — when a rule has no source, we say so instead of guessing it.');
+    verdict.push('We found the parcel in the records named above. The zoning rules for its district are not loaded yet, so the buildable area is not computed — when a rule has no source, we say so instead of guessing it.');
   }
   if (intel.floodZone && /^(A|AE|AH|AO|V|VE)/.test(intel.floodZone)) verdict.push(`Flood zone ${intel.floodZone} is a high-risk zone — plan on flood insurance${intel.baseFloodElevationFt ? ` and a finished floor above ${intel.baseFloodElevationFt} ft elevation` : ''}.`);
   else if (intel.floodZone) verdict.push(`Flood zone ${intel.floodZone}: not a high-risk flood zone.`);
@@ -738,49 +738,53 @@ export function mount(app: App) {
   });
 
   // Public parcel check — the Land front door. One box: an address OR a folio
-  // / parcel number, full or partial. Defaults to the coverage that exists
-  // today (Hillsborough County, FL — the seeded parcel source); state/county
-  // can be named where sources are loaded. Read-only, rate-limited.
+  // / parcel number, full or partial. An ADDRESS is resolved by the U.S.
+  // Census Geocoder first (Miguel's Land Hub v1 national layer, wired in
+  // Dec 1, 2026): it names the state and county and puts the point on the
+  // map, so the check searches the RIGHT county's records — Hillsborough
+  // and Pasco from the county appraiser directly, every other Florida
+  // county from the FDOR statewide cadastral, FEMA flood nationwide.
+  // Coverage honesty: a county with no parcel source gets a plain
+  // "not covered yet" answer naming the county — never a misleading
+  // "not found" from searching the wrong county, and never silence.
+  // Read-only, rate-limited.
   app.post('/public/parcel-check', 'public', async (c) => {
     if (process.env.CP_SITE_MODE !== 'public') throw new HttpError(403, 'Parcel check opens at public launch');
     parcelRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
     const q = String(c.body.query ?? c.body.address ?? c.body.folio ?? '').trim().slice(0, 120);
     if (!q) throw bad('Enter an address or a folio number');
-    const state = String(c.body.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
-    const county = String(c.body.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
+    let state = String(c.body.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
+    let county = String(c.body.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
     const digits = q.replace(/[\s-]/g, '');
     const isFolio = /^[0-9]+$/.test(digits) && digits.length >= 3 && !/[a-zA-Z]/.test(q);
-    // Coverage honesty (Miguel, Dec 1 2026): the live check covers
-    // Hillsborough County today. An address that plainly sits in another
-    // county we have no source for (Pasco — e.g. Wesley Chapel) must get a
-    // plain "not covered yet" answer, never a misleading "not found" from
-    // searching the wrong county, and never silence.
-    const zip = /\b(\d{5})(?:-\d{4})?\b/.exec(q)?.[1] ?? '';
-    const PASCO_ZIPS = new Set(['33523', '33524', '33525', '33526', '33539', '33540', '33541', '33542', '33543', '33544', '33545', '33549', '34637', '34638', '34639', '34652', '34653', '34654', '34655', '34656', '34667', '34668', '34669', '34690', '34691', '34692']);
-    const qLower = q.toLowerCase();
-    const inPasco = PASCO_ZIPS.has(zip) || qLower.includes('wesley chapel') || /\bpasco\b/.test(qLower);
-    if (!isFolio && county === 'hillsborough' && inPasco) {
-      return { found: false, covered: false, county: 'Pasco', message: 'That address is in Pasco County. The live parcel check covers Hillsborough County today — Pasco County records are not loaded yet, so this parcel cannot be checked yet. Nothing was guessed.' };
-    }
-    // No jurisdiction source is seeded yet, so the engine cannot tell which
-    // municipality zones a point. Where a county (unincorporated) zoning layer
-    // exists, ask it directly — the layer itself decides by the point: inside
-    // a city it answers nothing, and the report keeps "no source" for zoning.
+    // Where a county (unincorporated) zoning layer exists, ask it directly
+    // when the first pass could not name the jurisdiction — the layer
+    // itself decides by the point: inside a city it answers nothing, and
+    // the report keeps "no source" for zoning.
     const withCountyZoning = async (run: (municipality?: string) => Promise<LandIntel>): Promise<LandIntel> => {
       const first = await run(undefined);
-      if (first.municipalityId || first.zoningCode || county !== 'hillsborough') return first;
+      if (first.municipalityId || first.zoningCode) return first;
       try {
-        const second = await run('hillsborough-unincorporated');
+        const second = await run(`${county}-unincorporated`);
         return second.zoningCode ? second : first;
       } catch { return first; }
     };
     if (!isFolio) {
+      // Resolve the address to its real county before searching anything.
+      let census: Awaited<ReturnType<typeof censusByAddress>> = null;
+      try { census = await censusByAddress(q); } catch { census = null; }
+      if (census) { state = census.state; county = census.county; }
       try {
-        const intel = await withCountyZoning((m) => lookup(c.db, { state, county, address: q, municipality: m }));
+        const intel = await withCountyZoning((m) => lookup(c.db, { state, county, address: q, municipality: m, point: census?.point ?? null, census }));
         return parcelReport(c.db, intel);
       } catch (e: any) {
         if (e instanceof HttpError && e.status === 404) {
-          return { found: false, covered: true, message: 'No parcel matched that address in the Hillsborough County records — the county the live check covers today. Check the address, or try the folio / parcel number. If the property is in another county, it cannot be checked yet, and we will not guess.' };
+          if (/No parcel source/i.test(e.message)) {
+            const name = census?.countyName ?? `${county} County`;
+            return { found: false, covered: false, county: name, message: `That address is in ${name}. Parcel records for that county are not loaded yet, so this parcel cannot be checked yet. Nothing was guessed.` };
+          }
+          const name = census?.countyName ?? `${county} County`;
+          return { found: false, covered: true, message: `No parcel matched that address in the ${name} records the live check covers. Check the address, or try the folio / parcel number — and we will not guess.` };
         }
         throw e;
       }
@@ -792,7 +796,7 @@ export function mount(app: App) {
       // An exact miss on a partial folio: offer the parcels that start with it.
       if (!(e instanceof HttpError) || e.status !== 404 || /No parcel source/i.test(e.message)) throw e;
       const cands = await folioCandidates(c.db, state, county, digits);
-      if (!cands.length) return { found: false, covered: true, message: 'No parcel matched that folio in the Hillsborough County records — the county the live check covers today. Check the number, or try the street address.' };
+      if (!cands.length) return { found: false, covered: true, message: 'No parcel matched that folio in the county records the live check covers. Check the number, or try the street address.' };
       if (cands.length === 1) return parcelReport(c.db, await withCountyZoning((m) => lookup(c.db, { state, county, parcelId: cands[0].folio, municipality: m })));
       return { found: false, candidates: cands, message: `More than one parcel starts with ${digits} — pick yours:` };
     }
