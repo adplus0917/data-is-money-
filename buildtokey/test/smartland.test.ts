@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.ts';
-import { setLandFetch, thinRing, type LandIntel } from '../src/modules/land-providers/registry.ts';
+import { polygonPerimeterFt, setLandFetch, thinRing, type LandIntel } from '../src/modules/land-providers/registry.ts';
 import { parcelReport } from '../src/modules/28-site.ts';
 import { evaluateForParcel, evaluatePack, findDistrict, loadRulePacks } from '../src/modules/smartland/engine.ts';
 
@@ -110,6 +110,20 @@ test('thinRing: caps vertices for display, keeps the ring closed', () => {
   assert.deepEqual(t[t.length - 1], big[big.length - 1], 'closing point kept');
   const small = [[0, 0], [1, 0], [1, 1], [0, 0]];
   assert.deepEqual(thinRing(small), small, 'small rings pass through untouched');
+});
+
+test('polygonPerimeterFt + parcelReport: the site card carries the perimeter from the full ring', () => {
+  // A ~205 × 206 ft rectangle at Tampa latitude: perimeter ≈ 2×(205+206).
+  const ring = [[-82.46, 27.95], [-82.45938, 27.95], [-82.45938, 27.95057], [-82.46, 27.95057], [-82.46, 27.95]];
+  const p = polygonPerimeterFt(ring);
+  assert.ok(p > 800 && p < 845, `perimeter from the county ring, got ${p}`);
+  const dir = mkdtempSync(join(tmpdir(), 'cph-sl-'));
+  const a = createApp({ dbPath: join(dir, 'db'), blobDir: join(dir, 'b'), adminKey: 'test-admin-key-0123456789' });
+  const withPer: any = parcelReport(a.db, { ...furlongIntel, lotPerimeterFt: 824 });
+  const fact = withPer.facts.find((x: any) => x.label === 'Perimeter');
+  assert.ok(fact && /824 ft/.test(fact.value), 'perimeter fact on the card when the ring produced one');
+  const without: any = parcelReport(a.db, furlongIntel);
+  assert.ok(!without.facts.some((x: any) => x.label === 'Perimeter'), 'no perimeter fact — and no invented one — when no geometry came back');
 });
 
 test('parcelReport: contract kept, tier + cited facts gained', () => {

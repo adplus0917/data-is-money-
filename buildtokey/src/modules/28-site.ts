@@ -1342,6 +1342,11 @@ export function parcelReport(db: any, intel: LandIntel) {
     value: intel.lotAreaSqFt ? `${num(Math.round(intel.lotAreaSqFt))} sq ft (${(intel.lotAreaSqFt / 43560).toFixed(2)} acres)${intel.lotWidthFt && intel.lotDepthFt ? ` — about ${intel.lotWidthFt} × ${intel.lotDepthFt} ft` : ''}` : null,
     source: layer('parcel')?.source ?? undefined, note: 'The county record does not carry the lot size for this parcel.',
   });
+  // Perimeter (Miguel, Dec 2 2026 — the LandTech-pattern site card carries
+  // lot area AND perimeter): computed server-side from the FULL county
+  // ring, the same geometry the lot size comes from — never measured from
+  // the thinned ring the map draws, and never a width×depth rectangle.
+  if (intel.lotPerimeterFt) facts.push({ label: 'Perimeter', value: `${num(intel.lotPerimeterFt)} ft — the parcel outline, from the county geometry`, source: layer('parcel')?.source ?? undefined });
   if (intel.zoningCode) facts.push({ label: 'Zoning', value: intel.zoningCode + (intel.zoningAllowsSingleFamilyHint ? ' — single-family homes are typical in this district' : ''), source: layer('zoning')?.source ?? undefined });
   else facts.push({ label: 'Zoning', value: null, note: 'No zoning source answered for this parcel’s jurisdiction yet — for example, inside a city whose zoning layer is not loaded.' });
 

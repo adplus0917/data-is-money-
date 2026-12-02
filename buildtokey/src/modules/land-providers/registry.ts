@@ -48,6 +48,7 @@ export interface LandIntel {
   state: string; county: string;
   parcelId: string; address: string; mailingCity: string | null;
   lotAreaSqFt: number | null; lotWidthFt: number | null; lotDepthFt: number | null; centroid: { lon: number; lat: number } | null;
+  lotPerimeterFt?: number | null;         // the parcel outline's length, computed from the FULL ring like the area; null when the source returned no geometry
   parcelRing?: number[][] | null;         // the parcel polygon's outer ring ([lon,lat], WGS84) as returned by the parcel source, thinned for display; null when the source returned no geometry. Area/dims are always computed from the FULL ring — this field is for drawing the parcel, never for measuring it.
   municipalityId: string | null;          // from the jurisdiction layer; null = a person must pick
   zoningCode: string | null; zoningSourceMunicipality: string | null; zoningAllowsSingleFamilyHint: boolean | null;
@@ -160,6 +161,20 @@ export function polygonAreaSqFt(ring: number[][]): number {
   let a = 0;
   for (let i = 0; i + 1 < ring.length; i++) a += ring[i][0] * kx * (ring[i + 1][1] * ky) - ring[i + 1][0] * kx * (ring[i][1] * ky);
   return Math.abs(a) / 2;
+}
+// The outline's length from the same full ring and the same local
+// projection as the area — the LandTech-pattern site card carries lot area
+// AND perimeter, and both must come from the county's own geometry, never
+// from the thinned display ring and never from a width×depth rectangle.
+export function polygonPerimeterFt(ring: number[][]): number {
+  const lat0 = (ring.reduce((s, p) => s + p[1], 0) / ring.length) * (Math.PI / 180);
+  const kx = 365220 * Math.cos(lat0), ky = 364320;
+  let p = 0;
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const dx = (ring[i + 1][0] - ring[i][0]) * kx, dy = (ring[i + 1][1] - ring[i][1]) * ky;
+    p += Math.hypot(dx, dy);
+  }
+  return p;
 }
 // Display thinning for the parcel ring: county polygons can carry thousands
 // of vertices; the map only needs the shape. Stride-sample to at most `max`
@@ -462,6 +477,7 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
     parcelId: String(a[idF!] ?? ''), address: String(a[addrF!] ?? ''), mailingCity: cityF ? (a[cityF] ?? null) : null,
     lotAreaSqFt: ring?.length ? Math.round(polygonAreaSqFt(ring)) : (areaF && typeof a[areaF] === 'number' ? a[areaF] : null),
     lotWidthFt: dims ? Math.round(dims.w) : null, lotDepthFt: dims ? Math.round(dims.d) : null, centroid: pt,
+    lotPerimeterFt: ring?.length ? Math.round(polygonPerimeterFt(ring)) : null,
     parcelRing: ring?.length ? thinRing(ring) : null,
     municipalityId: municipality,
     zoningCode, zoningSourceMunicipality: zoningSrc?.municipality ?? null,
