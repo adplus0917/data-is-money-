@@ -227,83 +227,124 @@ function welcomeView() {
     <div class="offer"><b>Lenders</b><span class="cap" style="margin:0">Draws released against verified work, with the schedule and the reasons in plain view. This door is the proof view — the same true costs the builder and the homeowner see.</span>${role === 'lender' ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="loans">Enter — open my loans</button></p>' : '<p class="cap" style="margin:8px 0 0">The lender’s door — this is what the lender sees when they sign in.</p>'}</div>
   </div></section>
   ${role === 'homeowner' ? `<section class="panel"><h2>Building on your own lot?</h2>
-  <p class="cap">If you already have your lot and you are ready to build in the next 30 days, start your home here. Three quick questions — your budget and how you want to pay — then we check your lot in Smart Land, with your answers carried with you.</p>
-  <p class="row"><button type="button" class="pri" data-tab="intake">Start your home — the 30-day path</button></p></section>` : ''}
+  <p class="cap">If you already have your lot, start your home here. Pick when you want to build — the next 30 days, 60 days or 90 days — answer the budget and how-you-pay questions, then we check your lot in Smart Land, with your answers carried with you.</p>
+  <p class="row"><button type="button" class="pri" data-tab="intake">Start your home</button></p></section>` : ''}
   <section class="panel"><h2>Meet the Brain</h2>
   <p class="cap">Every BuildToKey project carries the Brain — the AI that works the whole platform. It learns from every photo, upload and outcome, proposes changes together with their price effect — and never sets a price. You will find it beside your project in the design view, ready to answer questions about the job.</p></section>
   </main></div>`;
 }
 
-// ---------- Homeowner intake: the 30-day path (Miguel, Dec 1 2026) ----------
+// ---------- Homeowner intake: the 30 / 60 / 90-day paths (Miguel, Dec 1 2026) ----------
 // Has-a-lot side only. Order per Miguel's correction: budget + how you pay
 // come BEFORE Smart Land, and the answers carry forward onto the land check.
-// Cash: proof of funds first, then the land; at the match, if the desired
-// build is more than the proven cash the flow STOPS with three ways forward
-// (raise more capital / another proof-of-funds letter / ask for a loan).
-// Loan: the choice is saved; the loan steps themselves are designed next —
-// nothing is sent to any lender and the lender channel stays off.
+// 60/90 days open with the no-pressure choice (start now, or wait — a wait
+// saves the intake and ends politely). Cash: proof of funds, its total is
+// the cap. Loan: has-a-lender uploads the pre-approval letter (its amount
+// is the cap, exactly like cash); needs-a-lender is a HARD STOP — nothing
+// continues until the letter is uploaded, and nobody is routed to a lender.
+// At the match, a desired build above the cap STOPS the flow with three
+// ways forward per branch.
 const HI_RANGES = [['100-400', '$100K – $400K'], ['400-750', '$400K – $750K'], ['750-1000', '$750K – $1M'], ['1000-2000', '$1M – $2M'], ['2000-4000', '$2M – $4M'], ['4000-8000', '$4M – $8M'], ['8000-plus', 'Over $8M']];
 function intakeView() {
   const rec = S.homeIntake || { intake: null, carried: null, match: null };
   const i = rec.intake;
   const carried = i ? `<div class="cards" style="margin-bottom:12px">
+    ${i.timeline ? `<div class="offer"><b>Building</b><span class="cap" style="margin:0">${i.timeline === '30d' ? 'In the next 30 days' : i.timeline === '60d' ? 'In 60 days' : 'In 90 days'}${i.startChoice === 'wait' ? ' — waiting to start' : ''}</span></div>` : ''}
     ${i.budgetRangeId ? `<div class="offer"><b>Budget</b><span class="cap" style="margin:0">${esc((HI_RANGES.find(([id]) => id === i.budgetRangeId) || [])[1] || i.budgetRangeId)}</span></div>` : ''}
-    ${i.payment ? `<div class="offer"><b>Paying</b><span class="cap" style="margin:0">${i.payment === 'cash' ? 'Cash' : 'Loan'}</span></div>` : ''}
+    ${i.payment ? `<div class="offer"><b>Paying</b><span class="cap" style="margin:0">${i.payment === 'cash' ? 'Cash' : 'Loan' + (i.lenderStatus === 'has_lender' ? ' — has a lender' : i.lenderStatus === 'needs_lender' ? ' — needs a lender' : '')}</span></div>` : ''}
     ${i.payment === 'cash' && rec.carried?.proof ? `<div class="offer"><b>Proof of funds</b><span class="cap" style="margin:0">${esc(money(rec.carried.proof.totalCents))} proven${rec.carried.proof.covered === false ? ` — below the ${esc(money(rec.carried.proof.floorCents))} floor of your picked range` : ''}</span></div>` : ''}
+    ${i.payment === 'loan' && rec.carried?.preApproval ? `<div class="offer"><b>Pre-approved</b><span class="cap" style="margin:0">${rec.carried.preApproval.totalCents ? esc(money(rec.carried.preApproval.totalCents)) + ' on the letter' : 'No letter uploaded yet'}</span></div>` : ''}
     ${i.landReport?.found ? `<div class="offer"><b>Lot checked</b><span class="cap" style="margin:0">${esc(i.landReport.parcel?.address || i.landQuery || '')}</span></div>` : ''}
   </div>` : '';
   const head = `<div class="wrap"><main class="full"><section class="panel"><h2>Start your home</h2>
-  <p class="cap">The 30-day path for homeowners who already have their lot. Your answers are saved and go with you to the land — nothing is asked twice.</p>${carried}${S.intakeNote ? `<p class="cap" role="status">${esc(S.intakeNote)}</p>` : ''}`;
+  <p class="cap">For homeowners who already have their lot. Your answers are saved and go with you to the land — nothing is asked twice.</p>${carried}${S.intakeNote ? `<p class="cap" role="status">${esc(S.intakeNote)}</p>` : ''}`;
   const tail = `</section></main></div>`;
-  const step = S.intakeStep || (!i || i.ownsLand === null ? 'lot' : i.ownsLand === false ? 'looking' : !i.timeline ? 'timing' : !i.budgetRangeId ? 'budget' : !i.payment ? 'pay' : i.payment === 'loan' ? 'loan' : !i.landReport ? 'proof' : 'match');
+  const later = i && (i.timeline === '60d' || i.timeline === '90d');
+  const step = S.intakeStep || (!i || i.ownsLand === null ? 'lot' : i.ownsLand === false ? 'looking' : !i.timeline ? 'timing'
+    : later && !i.startChoice ? 'startchoice' : later && i.startChoice === 'wait' ? 'waiting'
+    : !i.budgetRangeId ? 'budget' : !i.payment ? 'pay'
+    : i.payment === 'loan' && !i.lenderStatus ? 'lenderq'
+    : i.payment === 'loan' && !(rec.carried?.preApproval?.totalCents > 0) ? 'letter'
+    : !i.landReport ? 'funds' : 'match');
   if (step === 'lot') return head + `<h3>Do you already have the lot, or are you looking for a lot to build?</h3>
     <p class="row"><button type="button" class="pri" data-hi="lot-yes">I already have the lot</button><button type="button" data-hi="lot-no">I’m looking for a lot</button></p>` + tail;
   if (step === 'looking') return head + `<h3>You’re looking for a lot</h3>
     <p class="cap">That side of the path is being built next. For now, this path covers homeowners who already have their lot.</p>
     <p class="row"><button type="button" data-hi-step="lot">Back</button></p>` + tail;
   if (step === 'timing') return head + `<h3>What are you looking to do — when are you looking to build?</h3>
-    <p class="row"><button type="button" class="pri" data-hi="timing-30">In the next 30 days</button></p>
-    <p class="cap">The 90-day, 3-month and 6-month paths are being finished separately — this path is the ready-now one.</p>` + tail;
+    <p class="row"><button type="button" class="pri" data-hi-timing="30d">In the next 30 days</button><button type="button" class="pri" data-hi-timing="60d">In 60 days</button><button type="button" class="pri" data-hi-timing="90d">In 90 days</button></p>` + tail;
+  if (step === 'startchoice') {
+    const days = i.timeline === '90d' ? '90 days' : '60 days';
+    return head + `<h3>Would you like to start now, or would you like to wait?</h3>
+    ${i.timeline === '90d' ? `<p class="cap">Would you like to go over what product is best for you, or would you like to wait until you get closer? No pressure — you choose.</p>` : `<p class="cap">You’re building in ${days}. You can start the process now, or wait until you get closer — you choose, no pressure.</p>`}
+    <p class="row"><button type="button" class="pri" data-hi="start-now">Start now</button><button type="button" data-hi="start-wait">I’ll wait</button></p>` + tail;
+  }
+  if (step === 'waiting') return head + `<h3>Saved — we’ll be here when you’re ready</h3>
+    <p class="cap">Your answers are saved. Nothing moves forward until you start — no lot check, no funding steps. Come back any time and pick up right here.</p>
+    <p class="row"><button type="button" class="pri" data-hi="start-now">Start now instead</button></p>` + tail;
   if (step === 'budget') return head + `<h3>Do you have a budget?</h3><p class="cap">What is your budget? Pick the range that fits — it goes with you to the land, so what we show you there fits what you can spend.</p>
     <div class="cards">${HI_RANGES.map(([id, label]) => `<button type="button" class="card" data-hirange="${id}"><b>${esc(label)}</b></button>`).join('')}</div>` + tail;
   if (step === 'pay') return head + `<h3>How do you want to pay?</h3>
     <p class="row"><button type="button" class="pri" data-hi="pay-cash">Cash</button><button type="button" class="pri" data-hi="pay-loan">Loan</button></p>` + tail;
-  if (step === 'loan') return head + `<h3>You picked Loan</h3>
-    <p class="cap">Your choice is saved on your intake, with your budget range. The loan steps are being designed next — nothing is sent to any lender from here. When they open, this is where you will be pre-qualified before picking a house, and the amount you qualify for will set the size of the house.</p>
-    <p class="row"><button type="button" data-hi-step="pay">Change how I pay</button></p>` + tail;
-  if (step === 'proof') {
+  if (step === 'lenderq') return head + `<h3>Do you have a lender, or do you need a lender?</h3>
+    <p class="row"><button type="button" class="pri" data-hi="lender-has">I have a lender</button><button type="button" data-hi="lender-needs">I need a lender</button></p>` + tail;
+  if (step === 'letter') {
+    const stop = i.lenderStatus === 'needs_lender' && !(rec.carried?.preApproval?.totalCents > 0);
+    return head + `${stop ? `<div class="panel" style="border:2px solid var(--bad,#b3261e)" role="alert"><h3>Stop — the pre-approval letter comes first</h3>
+    <p>You cannot do anything until you get the proof from a lender and the pre-approved letter. No lot check, no match, no builder until the letter is here. Your intake is saved in this waiting state — when you have the letter, upload it here and the path resumes at this step.</p></div>` : `<h3>Your pre-approval letter</h3>
+    <p class="cap">Upload the pre-approval letter from your lender and enter the amount it approves. That amount is your cap — it goes with you to the land, and you can build up to only whatever the letter says.</p>`}
+    <div class="grid2"><div><label for="hi-amt">Pre-approved amount ($)</label><input id="hi-amt" inputmode="numeric" placeholder="750,000"></div>
+    <div><label for="hi-file">Pre-approval letter</label><input id="hi-file" type="file"></div></div>
+    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiPreUpload">Upload pre-approval letter</button></p>` + tail;
+  }
+  if (step === 'funds') {
+    const isLoan = i.payment === 'loan';
     const proof = rec.carried?.proof;
-    return head + `<h3>Proof of funds</h3>
-    <p class="cap">You’re paying cash. Upload your proof-of-funds letter and enter the amount it shows. It has to cover the budget range you picked${proof?.floorCents ? ` — the floor of your range is ${esc(money(proof.floorCents))}` : ''}.</p>
+    const letters = isLoan ? i.preApprovals : i.proofs;
+    return head + `<h3>${isLoan ? 'Your pre-approval' : 'Proof of funds'}</h3>
+    ${isLoan ? `<ul class="why">${(letters || []).map((p) => `<li>${esc(p.fileName)} — ${esc(money(p.amountCents))} (uploaded ${esc(String(p.uploadedAt).slice(0, 10))})</li>`).join('')}</ul>
+    <p class="cap">Pre-approved: <b>${esc(money(rec.carried.preApproval.totalCents))}</b> — that is your cap at the land. You can also add cash of your own: upload a proof-of-funds letter and it adds to what you can build.</p>
+    <div class="grid2"><div><label for="hi-amt">Amount the letter shows ($)</label><input id="hi-amt" inputmode="numeric" placeholder="100,000"></div>
+    <div><label for="hi-file">Proof-of-funds letter (your cash)</label><input id="hi-file" type="file"></div></div>
+    <p class="row" style="margin-top:10px"><button type="button" id="hiProofUpload">Add proof of funds</button></p>`
+    : `<p class="cap">You’re paying cash. Upload your proof-of-funds letter and enter the amount it shows. It has to cover the budget range you picked${proof?.floorCents ? ` — the floor of your range is ${esc(money(proof.floorCents))}` : ''}.</p>
     ${i.proofs?.length ? `<ul class="why">${i.proofs.map((p) => `<li>${esc(p.fileName)} — ${esc(money(p.amountCents))} (uploaded ${esc(String(p.uploadedAt).slice(0, 10))})</li>`).join('')}</ul><p class="cap">Proven so far: <b>${esc(money(proof?.totalCents ?? 0))}</b>${proof?.covered ? ' — covers your picked range.' : proof ? ` — ${esc(money(proof.shortByCents))} short of your range’s floor. You can upload another letter, or adjust your range.` : ''}</p>` : ''}
     <div class="grid2"><div><label for="hi-amt">Amount the letter shows ($)</label><input id="hi-amt" inputmode="numeric" placeholder="750,000"></div>
     <div><label for="hi-file">Proof-of-funds letter</label><input id="hi-file" type="file"></div></div>
-    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiProofUpload">Upload proof of funds</button></p>
+    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiProofUpload">Upload proof of funds</button></p>`}
     <h3 style="margin-top:18px">Now let’s check your lot</h3>
-    <p class="cap">Your budget, your cash and your proof go with you to Smart Land.</p>
+    <p class="cap">Your budget and ${isLoan ? 'your pre-approval' : 'your cash and your proof'} go with you to Smart Land.</p>
     <div class="grid2"><div><label for="hi-q">Lot address or folio / parcel number</label><input id="hi-q" placeholder="e.g. 4422 W Euclid Ave"></div></div>
     <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiLandCheck">Check my lot — Smart Land</button></p>` + tail;
   }
   // step === 'match'
   const r = i.landReport;
   const m = rec.match || {};
+  const isLoan = i.payment === 'loan';
+  const capLabel = isLoan ? 'pre-approved' : 'proven cash';
   const facts = r?.found ? `<ul class="why">${(r.facts || []).filter((f) => f.value).map((f) => `<li><b>${esc(f.label)}:</b> ${esc(f.value)}</li>`).join('')}</ul>
-    ${r.buildable ? `<p class="cap">After the setbacks and the coverage cap, this lot can hold a home of about <b>${Number(r.buildable.maxHomeSqFt).toLocaleString('en-US')} sq ft</b> (largest footprint about ${Number(r.buildable.maxFootprintSqFt).toLocaleString('en-US')} sq ft).</p>` : `<p class="cap">${esc((r.verdict || [])[0] || '')}</p>`}` : `<p class="cap">${esc(r?.message || 'No parcel matched.')}</p><p class="row"><button type="button" data-hi-step="proof">Try the lot again</button></p>`;
+    ${r.buildable ? `<p class="cap">After the setbacks and the coverage cap, this lot can hold a home of about <b>${Number(r.buildable.maxHomeSqFt).toLocaleString('en-US')} sq ft</b> (largest footprint about ${Number(r.buildable.maxFootprintSqFt).toLocaleString('en-US')} sq ft).</p>` : `<p class="cap">${esc((r.verdict || [])[0] || '')}</p>`}` : `<p class="cap">${esc(r?.message || 'No parcel matched.')}</p><p class="row"><button type="button" data-hi-step="funds">Try the lot again</button></p>`;
   let outcome = '';
   if (r?.found && i.desiredBuildCents === null) outcome = `<h3 style="margin-top:16px">What do you want to build?</h3>
-    <p class="cap">Enter the build you have in mind, in dollars. We compare it with the cash you have proven — your numbers, nobody else’s.</p>
+    <p class="cap">Enter the build you have in mind, in dollars. We compare it with your ${capLabel} cap — your numbers, nobody else’s.</p>
     <div class="grid2"><div><label for="hi-desired">Desired build ($)</label><input id="hi-desired" inputmode="numeric" placeholder="2,000,000"></div></div>
     <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiDesired">See what I can build</button></p>`;
+  else if (r?.found && m.stopped && isLoan) outcome = `<div class="panel" style="border:2px solid var(--bad,#b3261e);margin-top:16px" role="alert"><h3>Stop — the build is more than your pre-approval</h3>
+    <p>You want to build <b>${esc(money(m.desiredCents))}</b>, and your cap is <b>${esc(money(m.capCents))}</b> (pre-approved ${esc(money(m.preApprovedCents))}${m.provenCashCents ? ` + your proven cash ${esc(money(m.provenCashCents))}` : ''}) — a shortfall of <b>${esc(money(m.shortfallCents))}</b>. The flow stops here: no builder matching until the gap is closed one of these three ways:</p>
+    <ol class="why"><li><b>Get the pre-approval increased</b> — ask your lender for a higher letter and upload it here; letters add up.</li>
+    <li><b>Add cash / proof of funds</b> — your own proven cash adds to the cap.</li>
+    <li><b>Reduce the build</b> — bring the desired build within the cap.</li></ol>
+    <p class="row"><button type="button" data-hi-step="letter">Upload a higher pre-approval letter</button><button type="button" data-hi-step="funds">Add proof of funds</button><button type="button" data-hi="reduce">Reduce the build</button></p></div>`;
   else if (r?.found && m.stopped) outcome = `<div class="panel" style="border:2px solid var(--bad,#b3261e);margin-top:16px" role="alert"><h3>Stop — the build is more than the cash proven</h3>
     <p>You want to build <b>${esc(money(m.desiredCents))}</b>, and the cash you have proven is <b>${esc(money(m.provenCashCents))}</b> — a shortfall of <b>${esc(money(m.shortfallCents))}</b>. The flow stops here: no builder matching until the gap is closed one of these three ways:</p>
     <ol class="why"><li><b>Raise more capital</b> — when the capital is raised, upload the new proof and the proven total grows.</li>
     <li><b>Show another proof-of-funds letter</b> — letters add up; the stop clears when the total covers the build.</li>
     <li><b>Ask for a loan to be approved</b> — switch this intake to the loan path.</li></ol>
-    <p class="row"><button type="button" data-hi="raise">Raise more capital</button><button type="button" data-hi-step="proof">Show another proof-of-funds letter</button><button type="button" data-hi="pay-loan">Ask for a loan</button></p></div>`;
+    <p class="row"><button type="button" data-hi="raise">Raise more capital</button><button type="button" data-hi-step="funds">Show another proof-of-funds letter</button><button type="button" data-hi="pay-loan">Ask for a loan</button></p></div>`;
   else if (r?.found) outcome = `<h3 style="margin-top:16px">What you can build</h3>
-    <p class="cap">Paying cash, you can build up to your proven <b>${esc(money(m.provenCashCents))}</b> — your desired build of ${esc(money(m.desiredCents))} fits inside it${r.buildable ? `, and this lot can hold about ${Number(r.buildable.maxHomeSqFt).toLocaleString('en-US')} sq ft` : ''}. You could also use that cash as a deposit with a loan — <button type="button" data-hi="pay-loan">switch to the loan path</button> any time.</p>
-    <p class="cap">Your intake is complete: lot checked, budget carried, cash proven. Builder matching is the next step of the path.</p>
-    <p class="row"><button type="button" data-hi-step="proof">Update proof or lot</button></p>`;
+    <p class="cap">${isLoan ? `With your pre-approval${m.provenCashCents ? ' and your proven cash' : ''}, you can build up to <b>${esc(money(m.capCents))}</b>` : `Paying cash, you can build up to your proven <b>${esc(money(m.provenCashCents))}</b>`} — your desired build of ${esc(money(m.desiredCents))} fits inside it${r.buildable ? `, and this lot can hold about ${Number(r.buildable.maxHomeSqFt).toLocaleString('en-US')} sq ft` : ''}.${isLoan ? '' : ` You could also use that cash as a deposit with a loan — <button type="button" data-hi="pay-loan">switch to the loan path</button> any time.`}</p>
+    <p class="cap">Your intake is complete: lot checked, budget carried, ${isLoan ? 'pre-approval on file' : 'cash proven'}. Builder matching is the next step of the path.</p>
+    <p class="row"><button type="button" data-hi-step="funds">Update funds or lot</button></p>`;
   return head + `<h3>Your lot — Smart Land</h3>${facts}${outcome}` + tail;
 }
 
@@ -793,14 +834,30 @@ document.addEventListener('click', async (ev) => {
     // Homeowner intake (30-day path) actions.
     if (b.dataset.hiStep) { S.intakeStep = b.dataset.hiStep; S.intakeNote = ''; return render(); }
     if (b.dataset.hirange) { S.homeIntake = await api('POST', '/home-intake', { budgetRangeId: b.dataset.hirange }); S.intakeStep = null; return render(); }
+    if (b.dataset.hiTiming) { S.homeIntake = await api('POST', '/home-intake', { timeline: b.dataset.hiTiming }); S.intakeStep = null; if (b.dataset.hiTiming === '30d') S.intakeNote = 'Let’s check your lot — first, three quick questions.'; return render(); }
     if (b.dataset.hi) {
       const a = b.dataset.hi;
       if (a === 'lot-yes') { S.homeIntake = await api('POST', '/home-intake', { ownsLand: true }); S.intakeStep = null; }
       if (a === 'lot-no') { S.homeIntake = await api('POST', '/home-intake', { ownsLand: false }); S.intakeStep = null; }
-      if (a === 'timing-30') { S.homeIntake = await api('POST', '/home-intake', { timeline: '30d' }); S.intakeStep = null; S.intakeNote = 'Let’s check your lot — first, three quick questions.'; }
+      if (a === 'start-now') { S.homeIntake = await api('POST', '/home-intake', { startChoice: 'now' }); S.intakeStep = null; }
+      if (a === 'start-wait') { S.homeIntake = await api('POST', '/home-intake', { startChoice: 'wait' }); S.intakeStep = null; }
       if (a === 'pay-cash') { S.homeIntake = await api('POST', '/home-intake', { payment: 'cash' }); S.intakeStep = null; }
       if (a === 'pay-loan') { S.homeIntake = await api('POST', '/home-intake', { payment: 'loan' }); S.intakeStep = null; }
-      if (a === 'raise') { S.intakeNote = 'When the capital is raised, upload the new proof-of-funds letter — proofs add up, and the stop clears when the proven total covers the build.'; S.intakeStep = 'proof'; }
+      if (a === 'lender-has') { S.homeIntake = await api('POST', '/home-intake', { lenderStatus: 'has_lender' }); S.intakeStep = null; }
+      if (a === 'lender-needs') { S.homeIntake = await api('POST', '/home-intake', { lenderStatus: 'needs_lender' }); S.intakeStep = null; }
+      if (a === 'reduce') { S.homeIntake = await api('POST', '/home-intake', { desiredBuildCents: null }); S.intakeStep = null; }
+      if (a === 'raise') { S.intakeNote = 'When the capital is raised, upload the new proof-of-funds letter — proofs add up, and the stop clears when the proven total covers the build.'; S.intakeStep = 'funds'; }
+      return render();
+    }
+    if (b.id === 'hiPreUpload') {
+      const f = $('hi-file').files[0]; const amt = cents($('hi-amt').value);
+      if (!f) { S.msg = 'Pick the pre-approval letter file.'; return render(); }
+      if (!amt) { S.msg = 'Enter the pre-approved amount on the letter.'; return render(); }
+      const up = await fetch('/api/v1/files', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': f.type || 'application/octet-stream', 'x-file-name': f.name }, body: f });
+      const fj = await up.json(); if (!up.ok) throw new Error(fj.error || 'Upload failed');
+      S.homeIntake = await api('POST', '/home-intake/preapproval', { sha256: fj.sha256, fileName: f.name, amountCents: amt });
+      S.intakeStep = null;
+      S.intakeNote = 'Letter saved — its amount is your cap, and it goes with you to the land.';
       return render();
     }
     if (b.id === 'hiProofUpload') {
