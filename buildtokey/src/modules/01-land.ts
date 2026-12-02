@@ -6,13 +6,13 @@ import { one, tx, run, type DB } from '../core/db.ts';
 import { App, BUILDER_ROLES, bad, need, now, requireFields } from '../core/http.ts';
 import { loadParcel, type ParcelRecord, type ZoningDistrict } from '../core/repo.ts';
 import { HttpError } from '../core/http.ts';
-import { LAYERS, NoSourceError, SourceDownError, addSource, coverage, landIntel, listSources, markVerified, type LandIntel } from './land-providers/registry.ts';
+import { LAYERS, NoSourceError, SourceDownError, addSource, coverage, landIntel, listSources, markVerified, type CensusPlace, type LandIntel } from './land-providers/registry.ts';
 
-export async function lookup(db: DB, b: { state?: string; county?: string; parcelId?: string; folio?: string; address?: string; municipality?: string }): Promise<LandIntel> {
+export async function lookup(db: DB, b: { state?: string; county?: string; parcelId?: string; folio?: string; address?: string; municipality?: string; point?: { lon: number; lat: number } | null; census?: CensusPlace | null }): Promise<LandIntel> {
   if (!b.state || !b.county) throw bad('state and county are required (e.g. FL, hillsborough)');
   let intel: LandIntel | null;
   try {
-    intel = await landIntel(db, { state: b.state, county: b.county, parcelId: b.parcelId ?? b.folio, address: b.address, municipality: b.municipality ?? null });
+    intel = await landIntel(db, { state: b.state, county: b.county, parcelId: b.parcelId ?? b.folio, address: b.address, municipality: b.municipality ?? null, point: b.point ?? null, census: b.census ?? null });
   } catch (e: any) {
     if (e instanceof NoSourceError) throw new HttpError(404, e.message);
     if (e instanceof SourceDownError) throw new HttpError(502, `Parcel source unavailable: ${e.message} — nothing was guessed`);
