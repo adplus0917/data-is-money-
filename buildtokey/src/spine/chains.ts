@@ -14,7 +14,7 @@ import { capCents, evaluateMatch, type HomeIntake } from '../modules/40-home-int
 import { setTaskVerifiedProgress, scheduleOf } from '../modules/11-schedule.ts';
 import { inspectionGate } from '../modules/24-inspections.ts';
 import { watch } from '../modules/25-liens.ts';
-import { appendEvent, createLot, ensureLotForProject, evaluateStall, lockReferenceSet, lotByAccount, saveLot, writeVerified } from './store.ts';
+import { appendEvent, createLot, ensureLotForProject, evaluateStall, getLot, lockReferenceSet, lotByAccount, saveLot, writeVerified } from './store.ts';
 import { requireUserCostPerSqFt } from './gates.ts';
 import type { Cap, DrawLineVerdict, Envelope, LotRecord, ReferenceSet, VerifiedFlag, VerifiedPct } from './types.ts';
 
@@ -289,4 +289,54 @@ export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string
     ],
     move, drawCap, billingCap,
   };
+}
+
+// ---------------- THE VERIFICATION BRIDGE (other side, §2.4: 31→13→23) ----------------
+// Pinned sub evidence (piece 2) enters the SAME verify loop: 13 QC +
+// reference-set match (store.ts begin/reviewSubEvidence) → this service,
+// acting as 23, writes the verified % — the ONLY writer (writeVerified).
+// Verified % for the task = matched pinned submissions / all pinned
+// submissions for that task. Unreviewed pinned evidence (received / in_qc)
+// blocks the run: nothing verifies on half-checked proof. A mismatch_flagged
+// submission rides the verified record as the 'mismatch' flag, which — like
+// every flag in verifyMovePay — blocks the schedule move. The schedule
+// auto-moves from the verified % only when a schedule with that task exists
+// on the project; otherwise the % still lands on the lot record (the number
+// the sub's My Jobs and the homeowner headline both read).
+export function verifyFromSubEvidence(c: Ctx, lotId: string, body: { taskKey: string }) {
+  const taskKey = String(body?.taskKey ?? '');
+  if (!taskKey) throw new HttpError(400, 'taskKey is required — verified progress is per schedule task');
+  const lot = getLot(c.db, lotId);
+  if (!lot || (!c.auth.isAdmin && lot.tenantId !== c.auth.tenantId)) throw new HttpError(404, 'Lot record not found');
+  if (!lot.referenceSet) throw new HttpError(409, 'reference_set_not_locked — the reference set locks at permit issuance; sub evidence matches against that set and nothing verifies against an unlocked set');
+  const pinned = (lot.evidence ?? []).filter((e) => e.taskKey === taskKey && e.pinStatus === 'pinned');
+  if (!pinned.length) throw new HttpError(409, 'no_pinned_sub_evidence — no GPS-pinned sub submission on this task. Uploads without the lot pin are not evidence and can never verify.');
+  const pending = pinned.filter((e) => e.outcome === 'received' || e.outcome === 'in_qc');
+  if (pending.length) throw new HttpError(409, `qc_pending — ${pending.length} pinned submission(s) on this task have not completed QC / the reference-set match yet`);
+  const matched = pinned.filter((e) => e.outcome === 'matched');
+  const mismatched = pinned.filter((e) => e.outcome === 'mismatch_flagged');
+  const pct = Math.round((matched.length / pinned.length) * 100);
+  const flags: VerifiedFlag[] = mismatched.length ? ['mismatch'] : [];
+  const vp: VerifiedPct = { stage: taskKey, pct, evidenceRefs: matched.map((e) => e.ref), flags, updatedAt: now() };
+  let move: { moved: boolean; finishedNow: boolean; finish: string | null; reason: string } = { moved: false, finishedNow: false, finish: null, reason: 'no_schedule' };
+  tx(c.db, () => {
+    writeVerified(c.db, lot, vp);
+    appendEvent(c.db, { type: 'verified', lotId: lot.id, stage: taskKey, pct, flags }, c.auth.accountId);
+    if (lot.stage !== 'warranty' && lot.stage !== 'record') lot.stage = 'verify';
+    saveLot(c.db, lot);
+    if (flags.length) {
+      move = { moved: false, finishedNow: false, finish: null, reason: `flags:${flags.join(',')}` };
+    } else if (lot.projectId) {
+      const sched = scheduleOf(c, lot.projectId);
+      const task = sched?.tasks.find((t) => t.key === taskKey);
+      if (sched && task) {
+        const r = setTaskVerifiedProgress(c, lot.projectId, taskKey, pct, now().slice(0, 10));
+        move = { moved: r.finishedNow, finishedNow: r.finishedNow, finish: r.schedule.finish, reason: r.finishedNow ? `verified:${pct}%` : `progress:${pct}%` };
+        if (r.finishedNow) appendEvent(c.db, { type: 'schedule_moved', lotId: lot.id, from: taskKey, to: 'next' }, c.auth.accountId);
+      }
+    }
+  });
+  evaluateStall(c.db, lot);
+  saveLot(c.db, lot);
+  return { lotId: lot.id, taskKey, verified: vp, bridge: { pinned: pinned.length, matched: matched.length, mismatched: mismatched.length }, move };
 }
