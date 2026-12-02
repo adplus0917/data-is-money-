@@ -23,7 +23,7 @@
 import { randomInt } from 'node:crypto';
 import { all, one, run, tx } from '../core/db.ts';
 import { App, HttpError, bad, need, newApiKey, newId, now, requireFields, sha256 } from '../core/http.ts';
-import { createAccount } from './08-accounts.ts';
+import { checkPasswordStrength, createAccount } from './08-accounts.ts';
 import { emailTransportConfigured, sendEmail, sendSms, smsTransportConfigured } from '../core/notify.ts';
 import { channelEnabled } from './39-lend.ts';
 
@@ -102,7 +102,7 @@ export function mount(app: App) {
       const tenantId = newId('ten');
       const settings = { lenderRegistration: { legalName: String(c.body.legalName).slice(0, 160), contactName: String(c.body.contactName).slice(0, 120), phone, states, source: 'self_serve', registeredAt: now() } };
       run(c.db, 'INSERT INTO tenants (id, name, kind, settings_json, created_at) VALUES (?,?,?,?,?)', tenantId, String(c.body.legalName).slice(0, 160), 'lender', JSON.stringify(settings), now());
-      const owner = createAccount(c.db, tenantId, email, String(c.body.contactName).slice(0, 120), 'lender');
+      const owner = createAccount(c.db, tenantId, email, String(c.body.contactName).slice(0, 120), 'lender', phone, c.body.password ? checkPasswordStrength(c.body.password) : null);
       run(c.db, 'INSERT INTO account_phones (account_id, phone, updated_at) VALUES (?,?,?)', owner.id, phone, now());
       return { tenantId, owner };
     });

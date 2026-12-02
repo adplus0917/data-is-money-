@@ -213,7 +213,7 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     assert.ok(formAt < land.indexOf('Everything in Smart Land'), 'form sits in the hero, above the catalog sections');
     assert.ok(/nav\.tabs\{flex-wrap:nowrap;overflow-x:auto/.test(land), 'D1 scrollable tab strip shipped');
     assert.ok(/\.pc-form\{flex-direction:column/.test(land), 'D10 stacked parcel form shipped');
-    assert.ok(land.includes('drawMap') && land.includes('sl-layers'), 'map-first layout (layer panel + parcel map) shipped on /land');
+    assert.ok(land.includes('createMap') && land.includes('sl-layers') && land.includes('/api/v1/public/map-parcels'), 'map-first layout (layer panel + real parcel map) shipped on /land');
     // A Pasco County address (Wesley Chapel) is COVERED now (Miguel,
     // Dec 1, 2026 — the check that used to answer "covers Hillsborough
     // County today"): the Census resolution routes it to the Pasco County

@@ -8,7 +8,7 @@ const { db, server } = createApp({ dbPath: process.env.CP_DB ?? 'data/cph.db', b
 
 if (process.env.CP_DEMO === '1' && !one(db, "SELECT 1 FROM tenants WHERE id = 'coastal-pointe'")) {
   const { ownerKey } = seedDemo(db);
-  console.log(`Demo data loaded. Coastal Pointe owner API key (shown once): ${ownerKey}`);
+  console.log(`Demo data loaded. Demo builder owner API key (shown once): ${ownerKey}`);
 }
 
 // The Brain worker runs IN THIS PROCESS, on the app's own db handle — Miguel's topology

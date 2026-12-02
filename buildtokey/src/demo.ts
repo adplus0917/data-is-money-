@@ -29,7 +29,7 @@ export function seedLand(db: DB) {
 export function seedDemo(db: DB, ownerEmail = 'owner@coastalpointe.demo') {
   const tenantId = 'coastal-pointe';
   return tx(db, () => {
-    run(db, 'INSERT INTO tenants (id, name, kind, settings_json, created_at) VALUES (?,?,?,?,?)', tenantId, 'Coastal Pointe Homes', 'builder', JSON.stringify({ tier: 'full' }), now());
+    run(db, 'INSERT INTO tenants (id, name, kind, settings_json, created_at) VALUES (?,?,?,?,?)', tenantId, 'Demo Builder', 'builder', JSON.stringify({ tier: 'full' }), now());
     installTemplates(db, tenantId);
     const owner = createAccount(db, tenantId, ownerEmail, 'Miguel', 'builder_owner');
     seedLand(db);

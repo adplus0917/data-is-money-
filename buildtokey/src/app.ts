@@ -57,6 +57,9 @@ import * as m44 from './modules/44-warranty-desk.ts';
 
 export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44];
 
+// Smart Land tile proxy cache (see the /tiles route in createApp).
+const tileCache = new Map<string, Buffer>();
+
 export function createApp(opts: { dbPath: string; blobDir: string; adminKey: string }) {
   if (!opts.adminKey || opts.adminKey.length < 16) throw new Error('CP_ADMIN_KEY must be set (16+ characters)');
   mkdirSync(opts.blobDir, { recursive: true });
@@ -82,6 +85,30 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
     if (req.method === 'GET' && (path === '/app' || path === '/index.html')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'x-robots-tag': 'noindex, nofollow', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'" });
       res.end(readFileSync(webPath));
+      return;
+    }
+    if (req.method === 'GET' && mode === 'public' && /^\/tiles\/\d{1,2}\/\d+\/\d+\.png$/.test(path)) {
+      // Smart Land street-map tiles, proxied through this origin so the
+      // site's CSP stays 'self' — the browser never contacts a tile host.
+      // OpenStreetMap data © OpenStreetMap contributors (attribution is
+      // printed on the map itself). Small in-memory cache; a failed tile
+      // answers 404 and the map draws its parcel fabric over the blank.
+      const [, , z, x, y] = path.split('/').map((s) => s.replace('.png', ''));
+      const zn = Number(z), xn = Number(x), yn = Number(y);
+      if (zn > 19 || xn >= 2 ** zn || yn >= 2 ** zn) { res.writeHead(404); res.end(); return; }
+      const key = `${zn}/${xn}/${yn}`;
+      const hit = tileCache.get(key);
+      if (hit) { res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' }); res.end(hit); return; }
+      fetch(`https://tile.openstreetmap.org/${key}.png`, { headers: { 'user-agent': 'BuildToKey/1.0 (https://buildtokey.com)' }, signal: (AbortSignal as any).timeout(10000) })
+        .then(async (r) => {
+          if (!r.ok) { res.writeHead(404); res.end(); return; }
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (tileCache.size > 600) tileCache.clear();
+          tileCache.set(key, buf);
+          res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+          res.end(buf);
+        })
+        .catch(() => { if (!res.headersSent) { res.writeHead(404); res.end(); } });
       return;
     }
     if (req.method === 'GET' && path.startsWith('/assets/')) {

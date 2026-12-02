@@ -283,6 +283,59 @@ export async function nearestUtilityLines(pt: { lon: number; lat: number }): Pro
   return { waterMain, sewerMain, searchedRadiusFt };
 }
 
+// ---------- Map data: the parcel fabric + layer polygons in a viewport ----------
+// Smart Land's map (Miguel, Dec 2 2026 — "the whole web page with all the
+// mapping"): the SAME ArcGIS sources the point check uses, asked for every
+// feature inside the visible envelope instead of one point. Parcels come
+// back as real county geometry (folio + site address + outline); the
+// polygon layers (zoning districts, FEMA flood hazard areas, future land
+// use, water/sewer service areas) come back as their real published
+// polygons with the value each polygon carries. Nothing is drawn that a
+// source did not return — a place with no source answers null and the map
+// says "no source" for that layer, exactly like the point check.
+export interface BBox { west: number; south: number; east: number; north: number }
+const envelopeJson = (b: BBox) => JSON.stringify({ xmin: b.west, ymin: b.south, xmax: b.east, ymax: b.north, spatialReference: { wkid: 4326 } });
+
+export interface ViewParcel { folio: string; address: string; ring: number[][] }
+export async function parcelsInView(db: DB, q: { state: string; county: string; bbox: BBox; limit?: number }): Promise<{ source: string; parcels: ViewParcel[] } | null> {
+  const ps = pickSource(db, 'parcel', q.state, q.county, null);
+  if (!ps?.config.idField || !ps.config.addressField) return null;
+  const body = await arcgis(ps.config.url, {
+    geometry: envelopeJson(q.bbox), geometryType: 'esriGeometryEnvelope', inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects', outFields: [ps.config.idField, ps.config.addressField].join(','),
+    returnGeometry: 'true', outSR: '4326', resultRecordCount: String(Math.min(q.limit ?? 250, 500)),
+  });
+  const parcels: ViewParcel[] = [];
+  for (const f of body?.features ?? []) {
+    const ring = f.geometry?.rings?.[0];
+    if (!ring?.length) continue;
+    parcels.push({ folio: String(f.attributes?.[ps.config.idField] ?? ''), address: String(f.attributes?.[ps.config.addressField] ?? ''), ring: thinRing(ring, 160) });
+  }
+  return { source: ps.label, parcels };
+}
+
+export interface ViewPolygon { value: string | null; ring: number[][] }
+const POLYGON_LAYERS: Layer[] = ['zoning', 'future_land_use', 'flood', 'water_service', 'sewer_service'];
+export async function layerPolygonsInView(db: DB, q: { layer: Layer; state: string; county: string; municipality: string | null; bbox: BBox; limit?: number }): Promise<{ source: string; polygons: ViewPolygon[] } | null> {
+  if (!POLYGON_LAYERS.includes(q.layer)) return null;
+  const s = pickSource(db, q.layer, q.state, q.county, q.municipality);
+  if (!s) return null;
+  const valueField = s.config.fields.code ?? s.config.fields.zone ?? s.config.fields.category ?? s.config.fields.provider;
+  const body = await arcgis(s.config.url, {
+    geometry: envelopeJson(q.bbox), geometryType: 'esriGeometryEnvelope', inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects', outFields: valueField ?? '*',
+    returnGeometry: 'true', outSR: '4326', resultRecordCount: String(Math.min(q.limit ?? 300, 500)),
+  });
+  const polygons: ViewPolygon[] = [];
+  for (const f of body?.features ?? []) {
+    for (const ring of f.geometry?.rings ?? []) {
+      if (!ring?.length) continue;
+      polygons.push({ value: valueField ? (f.attributes?.[valueField] != null ? String(f.attributes[valueField]) : null) : null, ring: thinRing(ring, 200) });
+    }
+  }
+  return { source: s.label, polygons };
+}
+
 // ---------- The engine ----------
 // A query names state + county (the admin/lookup path), and may ALSO carry
 // a Census resolution (the public address path): the geocoded point lets

@@ -18,7 +18,7 @@ import { all, one, run } from '../core/db.ts';
 import { App, HttpError, bad, newId, now, requireFields } from '../core/http.ts';
 import { TIERS } from '../core/gates.ts';
 import { lookup } from './01-land.ts';
-import { censusByAddress, pickSource, type LandIntel } from './land-providers/registry.ts';
+import { censusByAddress, layerPolygonsInView, parcelsInView, pickSource, type BBox, type LandIntel, type Layer } from './land-providers/registry.ts';
 import { evaluateForParcel, loadRulePacks, type EvalResult } from './smartland/engine.ts';
 import { LENDER_JOURNEY, LOAN_PROGRAMS, PLATFORM_RULES } from './43-lender-access.ts';
 import { channelEnabled } from './39-lend.ts';
@@ -45,6 +45,22 @@ function parcelRateLimit(ip: string) {
   const t = Date.now(), list = (parcelHits.get(ip) ?? []).filter((x) => t - x < 60_000);
   if (list.length >= 10) throw new HttpError(429, 'One moment — too many parcel checks at once. Try again in a minute.');
   list.push(t); parcelHits.set(ip, list);
+}
+const mapHits = new Map<string, number[]>();
+function mapRateLimit(ip: string) {
+  const t = Date.now(), list = (mapHits.get(ip) ?? []).filter((x) => t - x < 60_000);
+  if (list.length >= 60) throw new HttpError(429, 'One moment — the map is loading too fast. Try again in a minute.');
+  list.push(t); mapHits.set(ip, list);
+}
+// A map viewport: four numbers, sane ranges, and a span cap so one request
+// can never ask a county service for a whole county at once.
+function viewBBox(body: any): BBox {
+  const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : NaN; };
+  const bbox = { west: n(body?.west), south: n(body?.south), east: n(body?.east), north: n(body?.north) };
+  if (Object.values(bbox).some((x) => Number.isNaN(x))) throw bad('The map view needs west, south, east and north');
+  if (bbox.west < -180 || bbox.east > 180 || bbox.south < -85 || bbox.north > 85 || bbox.east <= bbox.west || bbox.north <= bbox.south) throw bad('The map view is not a valid area');
+  if (bbox.east - bbox.west > 0.3 || bbox.north - bbox.south > 0.3) throw bad('Zoom in — the map loads one neighborhood at a time');
+  return bbox;
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -323,6 +339,12 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
 .sl-note{color:var(--mute);font-size:12.5px;line-height:1.45;margin:12px 0 0}
 .sl-mapbox{min-width:0}
 .sl-mapbox svg{width:100%;height:auto;display:block;background:#edf3f0;border:1px solid var(--line);border-radius:12px}
+.sl-mapwrap{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#e9efec}
+.sl-mapwrap canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+.sl-mapwrap canvas:active{cursor:grabbing}
+.sl-mapctl{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.sl-mapctl button{min-width:36px;height:36px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:#fff;font-size:19px;font-weight:700;color:var(--teal);cursor:pointer;line-height:1;box-shadow:0 2px 8px rgba(14,47,54,.18)}
+.sl-mapmsg{position:absolute;left:10px;bottom:10px;max-width:82%;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:8px;padding:5px 11px;font-size:12.5px;color:var(--mute);line-height:1.4}
 .sl-nomap{border:1.5px dashed var(--line);border-radius:12px;padding:22px;color:var(--mute);background:#fbfdfc;font-size:15px;line-height:1.5}
 .sl-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .sl-chip{background:#eef7f2;border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:13px;font-weight:600;color:var(--teal)}
@@ -348,60 +370,154 @@ const zColor=(code)=>{const c=String(code||'').toUpperCase();
 // Layers that start ON in the panel; the rest start off and add their chip
 // when switched on. A layer with no source never gets a toggle at all.
 const ONBY={zoning:1,flood:1,future_land_use:1,rules:1};
-const drawMap=(j,states,box)=>{
-  const m=j.map||{};
-  const ring=m.geometry&&m.geometry.coordinates&&m.geometry.coordinates[0];
-  const chips=el('div',null,'sl-chips');
-  for(const ly of (m.layers||[])){if(states[ly.key]&&ly.state==='data'&&ly.value)chips.appendChild(el('span',ly.label+': '+ly.value,'sl-chip'));}
-  if(!ring){
-    const nm=el('div',null,'sl-nomap');
-    nm.appendChild(el('p','The source for this parcel did not return an outline, so no map is drawn — the site card is the county’s full record for this parcel.'));
-    if(m.center)nm.appendChild(el('p','Parcel center: '+Number(m.center.lat).toFixed(5)+', '+Number(m.center.lon).toFixed(5)));
-    box.appendChild(nm);box.appendChild(chips);return;
-  }
-  const W=680,H=540,PAD=44;
-  const latC=ring.reduce((s,p)=>s+p[1],0)/ring.length;
-  const kx=Math.cos(latC*Math.PI/180);
-  let mnx=1e18,mxx=-1e18,mny=1e18,mxy=-1e18;
-  for(const p of ring){const x=p[0]*kx,y=p[1];if(x<mnx)mnx=x;if(x>mxx)mxx=x;if(y<mny)mny=y;if(y>mxy)mxy=y;}
-  const sc=Math.min((W-2*PAD)/((mxx-mnx)||1e-9),(H-2*PAD)/((mxy-mny)||1e-9));
-  const ox=(W-(mxx-mnx)*sc)/2,oy=(H-(mxy-mny)*sc)/2;
-  const X=(lon)=>ox+(lon*kx-mnx)*sc, Y=(lat)=>H-(oy+(lat-mny)*sc);
-  const svg=sel('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Map of the checked parcel'});
-  for(let gx=PAD;gx<W-PAD/2;gx+=34)svg.appendChild(sel('line',{x1:gx,y1:8,x2:gx,y2:H-8,stroke:'#dde8e2','stroke-width':1}));
-  for(let gy=PAD;gy<H-PAD/2;gy+=34)svg.appendChild(sel('line',{x1:8,y1:gy,x2:W-8,y2:gy,stroke:'#dde8e2','stroke-width':1}));
-  const defs=sel('defs');const pat=sel('pattern',{id:'slHatch',width:7,height:7,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'});
-  pat.appendChild(sel('rect',{width:7,height:7,fill:'rgba(29,111,184,0.10)'}));
-  pat.appendChild(sel('line',{x1:0,y1:0,x2:0,y2:7,stroke:'#1d6fb8','stroke-width':2}));
-  defs.appendChild(pat);svg.appendChild(defs);
-  const d=ring.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(' ')+' Z';
-  svg.appendChild(sel('path',{d,fill:states.zoning&&m.zoningCode?zColor(m.zoningCode):'#0e7c86','fill-opacity':states.zoning?0.42:0.22,stroke:'#0e2f36','stroke-width':2.5,'stroke-linejoin':'round'}));
-  if(states.flood&&m.floodZone){
-    if(m.floodHighRisk)svg.appendChild(sel('path',{d,fill:'url(#slHatch)',stroke:'#1d6fb8','stroke-width':2,'stroke-linejoin':'round'}));
-    else svg.appendChild(sel('path',{d,fill:'none',stroke:'#1d6fb8','stroke-width':1.5,'stroke-dasharray':'6 4','stroke-linejoin':'round'}));
-  }
-  if(states.rules&&m.buildable){
-    const b=m.buildable;
-    const dLon=b.buildableWidthFt/(365220*kx),dLat=b.buildableDepthFt/364320;
-    const clon=ring.reduce((s,p)=>s+p[0],0)/ring.length;
-    const x1=X(clon-dLon/2),x2=X(clon+dLon/2),y1=Y(latC+dLat/2),y2=Y(latC-dLat/2);
-    svg.appendChild(sel('rect',{x:x1.toFixed(1),y:y1.toFixed(1),width:(x2-x1).toFixed(1),height:(y2-y1).toFixed(1),fill:'rgba(224,168,60,0.15)',stroke:'#b57f14','stroke-width':1.8,'stroke-dasharray':'7 4'}));
-    const t=sel('text',{x:((x1+x2)/2).toFixed(1),y:(y1-7).toFixed(1),'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#8a5f0c'});
-    t.textContent='Buildable ≈ '+b.buildableWidthFt+' × '+b.buildableDepthFt+' ft (schematic)';svg.appendChild(t);
-  }
-  if(m.center)svg.appendChild(sel('circle',{cx:X(m.center.lon).toFixed(1),cy:Y(m.center.lat).toFixed(1),r:4.5,fill:'#e0a83c',stroke:'#fff','stroke-width':1.5}));
-  if(states.zoning&&m.zoningCode&&m.center){const t=sel('text',{x:X(m.center.lon).toFixed(1),y:(Y(m.center.lat)+22).toFixed(1),'text-anchor':'middle','font-size':14,'font-weight':700,fill:'#0e2f36'});t.textContent=m.zoningCode;svg.appendChild(t);}
-  const na=sel('g');na.appendChild(sel('line',{x1:W-30,y1:44,x2:W-30,y2:18,stroke:'#0e2f36','stroke-width':2}));
-  na.appendChild(sel('path',{d:'M '+(W-36)+' 20 L '+(W-30)+' 8 L '+(W-24)+' 20 Z',fill:'#0e2f36'}));
-  const nt=sel('text',{x:W-30,y:60,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#0e2f36'});nt.textContent='N';na.appendChild(nt);svg.appendChild(na);
-  const pxPerFt=sc/(365220*kx);let sft=10;for(const f of [500,200,100,50,20,10]){if(f*pxPerFt<=150){sft=f;break;}}
-  const sw=sft*pxPerFt,sx0=16,sy0=H-18;
-  svg.appendChild(sel('line',{x1:sx0,y1:sy0,x2:(sx0+sw).toFixed(1),y2:sy0,stroke:'#0e2f36','stroke-width':3}));
-  const st=sel('text',{x:(sx0+sw+7).toFixed(1),y:sy0+4,'font-size':12.5,fill:'#0e2f36'});st.textContent=sft+' ft';svg.appendChild(st);
-  box.appendChild(svg);
-  box.appendChild(chips);
-  const folioFact=(j.facts||[]).find((f)=>f.label==='Parcel (folio)');
-  box.appendChild(el('p','Parcel outline from '+(folioFact&&folioFact.source?folioFact.source:'the county record')+'. Only this parcel is drawn — neighboring parcels are not shown, because no source returns them here.','sl-cap'));
+// ---------- The map: a real street map + the county's parcel fabric ----------
+// Web-Mercator canvas map. Street tiles ride the platform's own /tiles
+// proxy (same origin — no outside script or tile host is ever contacted by
+// the browser). Parcels and layer polygons come from /api/v1/public/
+// map-parcels and map-layer — the same county/FEMA sources as the check
+// above, asked for the visible area instead of one point. Clicking any
+// parcel runs the full check on it. A layer whose source returns nothing
+// is not drawn, and the panel keeps its honest "no source" state.
+const MERC={size:function(z){return 256*Math.pow(2,z);},
+x:function(lon,z){return (lon+180)/360*MERC.size(z);},
+y:function(lat,z){const s=Math.sin(lat*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*MERC.size(z);},
+lon:function(x,z){return x/MERC.size(z)*360-180;},
+lat:function(y,z){const n=Math.PI-2*Math.PI*y/MERC.size(z);return 180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n)));}};
+const hexA=(hex,a)=>{const n=parseInt(hex.slice(1),16);return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';};
+const LSTYLE={future_land_use:{fill:'rgba(122,90,200,0.15)',stroke:'rgba(122,90,200,0.55)'},flood:{fill:'rgba(29,111,184,0.20)',stroke:'rgba(29,111,184,0.85)'},water_service:{fill:'rgba(14,124,134,0.10)',stroke:'rgba(14,124,134,0.65)'},sewer_service:{fill:'rgba(146,110,32,0.10)',stroke:'rgba(146,110,32,0.65)'}};
+const POLYKEYS=['future_land_use','zoning','flood','water_service','sewer_service'];
+const createMap=(j,states,box)=>{
+  box.textContent='';
+  const wrapEl=el('div',null,'sl-mapwrap');
+  const canvas=document.createElement('canvas');
+  wrapEl.appendChild(canvas);
+  const ctl=el('div',null,'sl-mapctl');
+  const bIn=el('button','+');bIn.type='button';bIn.setAttribute('aria-label','Zoom in');
+  const bOut=el('button','-');bOut.type='button';bOut.setAttribute('aria-label','Zoom out');
+  const bFit=el('button','Fit');bFit.type='button';bFit.setAttribute('aria-label','Fit the checked parcel');
+  bFit.style.fontSize='12px';bFit.style.width='44px';
+  ctl.appendChild(bIn);ctl.appendChild(bOut);ctl.appendChild(bFit);wrapEl.appendChild(ctl);
+  const msg=el('div','Loading the map…','sl-mapmsg');wrapEl.appendChild(msg);
+  box.appendChild(wrapEl);
+  const chips=el('div',null,'sl-chips');box.appendChild(chips);
+  const cap=el('p','','sl-cap');box.appendChild(cap);
+  const buildChips=()=>{chips.textContent='';for(const ly of (j.map&&j.map.layers)||[]){if(states[ly.key]&&ly.state==='data'&&ly.value)chips.appendChild(el('span',ly.label+': '+ly.value,'sl-chip'));}};
+  buildChips();
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  let W=wrapEl.clientWidth||680; if(W<300)W=680;
+  let H=Math.max(380,Math.min(560,Math.round(W*0.76)));
+  canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.aspectRatio=W+' / '+H;
+  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+  const ring=(j.map&&j.map.geometry&&j.map.geometry.coordinates&&j.map.geometry.coordinates[0])||null;
+  const center0=(j.map&&j.map.center)||(ring?{lon:ring[0][0],lat:ring[0][1]}:null);
+  const view={cx:0,cy:0,z:17};
+  const px=(lon)=>MERC.x(lon,view.z)-view.cx+W/2;
+  const py=(lat)=>MERC.y(lat,view.z)-view.cy+H/2;
+  const toLon=(sx)=>MERC.lon(view.cx+(sx-W/2),view.z);
+  const toLat=(sy)=>MERC.lat(view.cy+(sy-H/2),view.z);
+  const viewBBox=()=>{let w=toLon(-W*0.12),e=toLon(W*1.12),n=toLat(-H*0.12),s=toLat(H*1.12);
+    if(e-w>0.28){const c=(w+e)/2;w=c-0.14;e=c+0.14;} if(n-s>0.28){const c=(n+s)/2;n=c+0.14;s=c-0.14;}
+    return {west:w,south:s,east:e,north:n};};
+  const fitView=()=>{ if(!ring||!ring.length){ if(center0){view.z=16;view.cx=MERC.x(center0.lon,view.z);view.cy=MERC.y(center0.lat,view.z);} return; }
+    let mnx=1e18,mxx=-1e18,mny=1e18,mxy=-1e18;
+    for(const p of ring){if(p[0]<mnx)mnx=p[0];if(p[0]>mxx)mxx=p[0];if(p[1]<mny)mny=p[1];if(p[1]>mxy)mxy=p[1];}
+    view.z=13;
+    for(let z=19;z>=13;z--){const sx=MERC.x(mxx,z)-MERC.x(mnx,z),sy=MERC.y(mny,z)-MERC.y(mxy,z); if(sx<=W*0.5&&sy<=H*0.5){view.z=z;break;} view.z=z;}
+    view.cx=MERC.x((mnx+mxx)/2,view.z);view.cy=MERC.y((mny+mxy)/2,view.z); };
+  // ----- tiles (same-origin proxy) -----
+  const tileCache={};
+  const drawTiles=()=>{const z=view.z,ts=256;
+    const x0=Math.floor((view.cx-W/2)/ts),x1=Math.floor((view.cx+W/2)/ts),y0=Math.floor((view.cy-H/2)/ts),y1=Math.floor((view.cy+H/2)/ts);
+    const maxT=Math.pow(2,z)-1;
+    for(let tx=x0;tx<=x1;tx++)for(let ty=y0;ty<=y1;ty++){ if(tx<0||ty<0||tx>maxT||ty>maxT)continue;
+      const key=z+'/'+tx+'/'+ty;let img=tileCache[key];
+      if(!img){img=new Image();img.onload=()=>draw();img.onerror=()=>{img._err=1;};img.src='/tiles/'+z+'/'+tx+'/'+ty+'.png';tileCache[key]=img;}
+      if(img.complete&&img.naturalWidth&&!img._err)ctx.drawImage(img,tx*ts-(view.cx-W/2),ty*ts-(view.cy-H/2),ts,ts); } };
+  // ----- data -----
+  let parcels=[],layerData={},parcelSource=null,seq=0;
+  const post=async(url,body)=>{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});return r.json();};
+  const updateCap=()=>{const srcs=[];if(parcelSource)srcs.push('Parcels: '+parcelSource);
+    for(const k of POLYKEYS){const d=layerData[k];if(states[k]&&d&&d.state==='data'&&d.source)srcs.push(d.source);}
+    cap.textContent='Street map © OpenStreetMap contributors. '+(srcs.length?srcs.join(' · ')+'. ':'')+'Click any parcel on the map to run its full check.';};
+  let settleT=null;
+  const scheduleLoad=()=>{if(settleT)clearTimeout(settleT);settleT=setTimeout(loadView,450);};
+  const loadView=async()=>{ const my=++seq;const b=viewBBox();
+    msg.style.display='';msg.textContent='Loading parcels…';
+    try{const pr=await post('/api/v1/public/map-parcels',{state:j.state,county:j.county,west:b.west,south:b.south,east:b.east,north:b.north});
+      if(my!==seq)return;
+      if(pr.state==='data'){parcels=pr.parcels||[];parcelSource=pr.source;} else {parcels=[];parcelSource=null;}
+    }catch(_){ if(my!==seq)return; parcels=[]; }
+    for(const k of POLYKEYS){ if(!states[k])continue;
+      try{const lr=await post('/api/v1/public/map-layer',{layer:k,state:j.state,county:j.county,municipality:(j.parcel&&j.parcel.municipalityId)||null,west:b.west,south:b.south,east:b.east,north:b.north});
+        if(my!==seq)return; layerData[k]=lr;
+      }catch(_){ if(my!==seq)return; layerData[k]={state:'error',polygons:[]}; } }
+    if(my!==seq)return;
+    msg.style.display=parcels.length?'none':'';
+    if(!parcels.length)msg.textContent='No parcel outlines came back for this view — pan or zoom, or read the site card: it is the county’s full record for the checked parcel.';
+    updateCap();draw(); };
+  // ----- drawing -----
+  const path=(r)=>{ctx.beginPath();for(let i=0;i<r.length;i++){const X=px(r[i][0]),Y=py(r[i][1]);if(i)ctx.lineTo(X,Y);else ctx.moveTo(X,Y);}ctx.closePath();};
+  const draw=()=>{ ctx.fillStyle='#e9efec';ctx.fillRect(0,0,W,H);
+    if(states.basemap!==false)drawTiles();
+    else {ctx.strokeStyle='#dde8e2';ctx.lineWidth=1;for(let gx=0;gx<W;gx+=34){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke();}for(let gy=0;gy<H;gy+=34){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke();}}
+    for(const k of POLYKEYS){ if(!states[k])continue; const d=layerData[k]; if(!d||d.state!=='data')continue;
+      for(const p of d.polygons){ if(!p.ring||p.ring.length<3)continue; path(p.ring);
+        if(k==='zoning'){ctx.fillStyle=hexA(zColor(p.value),0.28);ctx.fill();ctx.strokeStyle='rgba(14,47,54,0.35)';}
+        else {ctx.fillStyle=LSTYLE[k].fill;ctx.fill();ctx.strokeStyle=LSTYLE[k].stroke;}
+        ctx.lineWidth=1;ctx.stroke(); } }
+    if(states.parcels!==false){ for(const p of parcels){ if(!p.ring||p.ring.length<3||p.folio===j.parcel.folio)continue; path(p.ring);
+        ctx.fillStyle='rgba(255,255,255,0.30)';ctx.fill();ctx.strokeStyle='rgba(90,110,102,0.85)';ctx.lineWidth=1;ctx.stroke(); }
+      if(view.z>=17){ ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillStyle='#33524b';
+        for(const p of parcels){ if(!p.ring||p.ring.length<3)continue; let cx=0,cy=0;for(const q of p.ring){cx+=q[0];cy+=q[1];}cx/=p.ring.length;cy/=p.ring.length;
+          const X=px(cx),Y=py(cy); if(X<20||X>W-20||Y<10||Y>H-4)continue; ctx.fillText(p.folio.length>8?p.folio.slice(-8):p.folio,X,Y); } } }
+    if(ring&&ring.length>2){ path(ring);
+      ctx.fillStyle=states.zoning&&j.map.zoningCode?hexA(zColor(j.map.zoningCode),0.45):'rgba(14,124,134,0.35)';ctx.fill();
+      ctx.strokeStyle=states.flood&&j.map.floodHighRisk?'#1d6fb8':'#0e2f36';ctx.lineWidth=2.5;ctx.stroke();
+      if(states.rules&&j.map.buildable){ const b=j.map.buildable;
+        let clon=0,clat=0;for(const p of ring){clon+=p[0];clat+=p[1];}clon/=ring.length;clat/=ring.length;
+        const kx=Math.cos(clat*Math.PI/180);
+        const dLon=b.buildableWidthFt/(365220*kx),dLat=b.buildableDepthFt/364320;
+        const x1=px(clon-dLon/2),x2=px(clon+dLon/2),y1=py(clat+dLat/2),y2=py(clat-dLat/2);
+        ctx.fillStyle='rgba(224,168,60,0.15)';ctx.fillRect(x1,y1,x2-x1,y2-y1);
+        ctx.strokeStyle='#b57f14';ctx.lineWidth=1.8;ctx.setLineDash([7,4]);ctx.strokeRect(x1,y1,x2-x1,y2-y1);ctx.setLineDash([]);
+        ctx.font='700 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#8a5f0c';
+        ctx.fillText('Buildable ≈ '+b.buildableWidthFt+' × '+b.buildableDepthFt+' ft (schematic)',(x1+x2)/2,Math.max(12,y1-7)); }
+      if(j.map.center){ const X=px(j.map.center.lon),Y=py(j.map.center.lat);
+        ctx.beginPath();ctx.arc(X,Y,4.5,0,7);ctx.fillStyle='#e0a83c';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();
+        if(states.zoning&&j.map.zoningCode){ctx.font='700 14px system-ui';ctx.textAlign='center';ctx.fillStyle='#0e2f36';ctx.fillText(j.map.zoningCode,X,Y+22);} } }
+    // north arrow + scale bar
+    ctx.strokeStyle='#0e2f36';ctx.fillStyle='#0e2f36';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(W-26,42);ctx.lineTo(W-26,18);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(W-31,20);ctx.lineTo(W-26,9);ctx.lineTo(W-21,20);ctx.closePath();ctx.fill();
+    ctx.font='700 12px system-ui';ctx.textAlign='center';ctx.fillText('N',W-26,58);
+    const latC=toLat(H/2),mpp=156543.03392*Math.cos(latC*Math.PI/180)/Math.pow(2,view.z),ftPx=mpp*3.28084;
+    let sft=10;for(const f of [1000,500,200,100,50,20,10]){if(f/ftPx<=150){sft=f;break;}}
+    const sw=sft/ftPx;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(14,H-16);ctx.lineTo(14+sw,H-16);ctx.stroke();
+    ctx.font='12px system-ui';ctx.textAlign='left';ctx.fillText(sft+' ft',14+sw+7,H-12); };
+  // ----- interaction -----
+  const evtPos=(e)=>{const r=canvas.getBoundingClientRect();return {sx:(e.clientX-r.left)*W/r.width,sy:(e.clientY-r.top)*H/r.height};};
+  const zoomAt=(sx,sy,dz)=>{const z2=Math.max(13,Math.min(19,view.z+dz));if(z2===view.z)return;
+    const lon0=toLon(sx),lat0=toLat(sy);view.z=z2;view.cx=MERC.x(lon0,z2)-(sx-W/2);view.cy=MERC.y(lat0,z2)-(sy-H/2);draw();scheduleLoad();};
+  bIn.addEventListener('click',()=>zoomAt(W/2,H/2,1));
+  bOut.addEventListener('click',()=>zoomAt(W/2,H/2,-1));
+  bFit.addEventListener('click',()=>{fitView();draw();scheduleLoad();});
+  canvas.addEventListener('wheel',(e)=>{e.preventDefault();const p=evtPos(e);zoomAt(p.sx,p.sy,e.deltaY<0?1:-1);},{passive:false});
+  canvas.addEventListener('dblclick',(e)=>{const p=evtPos(e);zoomAt(p.sx,p.sy,1);});
+  let drag=null,moved=0;
+  canvas.addEventListener('pointerdown',(e)=>{drag={x:e.clientX,y:e.clientY,cx:view.cx,cy:view.cy};moved=0;try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
+  canvas.addEventListener('pointermove',(e)=>{if(!drag)return;const r=canvas.getBoundingClientRect();
+    const dx=(e.clientX-drag.x)*W/r.width,dy=(e.clientY-drag.y)*H/r.height;
+    moved=Math.max(moved,Math.abs(dx)+Math.abs(dy));view.cx=drag.cx-dx;view.cy=drag.cy-dy;draw();});
+  canvas.addEventListener('pointerup',(e)=>{ if(!drag)return; const wasDrag=moved>=6; drag=null;
+    if(wasDrag){scheduleLoad();return;}
+    const p=evtPos(e),lon=toLon(p.sx),lat=toLat(p.sy);
+    const pip=(r)=>{let inside=false;for(let i=0,k=r.length-1;i<r.length;k=i++){const xi=r[i][0],yi=r[i][1],xk=r[k][0],yk=r[k][1];
+      if(((yi>lat)!==(yk>lat))&&(lon<(xk-xi)*(lat-yi)/(yk-yi)+xi))inside=!inside;}return inside;};
+    let hit=null;for(const pc of parcels){if(pc.ring&&pc.ring.length>2&&pip(pc.ring)){hit=pc;break;}}
+    if(hit&&hit.folio&&hit.folio!==j.parcel.folio){input.value=hit.folio;form.requestSubmit();}
+    else if(hit){msg.style.display='';msg.textContent='That is the parcel in the site card — folio '+hit.folio+'.';} });
+  fitView();draw();loadView();
+  return { refresh:()=>{buildChips();draw();scheduleLoad();} };
 };
 const render=(j)=>{
   out.hidden=false;out.textContent='';out.classList.remove('wide');
@@ -412,9 +528,15 @@ const render=(j)=>{
   if(!j.parcel){out.appendChild(el('p',j.message||'No result came back for that check — try again.','pc-msg'));return;}
   out.classList.add('wide');
   const wrap=el('div',null,'sl-wrap');
-  const states={};
+  const states={basemap:true,parcels:true};
   const drawRef={fn:()=>{}};
   const panel=el('aside',null,'sl-layers');panel.appendChild(el('h4','Layers'));
+  const clientRow=(key,label)=>{ const row=el('div',null,'sl-layer');
+    const nm=el('span',null,'sl-name');nm.appendChild(document.createTextNode(label));row.appendChild(nm);
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=true;cb.setAttribute('aria-label',label+' layer');
+    cb.addEventListener('change',()=>{states[key]=cb.checked;drawRef.fn();});row.appendChild(cb);panel.appendChild(row); };
+  clientRow('basemap','Street map');
+  clientRow('parcels','Parcels');
   for(const ly of (j.map&&j.map.layers)||[]){
     states[ly.key]=ly.state==='data'&&!!ONBY[ly.key];
     const row=el('div',null,'sl-layer');
@@ -436,10 +558,14 @@ const render=(j)=>{
     table.appendChild(row);}
   card.appendChild(table);
   if(j.verdict&&j.verdict.length){const v=el('div',null,'pc-verdict');v.appendChild(el('h4','The verdict'));const ul=el('ul');for(const line of j.verdict)ul.appendChild(el('li',line));v.appendChild(ul);card.appendChild(v);}
+  const adopt=el('button','Make this my lot','btn pri');adopt.type='button';adopt.style.marginTop='16px';
+  adopt.addEventListener('click',()=>{try{sessionStorage.setItem('btk_adopt_query',j.parcel.folio);}catch(_){} location.href='/app';});
+  card.appendChild(adopt);
+  card.appendChild(el('p','Sign in — or create your free account — and this parcel becomes your one lot record: Studio Design, lending, the build and Warranty & Service all read the same record from there.','sl-note'));
   wrap.appendChild(card);
   out.appendChild(wrap);
-  drawRef.fn=()=>{mapbox.textContent='';drawMap(j,states,mapbox);};
-  drawRef.fn();
+  const mapCtl=createMap(j,states,mapbox);
+  drawRef.fn=()=>mapCtl.refresh();
 };
 form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;out.hidden=false;out.classList.remove('wide');out.textContent='Checking the county records…';
   try{const r=await fetch('/api/v1/public/parcel-check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:q})});const j=await r.json();
@@ -475,7 +601,7 @@ const g=(id)=>document.getElementById(id).value.trim();
 const msg=document.getElementById('ldMsg');const keyBox=document.getElementById('ldKey');
 msg.textContent='Creating your account…';keyBox.hidden=true;
 const states=g('ldStates').split(',').map((s)=>s.trim()).filter(Boolean);
-try{const r=await fetch('/api/v1/lender/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({legalName:g('ldLegal'),contactName:g('ldContact'),email:g('ldEmail'),phone:g('ldPhone'),states})});
+try{const r=await fetch('/api/v1/lender/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({legalName:g('ldLegal'),contactName:g('ldContact'),email:g('ldEmail'),phone:g('ldPhone'),password:g('ldPass')||undefined,states})});
 const j=await r.json();
 if(!r.ok){msg.textContent=j.error||'Something went wrong — try again.';return;}
 msg.textContent='Your lender account is created. Store this account key now — it is shown once:';
@@ -524,7 +650,7 @@ keyBox.hidden=false;keyBox.textContent=j.apiKey;
       <div class="point"><h3>Florida — first market</h3><p>Live now. County parcel records, zoning, flood zones and municipal rules for the Tampa Bay area and beyond — the platform’s home ground.</p></div>
       <div class="point"><h3>The southern states — expanding</h3><p>Next: the South, state by state and city by city, on the same rule: no city opens until its data is loaded and verified.</p></div>
       <div class="point"><h3>Nationwide — the roadmap</h3><p>The goal is every municipality in the country on one system of record for building a home — land, permit, build and lifetime record.</p></div>
-      <div class="point"><h3>Our office</h3><p>Coastal Pointe Homes — the builder behind BuildToKey’s first homes.<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p></div>
+      <div class="point"><h3>Our office</h3><p>BuildToKey — the platform office.<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p></div>
     </div></section>
          <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
   } else if (page === 'home') {
@@ -552,7 +678,7 @@ keyBox.hidden=false;keyBox.textContent=j.apiKey;
          <section class="band"><h2 class="band-h">How it works</h2><div class="points"><div class="point"><h3>1. Check the parcel</h3><p>One box — an address or a folio number — runs the check against the county’s own records, live, the same way it runs above.</p></div><div class="point"><h3>2. Read the sourced report</h3><p>Zoning, flood, lot size and the buildable picture, every fact naming its source. Where no source is loaded, the report says “no source” — never a guess.</p></div><div class="point"><h3>3. Test what fits</h3><p>Setbacks, coverage and the buildable envelope decide which plans the lot can legally hold — before design money is spent.</p></div><div class="point"><h3>4. Carry it into the build</h3><p>The checked lot becomes the project’s one lot record: design, lending, build, accounting and warranty all read the same parcel, the same rules, the same numbers.</p></div></div></section>
          <section class="band" id="solutions"><h2 class="band-h">Solutions</h2><p class="lede catalog-lede">The real checks and tools in Smart Land — for a homeowner checking one lot, a builder screening a pipeline of lots, or a lender reading the land behind a loan.</p><div class="catalog">${la.items.map(([h, p]) => `<div class="cat-item"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band" id="resources"><h2 class="band-h">Resources</h2><div class="points"><div class="point"><h3><a href="/land">The full parcel check</a></h3><p>The Smart Land tab page — the same live check, on the platform’s main site.</p></div><div class="point"><h3><a href="/locations">Locations &amp; coverage</a></h3><p>Where the check runs today, and how coverage expands — municipality by municipality, as each city’s rules are loaded with their sources.</p></div><div class="point"><h3><a href="/mission">Our mission</a></h3><p>Why every rule on this platform carries its source, and what happens when it doesn’t have one.</p></div><div class="point"><h3><a href="/contact">Talk to the team</a></h3><p>Questions about a parcel, a market, or coverage for your city — straight to the team.</p></div></div></section>
-         <section class="band" id="company"><h2 class="band-h">Company</h2><p class="lede">Smart Land is the land-intelligence plug of BuildToKey, the platform built by Coastal Pointe Homes — a working Florida builder checking its own lots on the same records it offers here. One homeowner entry at the front door carries this parcel through design, lending, the build, and the home’s lifetime warranty record.</p><p class="lede">Coastal Pointe Homes<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p><p><a class="btn pri" href="/app">Login</a> <a class="btn" href="#demo">Request a demo</a></p></section>
+         <section class="band" id="company"><h2 class="band-h">Company</h2><p class="lede">Smart Land is the land-intelligence plug of BuildToKey — one platform checking lots on the same public records it offers here. One homeowner entry at the front door carries this parcel through design, lending, the build, and the home’s lifetime warranty record.</p><p class="lede">BuildToKey<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p><p><a class="btn pri" href="/app">Login</a> <a class="btn" href="#demo">Request a demo</a></p></section>
          <section class="band" id="demo"><h2 class="band-h">Request a demo</h2><p class="lede">See Smart Land run on your own lots — tell us where to reach you.</p>${leadForm('demo', false, 'Tell us about the lots you are looking at…')}</section>
          <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
   } else if (page === 'lending') {
@@ -579,7 +705,7 @@ keyBox.hidden=false;keyBox.textContent=j.apiKey;
          <section class="band" id="partnerships"><h2 class="band-h">Partnerships</h2><p class="lede">Lending partners join by registering below. When the channel opens — after counsel clears the channel design and a pilot lender is approved — partners publish their own products with their own pricing, fee schedules and required-document lists, and run their pipelines on verified project records. Borrower experience on the platform counts toward your experience tiers automatically.</p><p><a class="btn pri" href="#get-started">Register your lending company</a></p></section>
          <section class="band" id="reviews"><h2 class="band-h">Reviews</h2><p class="lede">No lender reviews yet — honestly. The channel opens with a pilot lender, and no loan has closed on the platform yet, so there is nothing truthful to quote. When the first loans close here, the reviews published on this page will come from the builders and lenders on those projects, named with the projects they funded.</p></section>
          <section class="band" id="resources"><h2 class="band-h">Resources</h2><div class="points"><div class="point"><h3><a href="/app">The Lending Hub</a></h3><p>Sign in with your account key, complete your lender profile, and recover a lost key by email or text.</p></div><div class="point"><h3><a href="#loan-types">Loan programs</a></h3><p>The five programs and how each one runs on this platform’s mechanics.</p></div><div class="point"><h3><a href="/land">Smart Land</a></h3><p>The land record behind every loan here — parcel, zoning, flood and buildable area, each fact with its source.</p></div><div class="point"><h3><a href="/contact">Contact the team</a></h3><p>Partnership and onboarding questions go straight to the team.</p></div></div></section>
-         <section class="band" id="get-started"><h2 class="band-h">Get Started — register your lending company</h2><p class="lede">Registration creates your lender account and issues your account key, shown once. It does not activate lending — the channel opens after counsel review and a pilot approval, and registered lenders are first in line.</p><form id="ldForm" class="ld-form"><input id="ldLegal" placeholder="Legal name of the lending company" required><input id="ldContact" placeholder="Your name (account contact)" required><input id="ldEmail" type="email" placeholder="Work email — your recovery address" required><input id="ldPhone" placeholder="Mobile phone — for text-message recovery" required><input id="ldStates" placeholder="States you lend in (e.g. FL, TX)"><button class="btn pri" type="submit">Register &amp; get my account key</button><p id="ldMsg" role="status"></p><p id="ldKey" class="ld-key" hidden></p></form><p class="lede">Already registered? <a href="/app">Login at the Lending Hub</a> with your account key.</p></section>`;
+         <section class="band" id="get-started"><h2 class="band-h">Get Started — register your lending company</h2><p class="lede">Registration creates your lender account and issues your account key, shown once. It does not activate lending — the channel opens after counsel review and a pilot approval, and registered lenders are first in line.</p><form id="ldForm" class="ld-form"><input id="ldLegal" placeholder="Legal name of the lending company" required><input id="ldContact" placeholder="Your name (account contact)" required><input id="ldEmail" type="email" placeholder="Work email — your recovery address" required><input id="ldPhone" placeholder="Mobile phone — for text-message recovery" required><input id="ldPass" type="password" placeholder="Password (optional — 10+ characters; sign in with your email)" autocomplete="new-password"><input id="ldStates" placeholder="States you lend in (e.g. FL, TX)"><button class="btn pri" type="submit">Register &amp; get my account key</button><p id="ldMsg" role="status"></p><p id="ldKey" class="ld-key" hidden></p></form><p class="lede">Already registered? <a href="/app">Login at the Lending Hub</a> with your account key.</p></section>`;
   } else if (page === 'warrantyservice') {
     // Warranty & Service standalone (Miguel, Dec 2 2026): its own company-
     // pattern page at its own route — own sub-navigation, own hero, Login +
@@ -602,7 +728,7 @@ keyBox.hidden=false;keyBox.textContent=j.apiKey;
          <section class="band" id="builders"><h2 class="band-h">For builders</h2><p class="lede">Your program, your trades, your decisions. Load the home once — products, the 1-2-10 program, both walks — and the desk runs on it: claims arrive with their coverage already explained, your trades plug in under their own signed contracts, and paid service work splits at the click, the platform taking its standing one-third under the trade’s contract. Prices are each company’s own; the platform publishes none. What the configuration leaves open stays yours to set: how coverage is administered, whether any claim auto-approves, what counts as an emergency — the defaults keep every decision with you.</p><p><a class="btn pri" href="/app">Login to the desk</a></p></section>
          <section class="band" id="reviews"><h2 class="band-h">Reviews</h2><p class="lede">No service reviews yet — honestly. The first homes on the platform are still inside their first year, and a review here will only ever be one a homeowner left at the end of a verified visit, named with the home’s record behind it. There is nothing truthful to quote yet, so this section quotes nothing.</p></section>
          <section class="band" id="resources"><h2 class="band-h">Resources</h2><div class="points"><div class="point"><h3><a href="/app">Your home’s record</a></h3><p>Sign in to file a claim with photos, follow its coverage answer, and verify the finished work.</p></div><div class="point"><h3><a href="/warranty">The Warranty &amp; Service tab</a></h3><p>The platform’s own page for this area — the service calendar, the walks, and the claim flow in the shell.</p></div><div class="point"><h3><a href="/smart-land">Smart Land</a></h3><p>Where every home here begins: the parcel, its rules, and the record the warranty later lives on.</p></div><div class="point"><h3><a href="/contact">Talk to the team</a></h3><p>Questions about a claim, a program, or loading your homes — straight to the team.</p></div></div></section>
-         <section class="band" id="company"><h2 class="band-h">Company</h2><p class="lede">Warranty &amp; Service is the lifetime plug of BuildToKey, the platform built by Coastal Pointe Homes — a working Florida builder whose own homes carry their records here first. One homeowner entry at the front door carries through land, design, lending, the build, and this: the home’s record for life.</p><p class="lede">Coastal Pointe Homes<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p><p><a class="btn pri" href="/app">Login</a> <a class="btn" href="#request">Request service</a></p></section>
+         <section class="band" id="company"><h2 class="band-h">Company</h2><p class="lede">Warranty &amp; Service is the lifetime plug of BuildToKey — the platform whose homes carry their records here for life. One homeowner entry at the front door carries through land, design, lending, the build, and this: the home’s record for life.</p><p class="lede">BuildToKey<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p><p><a class="btn pri" href="/app">Login</a> <a class="btn" href="#request">Request service</a></p></section>
          <section class="band" id="request"><h2 class="band-h">Request service</h2><p class="lede">If your home is on BuildToKey, the fastest door is your own record: <a href="/app">login</a> and file the claim there — it opens on the home, with its coverage checked the moment it lands. If your home is not on the platform yet, tell us here and a person follows up.</p>${leadForm('svc', false, 'Tell us what is wrong — the system, when it started, what you see…')}</section>
          <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
   } else {
@@ -644,7 +770,7 @@ keyBox.hidden=false;keyBox.textContent=j.apiKey;
 .strip{height:6px;background:linear-gradient(90deg,var(--teal),var(--sky),var(--sea),#e0a83c)}
 header.site{background:var(--surface);border-bottom:1px solid var(--line);padding:14px max(5vw,16px) 0}
 .brandrow{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-.brand{color:var(--ink);text-decoration:none;font-weight:800;font-size:24px;letter-spacing:-.01em}.brand small{display:block;font-weight:600;font-size:13.5px;color:var(--teal);letter-spacing:0}
+.brand{color:var(--ink);text-decoration:none;font-weight:800;font-size:24px;letter-spacing:-.01em}.logo-slot{display:inline-block;width:30px;height:30px;border:2.5px solid var(--teal);border-radius:50%;margin-right:9px;vertical-align:-8px}.brand small{display:block;font-weight:600;font-size:13.5px;color:var(--teal);letter-spacing:0}
 .signin{white-space:nowrap}
 nav.util{display:flex;gap:6px;flex-wrap:wrap}
 nav.util a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--ink);text-decoration:none;font-size:12.5px;font-weight:600;padding:6px 10px;border-radius:10px}
@@ -759,7 +885,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 @media (max-width:560px){.pc-row{grid-template-columns:1fr}.pc-src{grid-column:1}}
 @media (max-width:560px){.pc-form{flex-direction:column;flex-wrap:nowrap;max-width:none}.pc-form input{flex:1 1 auto;width:100%}.pc-form .btn{width:100%;justify-content:center}}
 </style></head>
-<body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to key. One transparency platform.</small></a>${util}</div>${nav}</header>${body}
+<body><header class="site"><div class="brandrow"><a class="brand" href="/"><span class="logo-slot" data-logo-slot="buildtokey" aria-hidden="true"></span>${esc(cfg.brand)}<small>From land to key. One transparency platform.</small></a>${util}</div>${nav}</header>${body}
 <footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to key. One transparency platform.</footer>
 ${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? landMapStyle + parcelScript : ''}${!priv && page === 'smartland' ? standaloneStyle + landMapStyle + parcelScript + leadScript('demo', 'Thanks — your demo request is with the team.') : ''}${!priv && page === 'lending' ? standaloneStyle + lendingScript : ''}${!priv && page === 'warrantyservice' ? standaloneStyle + leadScript('svc', 'Thanks — your service request is with the team. If your home is on BuildToKey, login and the claim opens right on its record.') : ''}${priv ? '' : chatWidget}</body></html>`;
 }
@@ -944,6 +1070,7 @@ export function parcelReport(db: any, intel: LandIntel) {
 
   return {
     found: true,
+    state: intel.state, county: intel.county,
     parcel: { folio: intel.parcelId, address: fullAddress(intel), municipalityId: intel.municipalityId },
     facts, buildable, verdict, map,
     // Smart Land Phase 0 additions — the existing contract above is unchanged.
@@ -1051,6 +1178,39 @@ export function mount(app: App) {
       if (cands.length === 1) return parcelReport(c.db, await withCountyZoning((m) => lookup(c.db, { state, county, parcelId: cands[0].folio, municipality: m })));
       return { found: false, candidates: cands, message: `More than one parcel starts with ${digits} — pick yours:` };
     }
+  });
+
+  // Smart Land map data — the parcel fabric and the layer polygons for the
+  // map's current view, from the same sources as the parcel check. A layer
+  // with no source for the place answers state 'no_source' (the map labels
+  // it, never draws a guess); a source that fails answers 'error'.
+  app.post('/public/map-parcels', 'public', async (c) => {
+    if (process.env.CP_SITE_MODE !== 'public') throw new HttpError(403, 'The map opens at public launch');
+    mapRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
+    const bbox = viewBBox(c.body);
+    const state = String(c.body.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
+    const county = String(c.body.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
+    try {
+      const r = await parcelsInView(c.db, { state, county, bbox });
+      if (!r) return { state: 'no_source', source: null, parcels: [] };
+      return { state: 'data', source: r.source, parcels: r.parcels };
+    } catch { return { state: 'error', source: null, parcels: [] }; }
+  });
+
+  app.post('/public/map-layer', 'public', async (c) => {
+    if (process.env.CP_SITE_MODE !== 'public') throw new HttpError(403, 'The map opens at public launch');
+    mapRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
+    const bbox = viewBBox(c.body);
+    const layer = String(c.body.layer ?? '') as Layer;
+    if (!['zoning', 'future_land_use', 'flood', 'water_service', 'sewer_service'].includes(layer)) throw bad('That layer has no map polygons');
+    const state = String(c.body.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
+    const county = String(c.body.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
+    const municipality = c.body.municipality ? String(c.body.municipality).slice(0, 80) : null;
+    try {
+      const r = await layerPolygonsInView(c.db, { layer, state, county, municipality, bbox });
+      if (!r) return { state: 'no_source', source: null, polygons: [] };
+      return { state: 'data', source: r.source, polygons: r.polygons };
+    } catch { return { state: 'error', source: null, polygons: [] }; }
   });
 
   // Miguel's decisions live here, not in code: tier prices, included storage, overage price.

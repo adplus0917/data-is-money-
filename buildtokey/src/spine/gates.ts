@@ -39,7 +39,9 @@ export function assertNotProtectedSection(moduleId: string) {
 
 // Gate 4 — The public first page is unchanged. A content hash of the rendered
 // public home page; any drift fails the suite loudly until Miguel approves it.
-export const PUBLIC_HOME_SHA256 = '570c6eac0c9b7b8d54ddededf25a6b73faacb4a0f60d4cd91f7d17ee10301bf8';
+// Re-locked Dec 2, 2026 under Miguel's direct order: front page rebrand to
+// BuildToKey/BTK with the new-logo slot (zero Coastal Pointe / CPH wording).
+export const PUBLIC_HOME_SHA256 = '382877f37962880f09110677de6a603e351ecb844492d68879703eedc2113bc7';
 export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
 export function assertPublicHomeUnchanged(html: string, expected: string = PUBLIC_HOME_SHA256) {
   if (sha256Hex(html) !== expected) throw new GateError('public_page_changed', 'the public first page rendered differently than the locked hash — Miguel approves public page changes, not the build');

@@ -1,6 +1,7 @@
 // 08 — Accounts, tenants and roles. API keys are shown once and stored hashed.
 // The tenant always comes from the key, never from the request.
 
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { all, one, run, tx } from '../core/db.ts';
 import { App, HttpError, bad, forbidden, need, newApiKey, newId, now, requireFields, sha256, type Role } from '../core/http.ts';
 import { CONSENT_KEYS, TERMS_VERSION, TIERS, tierOf, type ConsentKey } from '../core/gates.ts';
@@ -37,12 +38,41 @@ const ROLES_BY_KIND: Record<string, Role[]> = {
 };
 export const OWNER_ROLE: Record<string, Role> = { builder: 'builder_owner', sub: 'sub', supplier: 'supplier', manufacturer: 'manufacturer', lender: 'lender', vendor: 'vendor', household: 'homeowner' };
 
-export function createAccount(db: any, tenantId: string, email: string, name: string, role: Role, phone?: string | null) {
+// ---------- Passwords (Dec 2 2026: email + password sign-in) ----------
+// scrypt with a per-account salt, stored as scrypt:<salt>:<hash> (base64).
+// The password is never stored or logged in any other form.
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16);
+  return `scrypt:${salt.toString('base64')}:${scryptSync(password, salt, 64).toString('base64')}`;
+}
+export function verifyPassword(password: string, stored: string | null | undefined): boolean {
+  if (!stored || !stored.startsWith('scrypt:')) return false;
+  const [, saltB64, hashB64] = stored.split(':');
+  const want = Buffer.from(hashB64 ?? '', 'base64');
+  if (!want.length) return false;
+  const got = scryptSync(password, Buffer.from(saltB64 ?? '', 'base64'), want.length);
+  return timingSafeEqual(got, want);
+}
+export function checkPasswordStrength(password: unknown): string {
+  const pw = String(password ?? '');
+  if (pw.length < 10) throw bad('Password must be at least 10 characters');
+  return pw;
+}
+
+export function createAccount(db: any, tenantId: string, email: string, name: string, role: Role, phone?: string | null, password?: string | null) {
   const key = newApiKey();
   const id = newId('acct');
   if (one(db, 'SELECT 1 FROM accounts WHERE email = ?', email.toLowerCase())) throw bad('Email already has an account');
-  run(db, 'INSERT INTO accounts (id, tenant_id, email, phone, name, role, api_key_hash, created_at) VALUES (?,?,?,?,?,?,?,?)', id, tenantId, email.toLowerCase(), normalizePhone(phone), name, role, sha256(key), now());
+  run(db, 'INSERT INTO accounts (id, tenant_id, email, phone, name, role, api_key_hash, password_hash, created_at) VALUES (?,?,?,?,?,?,?,?,?)', id, tenantId, email.toLowerCase(), normalizePhone(phone), name, role, sha256(key), password ? hashPassword(password) : null, now());
   return { id, email: email.toLowerCase(), role, apiKey: key, note: 'Store this key now — it is not shown again.' };
+}
+
+// Sign-in attempts are rate-limited per source, like the public site doors.
+const loginHits = new Map<string, number[]>();
+function loginRateLimit(ip: string) {
+  const t = Date.now(), list = (loginHits.get(ip) ?? []).filter((x) => t - x < 60_000);
+  if (list.length >= 10) throw new HttpError(429, 'Too many sign-in attempts — wait a minute and try again');
+  list.push(t); loginHits.set(ip, list);
 }
 
 export function mount(app: App) {
@@ -59,13 +89,50 @@ export function mount(app: App) {
   // message waits in the outbox, exactly like every other platform notice.
   app.post('/auth/register', 'public', (c) => {
     requireFields(c.body, ['name', 'email', 'tenantName', 'kind']);
-    if (!['builder', 'household'].includes(c.body.kind)) throw bad('kind must be builder or household — other account types start through Coastal Pointe');
+    if (!['builder', 'household'].includes(c.body.kind)) throw bad('kind must be builder or household — lender and trade accounts start at their own hubs');
+    const password = c.body.password ? checkPasswordStrength(c.body.password) : null;
     return tx(c.db, () => {
       const id = newId('ten');
       run(c.db, 'INSERT INTO tenants (id, name, kind, settings_json, created_at) VALUES (?,?,?,?,?)', id, String(c.body.tenantName).slice(0, 120), c.body.kind, JSON.stringify(c.body.kind === 'builder' ? { tier: 'builder' } : {}), now());
       if (c.body.kind === 'builder') installTemplates(c.db, id);
-      return { tenantId: id, owner: createAccount(c.db, id, c.body.email, c.body.name, OWNER_ROLE[c.body.kind], c.body.phone) };
+      return { tenantId: id, owner: createAccount(c.db, id, c.body.email, c.body.name, OWNER_ROLE[c.body.kind], c.body.phone, password) };
     });
+  });
+
+  // Email + password sign-in (Dec 2 2026, Miguel's order): the back-end
+  // sign-in a person expects — email and password, a session that persists,
+  // and the user lands inside the platform. The session token authenticates
+  // exactly like the account key (core/http.ts) but never rotates it, so a
+  // key saved elsewhere keeps working. The account key door stays as the
+  // alternative on the same screen.
+  app.post('/auth/login', 'public', (c) => {
+    loginRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
+    requireFields(c.body, ['email', 'password']);
+    const email = String(c.body.email).toLowerCase();
+    const acct = one(c.db, 'SELECT id, tenant_id, role, password_hash FROM accounts WHERE email = ?', email);
+    if (!acct) throw new HttpError(401, 'Email or password does not match an account.');
+    if (!acct.password_hash) throw new HttpError(401, 'This account has no password yet — sign in with your account key, or use “Forgot your login?” to recover, then set a password under your account.');
+    if (!verifyPassword(String(c.body.password), acct.password_hash)) throw new HttpError(401, 'Email or password does not match an account.');
+    const token = newApiKey();
+    run(c.db, 'INSERT INTO login_sessions (token_hash, account_id, expires_at, created_at) VALUES (?,?,?,?)', sha256(token), acct.id, new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), now());
+    return { sessionToken: token, email, role: acct.role, tenantId: acct.tenant_id, note: 'Signed in for 30 days on this device.' };
+  });
+
+  // Set or change the sign-in password (signed-in accounts; the admin key
+  // has no account row and no password — it IS the credential).
+  app.post('/auth/set-password', 'any', (c) => {
+    if (c.auth.isAdmin) throw bad('The platform admin signs in with the admin key — there is no account password to set');
+    const password = checkPasswordStrength(c.body.password);
+    run(c.db, 'UPDATE accounts SET password_hash = ? WHERE id = ?', hashPassword(password), c.auth.accountId);
+    return { ok: true, note: 'Password set — you can now sign in with your email and password.' };
+  });
+
+  // Sign out: the presented session token dies. Account keys are unaffected.
+  app.post('/auth/logout', 'any', (c) => {
+    const h = String(c.headers.authorization ?? '');
+    const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+    if (token) run(c.db, 'DELETE FROM login_sessions WHERE token_hash = ?', sha256(token));
+    return { ok: true };
   });
 
   app.post('/auth/forgot-login', 'public', async (c) => {
@@ -84,7 +151,7 @@ export function mount(app: App) {
         const base = process.env.CP_PUBLIC_URL ?? 'https://buildtokey.com';
         run(c.db, 'DELETE FROM login_recovery_tokens WHERE account_id = ? AND used_at IS NULL', acct.id);
         run(c.db, 'INSERT INTO login_recovery_tokens (id, account_id, token_hash, expires_at, created_at) VALUES (?,?,?,?,?)', tokenId, acct.id, sha256(token), new Date(Date.now() + 60 * 60 * 1000).toISOString(), now());
-        const text = `CPH Platform sign-in recovery: open this link within 60 minutes to get a new account key: ${base}/app#recover=${token} The link works once and your old key stops working.`;
+        const text = `BuildToKey sign-in recovery: open this link within 60 minutes to get a new account key: ${base}/app#recover=${token} The link works once and your old key stops working.`;
         const { queueMessage } = await import('./31-field.ts');
         queueMessage(c.db, acct.tenant_id, null, 'login_recovery_sms', phone, 'Sign-in recovery text', text, `login-recovery-sms:${tokenId}`);
         const r = await sendSms(phone, text);
@@ -105,8 +172,8 @@ export function mount(app: App) {
       run(c.db, 'INSERT INTO login_recovery_tokens (id, account_id, token_hash, expires_at, created_at) VALUES (?,?,?,?,?)', tokenId, acct.id, sha256(token), new Date(Date.now() + 60 * 60 * 1000).toISOString(), now());
       const { queueMessage } = await import('./31-field.ts');
       queueMessage(c.db, acct.tenant_id, null, 'login_recovery', email,
-        'Your CPH Platform sign-in recovery link',
-        `You asked to recover your CPH Platform sign-in.\n\nOpen this link within 60 minutes to get a new account key:\n${base}/app#recover=${token}\n\nThe link works once. When you use it, your old account key stops working and a new one is shown — store it somewhere safe.\n\nIf you did not ask for this, ignore this email; your sign-in does not change.`,
+        'Your BuildToKey sign-in recovery link',
+        `You asked to recover your BuildToKey sign-in.\n\nOpen this link within 60 minutes to get a new account key:\n${base}/app#recover=${token}\n\nThe link works once. When you use it, your old account key stops working and a new one is shown — store it somewhere safe.\n\nIf you did not ask for this, ignore this email; your sign-in does not change.`,
         `login-recovery:${tokenId}`);
     }
     // The same answer whether or not the email has an account — the response

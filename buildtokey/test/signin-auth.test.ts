@@ -43,7 +43,7 @@ test('sign-in page: branded split screen, two doors, forgot link, script parses'
   const res = await fetch(s.origin + '/app');
   assert.equal(res.status, 200);
   const html = await res.text();
-  for (const needle of ['COASTAL POINTE HOMES', 'CPH Platform', 'auth-visual', 'New customer', 'Forgot your login?', 'id="registerForm"', 'id="forgotForm"', 'id="forgotSmsForm"', 'Text me a link', 'id="rg-phone"', 'id="loginForm"']) {
+  for (const needle of ['BUILDTOKEY', 'BuildToKey', 'auth-visual', 'New customer', 'Forgot your login?', 'id="registerForm"', 'id="forgotForm"', 'id="forgotSmsForm"', 'Text me a link', 'id="rg-phone"', 'id="loginForm"']) {
     assert.ok(html.includes(needle), `sign-in page is missing: ${needle}`);
   }
   const script = html.split('<script>')[1]?.split('</script>')[0] ?? '';

@@ -84,8 +84,12 @@ export class App {
     if (!key) return null;
     if (key === this.adminKey) return { isAdmin: true, accountId: 'platform', tenantId: '', tenantKind: 'platform', role: 'platform_admin' };
     const row = one(this.db, `SELECT a.id, a.tenant_id, a.role, t.kind FROM accounts a JOIN tenants t ON t.id = a.tenant_id WHERE a.api_key_hash = ?`, sha256(key));
-    if (!row) return null;
-    return { isAdmin: false, accountId: row.id, tenantId: row.tenant_id, tenantKind: row.kind, role: row.role };
+    if (row) return { isAdmin: false, accountId: row.id, tenantId: row.tenant_id, tenantKind: row.kind, role: row.role };
+    // Email + password sign-in sessions (module 08): the bearer is a session
+    // token, not the account key — same identity, resolved from its hash.
+    const sess = one(this.db, `SELECT s.account_id, a.tenant_id, a.role, t.kind FROM login_sessions s JOIN accounts a ON a.id = s.account_id JOIN tenants t ON t.id = a.tenant_id WHERE s.token_hash = ? AND s.expires_at > ?`, sha256(key), new Date().toISOString());
+    if (!sess) return null;
+    return { isAdmin: false, accountId: sess.account_id, tenantId: sess.tenant_id, tenantKind: sess.kind, role: sess.role };
   }
 
   async handle(req: IncomingMessage, res: ServerResponse) {

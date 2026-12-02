@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>CPH Platform</title>
+<title>BuildToKey</title>
 <style>
 /* VOICE work tool for builders and their buyers
    IDEA architect's site plan beside a new-car window sticker; back office as a builder's job binder
@@ -130,7 +130,7 @@ const nice = (k) => String(k).replace(/_/g, ' ').replace(/^./, (x) => x.toUpperC
 const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); return Number.isFinite(n) && n >= 0 && String(v).trim() !== '' ? Math.round(n * 100) : null; };
 
 let key = '';
-try { key = sessionStorage.getItem('cph_key') || ''; } catch {}
+try { key = localStorage.getItem('cph_key') || sessionStorage.getItem('cph_key') || ''; } catch {}
 const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, ws: null, cfo: { id: null, jc: null, bills: null, tb: null }, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '', lenders: null, authView: 'login', authMsg: '', newKey: null, programs: null, recoverStage: 'ask', recoverEmail: '', recoverChannel: 'email', recoverDelivery: null };
 
 async function api(method, path, body) {
@@ -140,7 +140,7 @@ async function api(method, path, body) {
   if (!res.ok) { const e = new Error(json?.error || 'Error ' + res.status); e.status = res.status; e.data = json; throw e; }
   return json;
 }
-const fail = (e) => { S.msg = e.status === 402 ? `${e.message}. Ask Coastal Pointe to upgrade your package.` : (e.data?.problems ? e.data.problems.join(' · ') : e.data?.details ? `${e.message}: ${[].concat(e.data.details).join(' ')}` : e.message); render(); };
+const fail = (e) => { S.msg = e.status === 402 ? `${e.message}. Ask BuildToKey to upgrade your package.` : (e.data?.problems ? e.data.problems.join(' · ') : e.data?.details ? `${e.message}: ${[].concat(e.data.details).join(' ')}` : e.message); render(); };
 // The platform owner signs in with the admin key (role platform_admin) and
 // must see and use EVERYTHING — every builder gate below passes for him.
 // (Dec 1 2026, 9:49 PM: as shipped, platform_admin failed every isB check,
@@ -149,7 +149,7 @@ const isBRole = (r) => ['builder_owner', 'builder_staff', 'platform_admin'].incl
 
 // ---------- Login + consent ----------
 // Sign-in doors (Dec 2 2026 redesign, Miguel's order): a corporate split
-// screen in Coastal Pointe branding — TWO doors, "Sign in" and
+// screen in BuildToKey branding — TWO doors, "Sign in" and
 // "New customer" (register) — plus "Forgot your login?", which emails a
 // one-time recovery link to the address on the account; the link lands
 // back here (#recover=…) and issues a fresh account key.
@@ -157,12 +157,12 @@ let authDoor = 'signin', authMsg = '', issuedKey = '', recoverToken = '';
 function authShell(inner) {
   return `<a class="home corner" href="/">BuildToKey</a><div class="auth">
   <div class="auth-form">
-    <p class="auth-brand">COASTAL POINTE HOMES</p>
-    <h1>CPH Platform</h1>
+    <p class="auth-brand">BUILDTOKEY</p>
+    <h1>BuildToKey</h1>
     <p class="cap">From land to keys — your projects, prices and records in one place.</p>
     ${inner}
   </div>
-  <div class="auth-visual" role="img" aria-label="A Coastal Pointe home">
+  <div class="auth-visual" role="img" aria-label="A home built through BuildToKey">
     <div class="auth-visual-cap">
       <h2>Built on a record, not on promises.</h2>
       <p>Design it, price it, permit it, build it — every step on one record your whole team can see.</p>
@@ -189,11 +189,12 @@ function loginView(err) {
       <label for="rg-name">Your name</label><input id="rg-name" autocomplete="name">
       <label for="rg-email">Email</label><input id="rg-email" type="email" autocomplete="email">
       <label for="rg-phone">Phone <span style="font-weight:400">(optional — lets you recover your sign-in by text)</span></label><input id="rg-phone" type="tel" autocomplete="tel">
+      <label for="rg-pass">Password <span style="font-weight:400">(optional — 10+ characters; sign in with your email instead of a key)</span></label><input id="rg-pass" type="password" autocomplete="new-password">
       <label for="rg-tenant">Company or household name</label><input id="rg-tenant" autocomplete="organization">
       <label for="rg-kind">I am a</label><select id="rg-kind"><option value="builder">Builder / contractor</option><option value="household">Homeowner</option></select>
       <p class="err">${esc(e)}</p>
       <button class="pri" type="submit">Create my account</button>
-      <p class="cap" style="margin-top:10px">Your account key is your sign-in. We show it once, on the next screen.</p>
+      <p class="cap" style="margin-top:10px">We show your account key once, on the next screen — or sign in any time with your email and password.</p>
     </form>`);
   if (authDoor === 'forgot') return authShell(`${doorTabs('signin')}${forgotTabs('email')}
     <form id="forgotForm">
@@ -224,10 +225,14 @@ function loginView(err) {
     <button class="pri" type="button" id="recoverGo">Get my new account key</button>
     <p style="margin-top:10px"><button type="button" class="linklike" data-door="signin">Back to sign in</button></p>`);
   return authShell(`${doorTabs('signin')}
-  <form id="loginForm"><label for="key">Account key</label><input id="key" autocomplete="off" value="">
+  <form id="pwLoginForm"><label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username">
+  <label for="li-pass">Password</label><input id="li-pass" type="password" autocomplete="current-password">
   <p class="err">${esc(e)}</p><button class="pri" type="submit">Sign in</button>
-  <p style="margin-top:10px"><button type="button" class="linklike" data-door="forgot">Forgot your login?</button></p>
-  <p style="margin-top:6px"><button type="button" class="linklike" data-auth="lender">Lender sign in &amp; loan programs</button></p></form>`);
+  <p style="margin-top:10px"><button type="button" class="linklike" data-door="forgot">Forgot your login?</button></p></form>
+  <p class="cap" style="margin:16px 0 6px">Already have an account key? Sign in with it instead:</p>
+  <form id="loginForm"><label for="key">Account key</label><input id="key" autocomplete="off" value="">
+  <button class="pri" type="submit">Sign in with my key</button>
+  <p style="margin-top:10px"><button type="button" class="linklike" data-auth="lender">Lender sign in &amp; loan programs</button></p></form>`);
 }
 // The auth front door (Miguel, Dec 2 2026): branded sign-in for every role,
 // a Lending Hub entry modeled on the top lenders' journey (programs first,
@@ -268,8 +273,12 @@ function authView() {
 }
 function lenderLoginView() {
   return `<a class="home corner" href="/">BuildToKey</a><div class="login" style="max-width:640px"><div class="brandband"><h1>Lending Hub</h1><p class="cap" style="margin:0">BuildToKey for lenders — draws released against verified work, with the evidence attached.</p></div>
-  <form id="loginForm"><label for="key">Lender account key</label><input id="key" autocomplete="off" value="">
+  <form id="pwLoginForm"><label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username">
+  <label for="li-pass">Password</label><input id="li-pass" type="password" autocomplete="current-password">
   <p class="err">${esc(S.authMsg || '')}</p><button class="pri" type="submit">Sign in</button></form>
+  <p class="cap" style="margin:14px 0 6px">Or sign in with your lender account key:</p>
+  <form id="loginForm"><label for="key">Lender account key</label><input id="key" autocomplete="off" value="">
+  <button class="pri" type="submit">Sign in with my key</button></form>
   <div class="authlinks"><button type="button" data-auth="recover">Forgot your login?</button><button type="button" data-auth="register">New lender? Register</button><button type="button" data-auth="login">All sign-ins</button></div>
   <p class="cap" style="margin-top:12px">${esc(S.programs?.channelNote || PROGRAMS_FALLBACK.channelNote)}</p></div>
   <div class="prog" id="progSlot">${programsHtml()}</div>`;
@@ -280,6 +289,7 @@ function lenderRegisterView() {
   <label for="lr-name">Your name</label><input id="lr-name" autocomplete="name">
   <label for="lr-email">Work email — your recovery address</label><input id="lr-email" type="email" autocomplete="email">
   <label for="lr-phone">Mobile phone — for text-message recovery</label><input id="lr-phone" type="tel" autocomplete="tel">
+  <label for="lr-pass">Password (optional — 10+ characters; sign in with your email)</label><input id="lr-pass" type="password" autocomplete="new-password">
   <label for="lr-states">States you lend in (two-letter codes, comma separated)</label><input id="lr-states" placeholder="FL, GA">
   <p class="err">${esc(S.authMsg || '')}</p><button class="pri" type="submit">Create my account</button></form>
   <div class="authlinks"><button type="button" data-auth="lender">Back to lender sign in</button></div>
@@ -290,7 +300,7 @@ function recoverView() {
   if (S.recoverStage === 'code') return `${head}
   <form id="recoverCodeForm"><label for="rc-code">6-digit code sent by ${S.recoverChannel === 'sms' ? 'text message' : 'email'}</label><input id="rc-code" inputmode="numeric" autocomplete="one-time-code">
   <p class="err">${esc(S.authMsg || '')}</p><button class="pri" type="submit">Verify &amp; issue my new key</button></form>
-  ${S.recoverDelivery === 'queued_no_transport' ? '<p class="warn" style="margin:12px 0 0">Delivery on this server is not switched on yet, so the code could not be sent. Your request is recorded — contact Coastal Pointe and we will reset your key directly.</p>' : '<p class="cap">Codes work for 15 minutes, once. No code? Check spam, or request a new one.</p>'}
+  ${S.recoverDelivery === 'queued_no_transport' ? '<p class="warn" style="margin:12px 0 0">Delivery on this server is not switched on yet, so the code could not be sent. Your request is recorded — contact BuildToKey and we will reset your key directly.</p>' : '<p class="cap">Codes work for 15 minutes, once. No code? Check spam, or request a new one.</p>'}
   <div class="authlinks"><button type="button" data-auth="recoverRestart">Request a new code</button><button type="button" data-auth="login">Back to sign in</button></div></div>`;
   return `${head}
   <form id="recoverForm"><label for="rc-email">Email on the account</label><input id="rc-email" type="email" autocomplete="email" value="${esc(S.recoverEmail || '')}">
@@ -328,12 +338,21 @@ async function boot() {
     try { S.lendStatus = await api('GET', '/lend/status'); } catch { S.lendStatus = { channelEnabled: false, channel_enabled: false, note: '' }; }
     S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled));
     if (S.me.role === 'lender') { if (S.lendOn) { S.tab = 'pipeline'; await loadLend('pipeline'); } else { S.tab = 'loans'; S.loans = await api('GET', '/loans'); } }
+    // Smart Land handoff (Dec 2 2026): "Make this my lot" on /smart-land
+    // parks the parcel query here; run the platform land check on it and
+    // attach the lot to this account's single record, then say what happened.
+    try { const aq = sessionStorage.getItem('btk_adopt_query'); if (aq) { sessionStorage.removeItem('btk_adopt_query');
+      let chk = await api('POST', '/home-intake/land-check', { query: aq }).catch((e2) => ({ error: e2.message }));
+      if (chk.error && /intake/i.test(chk.error)) { await api('POST', '/home-intake', {}).catch(() => {}); chk = await api('POST', '/home-intake/land-check', { query: aq }).catch((e2) => ({ error: e2.message })); }
+      if (chk.error) S.msg = 'Smart Land check could not run: ' + chk.error;
+      else { const lot = await api('POST', '/spine/intake-to-lot', {}).catch((e2) => ({ stopped: e2.message })); S.msg = lot && lot.stopped ? 'Smart Land check saved to your record. ' + lot.stopped : 'Your Smart Land lot is on your record — it carries into the Design Studio, the build and Warranty from here.'; S.homeIntake = await api('GET', '/home-intake').catch(() => S.homeIntake); }
+    } } catch {}
     // The Welcome Hub is the entry hub for every role (Miguel, Dec 1 2026):
     // sign-in lands here; the role views are one tap away in the tab strip.
     // Role data loaded above stays loaded, so the switch is instant.
     S.tab = 'welcome';
     render();
-  } catch (e) { key = ''; authDoor = 'signin'; authMsg = ''; S.authView = 'login'; try { sessionStorage.removeItem('cph_key'); } catch {} showAuth(e.message); }
+  } catch (e) { key = ''; authDoor = 'signin'; authMsg = ''; S.authView = 'login'; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); } catch {} showAuth(e.message); }
 }
 
 // ---------- Shell ----------
@@ -358,7 +377,7 @@ function render() {
   // public tab strip.
   const tabs = builder ? [['design', 'Design + price'], ['lender', 'Lending Hub'], ['build', 'Build'], ['prices', 'My prices'], ['office', 'Back office'], ['cfo', 'Your Personal CFO'], ['loans', 'Loans'], ['homes', 'Home Records'], ['warranty', 'Warranty & Service']] : lender ? (S.lendOn ? [['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['homes', 'My home'], ['warranty', 'Warranty & Service']];
   const body = { welcome: welcomeView, design: designView, prices: pricesView, office: officeView, build: buildView, cfo: cfoView, homes: homesView, warranty: warrantyView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView, intake: intakeView }[S.tab]();
-  $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
+  $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'BuildToKey')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
     <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><button type="button" data-tab="welcome" ${S.tab === 'welcome' ? 'aria-current="page"' : ''}><img class="tabthumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</button>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'lender' ? '<img class="tabthumb" src="/assets/tab-lending.jpg" alt="">' : ''}${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}${S.me?.issuesBox ? issueBox() : ''}`;
   if (S.tab === 'design') drawSite();
@@ -455,7 +474,7 @@ function intakeView() {
   const carried = i ? `<div class="cards" style="margin-bottom:12px">
     ${i.timeline ? `<div class="offer"><b>Building</b><span class="cap" style="margin:0">${i.timeline === '30d' ? 'In the next 30 days' : i.timeline === '60d' ? 'In 60 days' : 'In 90 days'}${i.startChoice === 'wait' ? ' — waiting to start' : ''}</span></div>` : ''}
     ${i.budgetRangeId ? `<div class="offer"><b>Budget</b><span class="cap" style="margin:0">${esc((HI_RANGES.find(([id]) => id === i.budgetRangeId) || [])[1] || i.budgetRangeId)}</span></div>` : ''}
-    ${i.payment ? `<div class="offer"><b>Paying</b><span class="cap" style="margin:0">${i.payment === 'cash' ? 'Cash' : 'Loan' + (i.lenderStatus === 'has_lender' ? ' — has a lender' : i.lenderStatus === 'needs_lender' ? ' — needs a lender' : '')}</span></div>` : ''}
+    ${i.payment ? `<div class="offer"><b>Paying</b><span class="cap" style="margin:0">${i.payment === 'cash' ? 'Personal funds' : 'Loan' + (i.lenderStatus === 'has_lender' ? ' — has a lender' : i.lenderStatus === 'needs_lender' ? ' — needs a lender' : '')}</span></div>` : ''}
     ${i.payment === 'cash' && rec.carried?.proof ? `<div class="offer"><b>Proof of funds</b><span class="cap" style="margin:0">${esc(money(rec.carried.proof.totalCents))} proven${rec.carried.proof.covered === false ? ` — below the ${esc(money(rec.carried.proof.floorCents))} floor of your picked range` : ''}</span></div>` : ''}
     ${i.payment === 'loan' && rec.carried?.preApproval ? `<div class="offer"><b>Pre-approved</b><span class="cap" style="margin:0">${rec.carried.preApproval.totalCents ? esc(money(rec.carried.preApproval.totalCents)) + ' on the letter' : 'No letter uploaded yet'}</span></div>` : ''}
     ${i.landReport?.found ? `<div class="offer"><b>Lot checked</b><span class="cap" style="margin:0">${esc(i.landReport.parcel?.address || i.landQuery || '')}</span></div>` : ''}
@@ -496,7 +515,7 @@ function intakeView() {
   if (step === 'budget') return head + `<h3>Do you have a budget?</h3><p class="cap">What is your budget? Pick the range that fits — it goes with you to the land, so what we show you there fits what you can spend.</p>
     <div class="cards">${HI_RANGES.map(([id, label]) => `<button type="button" class="card" data-hirange="${id}"><b>${esc(label)}</b></button>`).join('')}</div>` + tail;
   if (step === 'pay') return head + `<h3>How do you want to pay?</h3>
-    <p class="row"><button type="button" class="pri" data-hi="pay-cash">Cash</button><button type="button" class="pri" data-hi="pay-loan">Loan</button></p>` + tail;
+    <p class="row"><button type="button" class="pri" data-hi="pay-cash">Personal funds</button><button type="button" class="pri" data-hi="pay-loan">Loan</button></p>` + tail;
   if (step === 'lenderq') return head + `<h3>Do you have a lender, or do you need a lender?</h3>
     <p class="row"><button type="button" class="pri" data-hi="lender-has">I have a lender</button><button type="button" data-hi="lender-needs">I need a lender</button></p>` + tail;
   if (step === 'letter') {
@@ -514,17 +533,17 @@ function intakeView() {
     const letters = isLoan ? i.preApprovals : i.proofs;
     return head + `<h3>${isLoan ? 'Your pre-approval' : 'Proof of funds'}</h3>
     ${isLoan ? `<ul class="why">${(letters || []).map((p) => `<li>${esc(p.fileName)} — ${esc(money(p.amountCents))} (uploaded ${esc(String(p.uploadedAt).slice(0, 10))})</li>`).join('')}</ul>
-    <p class="cap">Pre-approved: <b>${esc(money(rec.carried.preApproval.totalCents))}</b> — that is your cap at the land. You can also add cash of your own: upload a proof-of-funds letter and it adds to what you can build.</p>
+    <p class="cap">Pre-approved: <b>${esc(money(rec.carried.preApproval.totalCents))}</b> — that is your cap at the land. You can also add personal funds of your own: upload a proof-of-funds letter and it adds to what you can build.</p>
     <div class="grid2"><div><label for="hi-amt">Amount the letter shows ($)</label><input id="hi-amt" inputmode="numeric" placeholder="100,000"></div>
-    <div><label for="hi-file">Proof-of-funds letter (your cash)</label><input id="hi-file" type="file"></div></div>
+    <div><label for="hi-file">Proof-of-funds letter (your personal funds)</label><input id="hi-file" type="file"></div></div>
     <p class="row" style="margin-top:10px"><button type="button" id="hiProofUpload">Add proof of funds</button></p>`
-    : `<p class="cap">You’re paying cash. Upload your proof-of-funds letter and enter the amount it shows. It has to cover the budget range you picked${proof?.floorCents ? ` — the floor of your range is ${esc(money(proof.floorCents))}` : ''}.</p>
+    : `<p class="cap">You’re building with personal funds. Upload your proof-of-funds letter and enter the amount it shows. It has to cover the budget range you picked${proof?.floorCents ? ` — the floor of your range is ${esc(money(proof.floorCents))}` : ''}.</p>
     ${i.proofs?.length ? `<ul class="why">${i.proofs.map((p) => `<li>${esc(p.fileName)} — ${esc(money(p.amountCents))} (uploaded ${esc(String(p.uploadedAt).slice(0, 10))})</li>`).join('')}</ul><p class="cap">Proven so far: <b>${esc(money(proof?.totalCents ?? 0))}</b>${proof?.covered ? ' — covers your picked range.' : proof ? ` — ${esc(money(proof.shortByCents))} short of your range’s floor. You can upload another letter, or adjust your range.` : ''}</p>` : ''}
     <div class="grid2"><div><label for="hi-amt">Amount the letter shows ($)</label><input id="hi-amt" inputmode="numeric" placeholder="750,000"></div>
     <div><label for="hi-file">Proof-of-funds letter</label><input id="hi-file" type="file"></div></div>
     <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiProofUpload">Upload proof of funds</button></p>`}
     <h3 style="margin-top:18px">Now let’s check your lot</h3>
-    <p class="cap">Your budget and ${isLoan ? 'your pre-approval' : 'your cash and your proof'} go with you to Smart Land.</p>
+    <p class="cap">Your budget and ${isLoan ? 'your pre-approval' : 'your personal funds and your proof'} go with you to Smart Land.</p>
     <div class="grid2"><div><label for="hi-q">Lot address or folio / parcel number</label><input id="hi-q" placeholder="e.g. 4422 W Euclid Ave"></div></div>
     <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiLandCheck">Check my lot — Smart Land</button></p>` + tail;
   }
@@ -532,7 +551,7 @@ function intakeView() {
   const r = i.landReport;
   const m = rec.match || {};
   const isLoan = i.payment === 'loan';
-  const capLabel = isLoan ? 'pre-approved' : 'proven cash';
+  const capLabel = isLoan ? 'pre-approved' : 'proven funds';
   const facts = r?.found ? `<ul class="why">${(r.facts || []).filter((f) => f.value).map((f) => `<li><b>${esc(f.label)}:</b> ${esc(f.value)}</li>`).join('')}</ul>
     ${r.buildable ? `<p class="cap">After the setbacks and the coverage cap, this lot can hold a home of about <b>${Number(r.buildable.maxHomeSqFt).toLocaleString('en-US')} sq ft</b> (largest footprint about ${Number(r.buildable.maxFootprintSqFt).toLocaleString('en-US')} sq ft).</p>` : `<p class="cap">${esc((r.verdict || [])[0] || '')}</p>`}` : `<p class="cap">${esc(r?.message || 'No parcel matched.')}</p><p class="row"><button type="button" data-hi-step="funds">Try the lot again</button></p>`;
   let outcome = '';
@@ -541,20 +560,20 @@ function intakeView() {
     <div class="grid2"><div><label for="hi-desired">Desired build ($)</label><input id="hi-desired" inputmode="numeric" placeholder="2,000,000"></div></div>
     <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiDesired">See what I can build</button></p>`;
   else if (r?.found && m.stopped && isLoan) outcome = `<div class="panel" style="border:2px solid var(--bad,#b3261e);margin-top:16px" role="alert"><h3>Stop — the build is more than your pre-approval</h3>
-    <p>You want to build <b>${esc(money(m.desiredCents))}</b>, and your cap is <b>${esc(money(m.capCents))}</b> (pre-approved ${esc(money(m.preApprovedCents))}${m.provenCashCents ? ` + your proven cash ${esc(money(m.provenCashCents))}` : ''}) — a shortfall of <b>${esc(money(m.shortfallCents))}</b>. The flow stops here: no builder matching until the gap is closed one of these three ways:</p>
+    <p>You want to build <b>${esc(money(m.desiredCents))}</b>, and your cap is <b>${esc(money(m.capCents))}</b> (pre-approved ${esc(money(m.preApprovedCents))}${m.provenCashCents ? ` + your proven personal funds ${esc(money(m.provenCashCents))}` : ''}) — a shortfall of <b>${esc(money(m.shortfallCents))}</b>. The flow stops here: no builder matching until the gap is closed one of these three ways:</p>
     <ol class="why"><li><b>Get the pre-approval increased</b> — ask your lender for a higher letter and upload it here; letters add up.</li>
-    <li><b>Add cash / proof of funds</b> — your own proven cash adds to the cap.</li>
+    <li><b>Add personal funds / proof of funds</b> — your own proven funds add to the cap.</li>
     <li><b>Reduce the build</b> — bring the desired build within the cap.</li></ol>
     <p class="row"><button type="button" data-hi-step="letter">Upload a higher pre-approval letter</button><button type="button" data-hi-step="funds">Add proof of funds</button><button type="button" data-hi="reduce">Reduce the build</button></p></div>`;
-  else if (r?.found && m.stopped) outcome = `<div class="panel" style="border:2px solid var(--bad,#b3261e);margin-top:16px" role="alert"><h3>Stop — the build is more than the cash proven</h3>
-    <p>You want to build <b>${esc(money(m.desiredCents))}</b>, and the cash you have proven is <b>${esc(money(m.provenCashCents))}</b> — a shortfall of <b>${esc(money(m.shortfallCents))}</b>. The flow stops here: no builder matching until the gap is closed one of these three ways:</p>
+  else if (r?.found && m.stopped) outcome = `<div class="panel" style="border:2px solid var(--bad,#b3261e);margin-top:16px" role="alert"><h3>Stop — the build is more than the funds proven</h3>
+    <p>You want to build <b>${esc(money(m.desiredCents))}</b>, and the personal funds you have proven are <b>${esc(money(m.provenCashCents))}</b> — a shortfall of <b>${esc(money(m.shortfallCents))}</b>. The flow stops here: no builder matching until the gap is closed one of these three ways:</p>
     <ol class="why"><li><b>Raise more capital</b> — when the capital is raised, upload the new proof and the proven total grows.</li>
     <li><b>Show another proof-of-funds letter</b> — letters add up; the stop clears when the total covers the build.</li>
     <li><b>Ask for a loan to be approved</b> — switch this intake to the loan path.</li></ol>
     <p class="row"><button type="button" data-hi="raise">Raise more capital</button><button type="button" data-hi-step="funds">Show another proof-of-funds letter</button><button type="button" data-hi="pay-loan">Ask for a loan</button></p></div>`;
   else if (r?.found) outcome = `<h3 style="margin-top:16px">What you can build</h3>
-    <p class="cap">${isLoan ? `With your pre-approval${m.provenCashCents ? ' and your proven cash' : ''}, you can build up to <b>${esc(money(m.capCents))}</b>` : `Paying cash, you can build up to your proven <b>${esc(money(m.provenCashCents))}</b>`} — your desired build of ${esc(money(m.desiredCents))} fits inside it${r.buildable ? `, and this lot can hold about ${Number(r.buildable.maxHomeSqFt).toLocaleString('en-US')} sq ft` : ''}.${isLoan ? '' : ` You could also use that cash as a deposit with a loan — <button type="button" data-hi="pay-loan">switch to the loan path</button> any time.`}</p>
-    <p class="cap">Your intake is complete: lot checked, budget carried, ${isLoan ? 'pre-approval on file' : 'cash proven'}. Builder matching is the next step of the path.</p>
+    <p class="cap">${isLoan ? `With your pre-approval${m.provenCashCents ? ' and your proven funds' : ''}, you can build up to <b>${esc(money(m.capCents))}</b>` : `Building with personal funds, you can build up to your proven <b>${esc(money(m.provenCashCents))}</b>`} — your desired build of ${esc(money(m.desiredCents))} fits inside it${r.buildable ? `, and this lot can hold about ${Number(r.buildable.maxHomeSqFt).toLocaleString('en-US')} sq ft` : ''}.${isLoan ? '' : ` You could also use those funds as a deposit with a loan — <button type="button" data-hi="pay-loan">switch to the loan path</button> any time.`}</p>
+    <p class="cap">Your intake is complete: lot checked, budget carried, ${isLoan ? 'pre-approval on file' : 'funds proven'}. Builder matching is the next step of the path.</p>
     <p class="row"><button type="button" data-hi-step="funds">Update funds or lot</button></p>`;
   return head + `<h3>Your lot — Smart Land</h3>${facts}${outcome}` + tail;
 }
@@ -676,7 +695,7 @@ function budgetPanel() {
   <div><label for="f-area">Where</label><select id="f-area"><option value="south-tampa">South Tampa</option></select></div>
   <div><label for="f-name">Buyer name</label><input id="f-name"></div><div><label for="f-email">Buyer email</label><input id="f-email" type="email"></div>
   <div><label for="f-phone">Buyer phone</label><input id="f-phone" inputmode="tel"></div>
-  <div><label for="f-fin">Financing</label><select id="f-fin"><option value="cash">Cash</option><option value="construction_loan_approved">Construction loan approved</option><option value="not_started">Not started</option><option value="mortgage_after_build">Mortgage after build</option><option value="not_sure" selected>Not sure</option></select></div></div>
+  <div><label for="f-fin">Financing</label><select id="f-fin"><option value="cash">Personal funds</option><option value="construction_loan_approved">Construction loan approved</option><option value="not_started">Not started</option><option value="mortgage_after_build">Mortgage after build</option><option value="not_sure" selected>Not sure</option></select></div></div>
   <p style="margin-top:14px"><button class="pri" id="newProject" type="button">Show land in this budget</button></p>
   ${S.projects?.length ? `<h3 style="margin-top:18px">Or open a design</h3><div class="cards">${S.projects.filter((x) => x.status === 'draft').slice(0, 9).map((x) => `<button type="button" class="card" data-open="${esc(x.id)}"><b>${esc(x.buyer || 'Buyer')}</b><span class="cap" style="margin:0">${esc(x.updatedAt.slice(0, 10))} · budget ${esc(money(x.budgetCents))}</span></button>`).join('')}</div>` : ''}`;
 }
@@ -1041,7 +1060,7 @@ function lenderView() {
   <p class="cap">The platform enforces structure, never pricing: a product cannot publish without the lender's own fee schedule and document checklist. Experience tiers step leverage with verified completed projects (0 → 80% LTC, 3 → 85%, 10 → 90% in this demo).</p></section>
 
   <section class="panel"><h3>Application intake (demo)</h3>
-  <div class="ln"><span>Coastal Pointe Homes — project record</span><span><b>Completeness 100 / 100</b></span></div>
+  <div class="ln"><span>BuildToKey — project record</span><span><b>Completeness 100 / 100</b></span></div>
   <div class="ln"><span>Package opens with the land</span><span>Land (cost + contract &amp; documents) · Design model · Permit package · Takeoff budget · Borrower entity docs</span></div>
   <p class="cap">One click assembles the package from records the platform already verified — no blank forms. A partial record is scored and its gaps listed, never papered over. A decline requires a written reason the borrower sees.</p></section>
 
@@ -1177,10 +1196,17 @@ function claimPanel() {
 document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   try {
-    if (ev.target.id === 'loginForm') { key = $('key').value.trim(); try { sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
+    if (ev.target.id === 'pwLoginForm') {
+      try {
+        const r = await api('POST', '/auth/login', { email: $('li-email').value.trim(), password: $('li-pass').value });
+        key = r.sessionToken; try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {}
+      } catch (e2) { if (S.authView === 'lender') { S.authMsg = e2.message; return showAuth(); } $('root').innerHTML = loginView(e2.message); return; }
+      return boot();
+    }
+    if (ev.target.id === 'loginForm') { key = $('key').value.trim(); try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
     if (ev.target.id === 'registerForm') {
       try {
-        const r = await api('POST', '/auth/register', { name: $('rg-name').value.trim(), email: $('rg-email').value.trim(), phone: $('rg-phone').value.trim() || undefined, tenantName: $('rg-tenant').value.trim(), kind: $('rg-kind').value });
+        const r = await api('POST', '/auth/register', { name: $('rg-name').value.trim(), email: $('rg-email').value.trim(), phone: $('rg-phone').value.trim() || undefined, password: $('rg-pass').value || undefined, tenantName: $('rg-tenant').value.trim(), kind: $('rg-kind').value });
         issuedKey = r.owner.apiKey; authDoor = 'issued'; $('root').innerHTML = loginView();
       } catch (e2) { $('root').innerHTML = loginView(e2.message); }
       return;
@@ -1201,7 +1227,7 @@ document.addEventListener('submit', async (ev) => {
     }
     if (ev.target.id === 'lenderRegForm') {
       try {
-        const r = await api('POST', '/lender/register', { legalName: $('lr-company').value.trim(), contactName: $('lr-name').value.trim(), email: $('lr-email').value.trim(), phone: $('lr-phone').value.trim(), states: $('lr-states').value.split(',').map((x) => x.trim()).filter(Boolean) });
+        const r = await api('POST', '/lender/register', { legalName: $('lr-company').value.trim(), contactName: $('lr-name').value.trim(), email: $('lr-email').value.trim(), phone: $('lr-phone').value.trim(), password: $('lr-pass').value || undefined, states: $('lr-states').value.split(',').map((x) => x.trim()).filter(Boolean) });
         S.newKey = r.apiKey; S.authMsg = ''; S.authView = 'key'; return showAuth();
       } catch (e) { S.authMsg = e.message; return showAuth(); }
     }
@@ -1252,9 +1278,9 @@ document.addEventListener('click', async (ev) => {
       if ($('c2')?.checked) await api('POST', '/consents', { consentKey: 'brain_learning', version: '2026-11-29' });
       return boot();
     }
-    if (b.id === 'logout') { key = ''; try { sessionStorage.removeItem('cph_key'); } catch {} location.reload(); return; }
+    if (b.id === 'logout') { try { await api('POST', '/auth/logout', {}); } catch {} key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); } catch {} location.reload(); return; }
     if (b.dataset.door) { authDoor = b.dataset.door; authMsg = ''; $('root').innerHTML = loginView(); return; }
-    if (b.id === 'issuedGo') { key = issuedKey; issuedKey = ''; authDoor = 'signin'; try { sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
+    if (b.id === 'issuedGo') { key = issuedKey; issuedKey = ''; authDoor = 'signin'; try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
     if (b.id === 'recoverGo') {
       try {
         const r = await api('POST', '/auth/recover', { token: recoverToken });

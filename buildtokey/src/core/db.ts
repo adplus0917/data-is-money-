@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
   email TEXT NOT NULL UNIQUE, phone TEXT, name TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL CHECK (role IN ('builder_owner','builder_staff','engineer','homeowner','sub','supplier','manufacturer','lender','vendor')),
-  api_key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
+  api_key_hash TEXT NOT NULL UNIQUE, password_hash TEXT, created_at TEXT NOT NULL
 );
 
 -- 1. Land: our own data layer. Zoning rules per district, parcels reference them.
@@ -505,6 +505,14 @@ CREATE TABLE IF NOT EXISTS login_recovery_tokens (
   id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id),
   token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL,
   used_at TEXT, created_at TEXT NOT NULL
+);
+
+-- Email + password sign-in (Dec 2 2026): a login mints a session token;
+-- only its hash is stored, and it authenticates exactly like the account's
+-- API key without ever rotating or exposing that key. Sessions expire.
+CREATE TABLE IF NOT EXISTS login_sessions (
+  token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id),
+  expires_at TEXT NOT NULL, created_at TEXT NOT NULL
 );
 `;
 
