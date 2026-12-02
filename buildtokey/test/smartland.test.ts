@@ -135,6 +135,16 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     let body: any;
     if (rawUrl.includes('002692%25')) body = { features: [{ attributes: { folio: '0026923068', FullAddress: '15507 FURLONG CIR' } }, { attributes: { folio: '0026929999', FullAddress: '1 OTHER RD' } }] }; // the LIKE '002692%' candidates query, URL-encoded
     else if (url.includes("folio='002692'")) body = { features: [] }; // exact miss on the partial folio, like the real service
+    // The Census Geocoder resolution (national layer): the Wesley Chapel
+    // query resolves to Pasco County with a point; every other address in
+    // this test falls back to the default county when Census has no match.
+    else if (url.includes('geocoding.geo.census.gov')) body = /WESLEY/i.test(url)
+      ? { result: { addressMatches: [{ matchedAddress: '5715 SHELLEY DR, WESLEY CHAPEL, FL, 33543', coordinates: { x: -82.3273, y: 28.24 }, geographies: { States: [{ STUSAB: 'FL', BASENAME: 'Florida' }], Counties: [{ BASENAME: 'Pasco', NAME: 'Pasco County' }], 'Incorporated Places': [], 'County Subdivisions': [{ BASENAME: 'Central Pasco', NAME: 'Central Pasco CCD', LSADC: 'MCD' }] } }] } }
+      : { result: { addressMatches: [] } };
+    else if (url.includes('maps.pascopa.com/arcgis/rest/services/Parcels/MapServer/3')) body = feat({ ParcelID: '08-26-20-0010-00000-3030', PHYS_STREET: '5715 SHELLEY LANE', PHYS_CITY: 'WESLEY CHAPEL' }, { rings: [RING] });
+    else if (url.includes('maps.pascopa.com/arcgis/rest/services/Boundaries/MapServer/1')) body = { features: [] }; // outside every Pasco municipality
+    else if (url.includes('maps.pascopa.com/arcgis/rest/services/Land_Use/MapServer/1')) body = feat({ ZN_TYPE: 'R1MH' });
+    else if (url.includes('maps.pascopa.com/arcgis/rest/services/Land_Use/MapServer/0')) body = feat({ FLU_CODE: 'RES-6', DESCRIPTION: 'RESIDENTIAL-6 du/ga*' });
     else if (url.includes('gis.hcpafl.org')) body = feat({ folio: '0026923068', FullAddress: '15507 FURLONG CIR', SiteCity: 'ODESSA', ShapeArea: 42208.85 }, { rings: [RING] });
     else if (url.includes('DSD_Viewer_Zoning_Regulatory')) body = feat({ NZONE: 'AR', NZONE_DESC: 'Agricultural - Rural' });
     else if (url.includes('FEMA_DFIRM') || url.includes('hazards.fema.gov')) body = feat({ FLD_ZONE: 'X', ZONE_SUBTY: 'AREA OF MINIMAL FLOOD HAZARD', STATIC_BFE: -9999 });
@@ -179,13 +189,21 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     assert.ok(formAt < land.indexOf('Everything in Smart Land'), 'form sits in the hero, above the catalog sections');
     assert.ok(/nav\.tabs\{flex-wrap:nowrap;overflow-x:auto/.test(land), 'D1 scrollable tab strip shipped');
     assert.ok(/\.pc-form\{flex-direction:column/.test(land), 'D10 stacked parcel form shipped');
-    // An out-of-coverage address (Wesley Chapel = Pasco County) answers
-    // plainly — covered:false with the county named — never a silent no-op
-    // and never a misleading "not found" from the wrong county's records.
+    // A Pasco County address (Wesley Chapel) is COVERED now (Miguel,
+    // Dec 1, 2026 — the check that used to answer "covers Hillsborough
+    // County today"): the Census resolution routes it to the Pasco County
+    // Property Appraiser's own records, the BOCC zoning and future-land-use
+    // layers answer for unincorporated Pasco, and the lot size comes from
+    // the parcel polygon. (Before Dec 1, 2026 this same query answered
+    // covered:false — that behavior is gone on purpose.)
     const pasco = await check('26633 PHEASANT RUN LOT 712, WESLEY CHAPEL, FL 33544');
-    assert.equal(pasco.json.found, false, JSON.stringify(pasco.json));
-    assert.equal(pasco.json.covered, false, JSON.stringify(pasco.json));
-    assert.match(pasco.json.message, /Pasco County/);
+    assert.equal(pasco.status, 201, JSON.stringify(pasco.json).slice(0, 400));
+    assert.equal(pasco.json.found, true, JSON.stringify(pasco.json).slice(0, 400));
+    assert.equal(pasco.json.parcel.folio, '08-26-20-0010-00000-3030');
+    assert.equal(pasco.json.parcel.municipalityId, 'pasco-unincorporated');
+    assert.match(pasco.json.facts.find((f: any) => f.label === 'Zoning').value, /R1MH/);
+    assert.equal(pasco.json.facts.find((f: any) => f.label === 'Future land use').value, 'RES-6');
+    assert.match(pasco.json.facts.find((f: any) => f.label === 'Parcel (folio)').source, /Pasco County Property Appraiser/);
     // The home page squares carry the full hub strip: Welcome Hub first and
     // Lending Hub right after Studio Design, with the hub photos wired.
     const home = await (await fetch(`${base.replace('/api/v1', '')}/`)).text();
