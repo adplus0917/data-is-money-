@@ -78,6 +78,20 @@ test('Build standalone: own route, company sub-nav, the board in the page, four 
   assertScriptsParse(html);
 });
 
+test('Studio standalone: Smart Design is presented, not dumped — cited check items, tiers, engines', async (t) => {
+  const s = await bootPublic(t);
+  const { status, html } = await s.page('/studio');
+  assert.equal(status, 200);
+  for (const needle of ['Design brief', 'Assemble the model', 'Check the model', 'Queue a rendering', 'My renderings',
+    'id="stTier"', 'AI walkthrough — marketing only', 'design/models', '/design/engines',
+    'NO SOURCE', 'NEEDS REVIEW', 'never a blanket', 'Design tier']) {
+    assert.ok(html.includes(needle), `Studio Smart Design presentation is missing: ${needle}`);
+  }
+  assert.ok(!html.includes('designOut'), 'the raw JSON dump state is gone');
+  assert.ok(!html.includes('JSON.stringify(r,null,1)'), 'design results are no longer stringified into a pre block');
+  assertScriptsParse(html);
+});
+
 test('the /land tab page and the public home page are unchanged by the standalone pages', async (t) => {
   const s = await bootPublic(t);
   const land = await s.page('/land');
