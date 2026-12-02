@@ -11,10 +11,11 @@ import { seedDemo } from '../src/demo.ts';
 import { openDb } from '../src/core/db.ts';
 import { jpegWithExif } from './helpers/jpeg.ts';
 import { stage3 } from './helpers/stage3.ts';
-import { appendEvent, createLot, eventsFor, getLot, ledgerFor, lockReferenceSet, postLedger } from '../src/spine/store.ts';
+import { addSettledPrePermit, appendEvent, createLot, ensureLotForProject, evaluateStall, eventsFor, getLot, ledgerFor, lockReferenceSet, postLedger, recordLoanApproved, recordLotPurchased, saveLot, stallStateFor } from '../src/spine/store.ts';
+import { checkDrawLines, lockReferenceSetForProject } from '../src/spine/chains.ts';
 import {
   GateError, LIVE_MODULE_IDS, assertIssuesBoxAbsent, assertModuleSetComplete, assertNotProtectedSection,
-  assertPublicHomeUnchanged, gateLenderChannel, regridEnabled, requireUserCostPerSqFt,
+  assertPublicHomeUnchanged, assertReceiptChannel, gateLenderChannel, regridEnabled, requireUserCostPerSqFt,
 } from '../src/spine/gates.ts';
 import { renderSite } from '../src/modules/28-site.ts';
 
@@ -256,4 +257,106 @@ test('the seven gates fail loudly', async (t) => {
   // Gate 7 — deploy guard: a module set missing a live module fails loudly.
   assert.equal(assertModuleSetComplete(LIVE_MODULE_IDS, LIVE_MODULE_IDS), true);
   assert.throws(() => assertModuleSetComplete(['01', '02'], LIVE_MODULE_IDS), /deploy_guard/);
+});
+
+// ---------- Miguel's rulings, Dec 1 9:43–9:44 PM ----------
+test('ruling 2: the Anchor freezes at loan approval + lot purchase — either order — and permit issuance freezes NO money', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cph-spine-anchor-'));
+  const db = openDb(join(dir, 'a.db'));
+  // Purchase first, approval second.
+  const lot1 = ensureLotForProject(db, 't1', 'proj-1');
+  recordLotPurchased(db, lot1, 'deed:DOC-1', 'tester');
+  assert.equal(getLot(db, lot1.id)?.anchorFrozenAt ?? null, null, 'one event alone does not freeze');
+  recordLoanApproved(db, getLot(db, lot1.id)!, 'app-1', 'tester');
+  const frozen1 = getLot(db, lot1.id)!;
+  assert.ok(frozen1.anchorFrozenAt, 'both events present → frozen');
+  assert.deepEqual(eventsFor(db, lot1.id).map((e) => e.type), ['lot_purchased', 'loan_approved', 'anchor_frozen']);
+  // Approval first, purchase second.
+  const lot2 = ensureLotForProject(db, 't1', 'proj-2');
+  recordLoanApproved(db, lot2, 'app-2', 'tester');
+  assert.equal(getLot(db, lot2.id)?.anchorFrozenAt ?? null, null);
+  recordLotPurchased(db, getLot(db, lot2.id)!, 'closing:DOC-2', 'tester');
+  assert.ok(getLot(db, lot2.id)?.anchorFrozenAt, 'either order freezes');
+  // Permit issuance fires Day 0 + the reference-set lock — and no money event.
+  const lot3 = ensureLotForProject(db, 't1', 'proj-3');
+  lockReferenceSetForProject(db, 't1', 'proj-3', 'tester');
+  const afterPermit = getLot(db, lot3.id)!;
+  assert.ok(afterPermit.referenceSet && afterPermit.dayZero, 'issuance locked the set and set Day 0');
+  assert.equal(afterPermit.anchorFrozenAt ?? null, null, 'issuance does NOT freeze money');
+  assert.ok(!eventsFor(db, lot3.id).some((e) => e.type === 'anchor_frozen'));
+  db.close();
+});
+
+test('ruling 2 over HTTP: the lot-purchase route completes the freeze pair', async (t) => {
+  const s = await boot();
+  t.after(() => s.close());
+  const { ownerKey: O } = seedDemo(s.a.db);
+  await s.agree(O);
+  const p = s.ok(await s.call(O, 'POST', '/projects', { budgetCents: 50_000_000, area: 'south-tampa', contact: { name: 'B', email: 'b@x.com', phone: '1' } }));
+  const lot = ensureLotForProject(s.a.db, 'coastal-pointe', p.project.id);
+  recordLoanApproved(s.a.db, lot, 'app-http', 'tester');
+  const r = s.ok(await s.call(O, 'POST', `/projects/${p.project.id}/spine/lot-purchase`, { sourceDocument: 'deed:DOC-9' }));
+  assert.ok(r.lot.anchorFrozenAt, 'approval (recorded) + purchase (this route) → frozen');
+  assert.equal((await s.call(O, 'POST', `/projects/${p.project.id}/spine/lot-purchase`, {})).status, 400, 'the confirmation names its source document');
+});
+
+test('ruling 3: SOV draw check — settled pre-permit never draws again; permit phase pays structural + civil/drainage only', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cph-spine-sov-'));
+  const db = openDb(join(dir, 's.db'));
+  const lot = ensureLotForProject(db, 't1', 'proj-sov');
+  addSettledPrePermit(db, lot, { lineKey: 'architecture', amountCents: 2_500_000, sourceDocument: 'wire:ARCH-2026-11-15' });
+  const lines = [
+    { lineId: 'l-arch', description: 'Architecture', amountCents: 2_500_000 },
+    { lineId: 'l-struct', description: 'Structural engineering', amountCents: 900_000 },
+    { lineId: 'l-civil', description: 'Civil / drainage engineering', amountCents: 700_000 },
+    { lineId: 'l-mech', description: 'Mechanical engineering', amountCents: 500_000 },
+    { lineId: 'l-frame', description: 'Framing lumber', amountCents: 5_000_000 },
+  ];
+  const v = checkDrawLines(db, getLot(db, lot.id)!, lines);
+  const by = Object.fromEntries(v.map((x) => [x.lineId, x]));
+  assert.equal(by['l-arch'].allowed, false); assert.equal(by['l-arch'].reason, 'already_settled_pre_permit', 'paid upfront = never drawn again');
+  assert.equal(by['l-struct'].allowed, true, 'structural engineering is payable in the permit phase');
+  assert.equal(by['l-civil'].allowed, true, 'civil/drainage engineering is payable in the permit phase');
+  assert.equal(by['l-mech'].allowed, false); assert.equal(by['l-mech'].reason, 'permit_phase_not_payable');
+  assert.equal(by['l-frame'].allowed, true, 'the phase rule restricts design/engineering lines, not the whole draw');
+  // After issuance the phase rule lifts — the settled rule never does.
+  lockReferenceSetForProject(db, 't1', 'proj-sov', 'tester');
+  const v2 = checkDrawLines(db, getLot(db, lot.id)!, lines);
+  const by2 = Object.fromEntries(v2.map((x) => [x.lineId, x]));
+  assert.equal(by2['l-mech'].allowed, true, 'post-permit, other engineering can draw');
+  assert.equal(by2['l-arch'].allowed, false, 'settled pre-permit stays rejected forever');
+  db.close();
+});
+
+test('ruling 4: stall watch — 15 days flags, 20 escalates, 30 is the problem state', () => {
+  assert.equal(stallStateFor(0), 'ok');
+  assert.equal(stallStateFor(14), 'ok');
+  assert.equal(stallStateFor(15), 'issue');
+  assert.equal(stallStateFor(19), 'issue');
+  assert.equal(stallStateFor(20), 'escalated');
+  assert.equal(stallStateFor(29), 'escalated');
+  assert.equal(stallStateFor(30), 'problem');
+  assert.equal(stallStateFor(90), 'problem');
+  const dir = mkdtempSync(join(tmpdir(), 'cph-spine-stall-'));
+  const db = openDb(join(dir, 'st.db'));
+  const lot = ensureLotForProject(db, 't1', 'proj-stall');
+  lot.dayZero = '2026-11-10';
+  saveLot(db, lot);
+  const at = (d: string) => evaluateStall(db, getLot(db, lot.id)!, `${d}T12:00:00.000Z`);
+  assert.equal(at('2026-11-24').state, 'ok', '14 days since Day 0, no verified activity yet');
+  assert.equal(at('2026-11-25').state, 'issue', '15 days');
+  assert.equal(at('2026-11-30').state, 'escalated', '20 days');
+  assert.equal(at('2026-12-10').state, 'problem', '30 days');
+  // A verified event restarts the clock.
+  appendEvent(db, { type: 'verified', lotId: lot.id, stage: 'foundation', pct: 40, flags: [] }, 'tester');
+  const fresh = evaluateStall(db, getLot(db, lot.id)!);
+  assert.equal(fresh.daysSinceVerified, 0);
+  assert.equal(fresh.state, 'ok');
+  db.close();
+});
+
+test('ruling: receipts are PORTAL-ONLY — no SMS, no email receipt channels', () => {
+  assert.equal(assertReceiptChannel('portal'), 'portal');
+  assert.throws(() => assertReceiptChannel('sms'), /receipts_portal_only/);
+  assert.throws(() => assertReceiptChannel('email'), /receipts_portal_only/);
 });

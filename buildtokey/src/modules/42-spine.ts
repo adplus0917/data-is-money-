@@ -8,8 +8,8 @@
 
 import { App, BUILDER_ROLES, HttpError, bad, need, requireFields } from '../core/http.ts';
 import { loadProject } from '../core/repo.ts';
-import { ensureLotForProject, eventsFor, getLot, ledgerFor, postLedger } from '../spine/store.ts';
-import { intakeToLot, lockReferenceSetForProject, verifyMovePay } from '../spine/chains.ts';
+import { addSettledPrePermit, ensureLotForProject, evaluateStall, eventsFor, getLot, ledgerFor, postLedger, recordLotPurchased, saveLot } from '../spine/store.ts';
+import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyMovePay } from '../spine/chains.ts';
 
 const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
 
@@ -50,10 +50,40 @@ export function mount(app: App) {
   });
 
   // The project's spine view: lot record, verified %, ledger, event chain.
+  // The stall watch is evaluated on read (15/20/30, ruling 4).
   app.get('/projects/:id/spine', [...BUILDER_ROLES, 'lender'], (c) => {
     const p = loadProject(c.db, c.auth, c.params[0]);
     const lot = ensureLotForProject(c.db, p.builderId, p.id);
+    evaluateStall(c.db, lot);
+    saveLot(c.db, lot);
     return { lot, ledger: ledgerFor(c.db, lot.id), events: eventsFor(c.db, lot.id) };
+  });
+
+  // Lot purchase confirmation — the second half of the anchor freeze
+  // (ruling 2). With loan approval (module 39 records it), the Lot Anchor
+  // Budget freezes. The confirmation names its source document.
+  app.post('/projects/:id/spine/lot-purchase', BUILDER_ROLES, (c) => {
+    const p = loadProject(c.db, c.auth, c.params[0]);
+    requireFields(c.body, ['sourceDocument']);
+    const lot = ensureLotForProject(c.db, p.builderId, p.id);
+    return { lot: recordLotPurchased(c.db, lot, String(c.body.sourceDocument), c.auth.accountId) };
+  });
+
+  // A cost settled upfront before the permit (ruling 3) — recorded with its
+  // source document; draw lines matching it are rejected forever after.
+  app.post('/spine/lots/:id/settled-pre-permit', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['lineKey', 'amountCents', 'sourceDocument']);
+    return { lot: addSettledPrePermit(c.db, lot, { lineKey: String(c.body.lineKey), amountCents: c.body.amountCents, sourceDocument: String(c.body.sourceDocument) }) };
+  });
+
+  // The SOV draw check on its own (ruling 3): per-line verdicts for a
+  // proposed draw, against the lot's settled record and permit phase.
+  app.post('/projects/:id/spine/draw-check', BUILDER_ROLES, (c) => {
+    const p = loadProject(c.db, c.auth, c.params[0]);
+    if (!Array.isArray(c.body?.lines) || !c.body.lines.length) throw bad('lines must be a non-empty array');
+    const lot = ensureLotForProject(c.db, p.builderId, p.id);
+    return { verdicts: checkDrawLines(c.db, lot, c.body.lines) };
   });
 
   // Reference-set lock (also fired automatically by module 09 at issuance;

@@ -25,7 +25,7 @@ import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newId, now, requir
 import { appendHomeEvent, assertTenantHasBlob, catalogFor, homeForProject, loadProject, tenantSettings } from '../core/repo.ts';
 import { drawGates } from './25-liens.ts';
 import { sealStatus, shareBlob } from './29-vendors.ts';
-import { ensureLotForProject, freezeAnchorAtLoanClose } from '../spine/store.ts';
+import { ensureLotForProject, recordLoanApproved } from '../spine/store.ts';
 
 const FINAL_HOLDBACK_PCT = 95;
 const PRODUCT_TYPES = ['fix_and_flip', 'ground_up', 'bridge', 'build_to_rent', 'dscr'];
@@ -238,6 +238,13 @@ export function mount(app: App) {
     if (c.body.state === 'DECLINED') d.declineReason = reason;
     run(c.db, 'UPDATE lend_applications SET state = ?, json = ? WHERE id = ?', c.body.state, JSON.stringify(d), r.id);
     audit(c.db, c.auth.tenantId, `application.${c.body.state.toLowerCase()}`, r.id, reason ?? '');
+    if (c.body.state === 'APPROVED') {
+      // Spine (Miguel's ruling, Dec 1 9:43 PM): loan approval is one half of
+      // the anchor freeze — the Lot Anchor Budget freezes when the loan is
+      // approved AND the lot purchase is confirmed. Recorded on the lot
+      // record here; the freeze stamps when the second event lands.
+      try { recordLoanApproved(c.db, ensureLotForProject(c.db, r.builder_tenant_id, r.project_id), r.id, c.auth.accountId); } catch { /* the decision stands either way */ }
+    }
     return { id: r.id, state: c.body.state };
   });
 
@@ -266,12 +273,6 @@ export function mount(app: App) {
       run(c.db, "UPDATE lend_applications SET state = 'CLOSED', json = ? WHERE id = ?", JSON.stringify(a), r.id);
     });
     audit(c.db, c.auth.tenantId, 'loan.closed', id, `holdback ${d.holdbackCents}; budget locked`);
-    // Spine (Miguel's ruling, Dec 1 9:43 PM): the Lot Anchor Budget freezes at
-    // LOAN CLOSE — the lender's money for the lot is in from day one. Stamped
-    // on the lot record here; permit issuance freezes no money.
-    try {
-      freezeAnchorAtLoanClose(c.db, ensureLotForProject(c.db, r.builder_tenant_id, r.project_id));
-    } catch { /* the close stands either way */ }
     return { loanId: id, holdbackCents: d.holdbackCents, budget: d.budget };
   });
 

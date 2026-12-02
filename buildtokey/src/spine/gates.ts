@@ -54,6 +54,15 @@ export function assertIssuesBoxAbsent(moduleIds: readonly string[]) {
   return true;
 }
 
+// Receipts are PORTAL-ONLY (Miguel's ruling, Dec 1 9:44 PM): trade-message
+// receipt state lives in the platform portal/outbox only — no SMS channel, no
+// email channel — so everything stays in one record, in our storage. Any
+// future messaging wiring must assert through this door.
+export function assertReceiptChannel(channel: string): 'portal' {
+  if (channel !== 'portal') throw new GateError('receipts_portal_only', `receipt channel '${channel}' is forbidden — receipts live in the portal only (Miguel, Dec 1 9:44 PM)`);
+  return 'portal';
+}
+
 // Gate 6 — Regrid is Miguel's purchase decision. Without his token, national
 // parcels answer "no source" — the spine reports the state, never fakes data.
 export const regridEnabled = (env: NodeJS.ProcessEnv = process.env) => Boolean(env.REGRID_TOKEN && String(env.REGRID_TOKEN).trim());

@@ -2,6 +2,20 @@
 // One lot record. One ledger. Every module reads and writes the same record.
 // These types are the contracts the event chains are built on; the persistent
 // store lives in ./store.ts, the chains in ./chains.ts, the gates in ./gates.ts.
+//
+// Miguel's rulings recorded in these contracts (Dec 1, 9:43–9:44 PM):
+//  1. CAP: the public /land check stays public; the cap is enforced inside
+//     the signed-in build flow only (chains.ts intakeToLot).
+//  2. ANCHOR FREEZE: at loan approval + lot purchase confirmation — never at
+//     permit issuance, never at construction start (see LotRecord.anchorFreeze).
+//  3. SOV DRAW CHECK: a draw line already settled pre-permit is rejected, and
+//     in the permit phase only structural + civil/drainage engineering is
+//     payable (see SettledPrePermit / DrawLineVerdict, chains.ts checkDrawLines).
+//  4. STALL WATCH: 15 days no verified activity = issue, 20 = escalated,
+//     30 = problem (see StallStatus).
+//  Receipts are PORTAL-ONLY (ruling, Dec 1 9:44 PM): trade-message receipt
+//  state lives in the platform portal/outbox — no SMS, no email channels
+//  (gates.ts assertReceiptChannel). One record, our storage.
 
 export type LotId = string & { readonly __brand: 'LotId' };
 export type Stage = 'intake' | 'land' | 'design' | 'permit' | 'build'
@@ -45,7 +59,29 @@ export interface ReferenceSet {
   readonly lockedAt: string;         // written at permit ISSUED, never after
 }
 
-export type VerifiedFlag = 'mismatch' | 'lien' | 'code_enforcement' | 'stalled' | 'inspection_blocked' | 'permit_blocked' | 'waiver_blocked';
+export type VerifiedFlag = 'mismatch' | 'lien' | 'code_enforcement' | 'stalled' | 'stalled_escalated' | 'stalled_problem' | 'inspection_blocked' | 'permit_blocked' | 'waiver_blocked';
+
+// Stall watch (Miguel's ruling, Dec 1 9:44 PM): 15 days with no verified
+// activity = an ISSUE (flag); 20 days = ESCALATED; 30 days = PROBLEM (hardest).
+export type StallState = 'ok' | 'issue' | 'escalated' | 'problem';
+export interface StallStatus { daysSinceVerified: number; state: StallState; evaluatedAt: string }
+
+// A cost settled with the builder's/owner's own money BEFORE the permit
+// (e.g., architecture paid upfront). Recorded on the lot with its source
+// document; a draw line matching it can never be drawn again (ruling 3).
+export interface SettledPrePermit {
+  readonly lineKey: string;          // cost code or line key the payment settles
+  readonly amountCents: number;
+  readonly sourceDocument: string;
+  readonly settledAt: string;
+}
+
+// One draw line's verdict under the SOV check (ruling 3).
+export interface DrawLineVerdict {
+  readonly lineId: string;
+  readonly allowed: boolean;
+  readonly reason: 'ok' | 'already_settled_pre_permit' | 'permit_phase_not_payable';
+}
 
 export interface VerifiedPct {
   readonly stage: string;            // the schedule task key this verifies
@@ -68,7 +104,15 @@ export interface LotRecord {
   verified: Record<string, VerifiedPct>;
   permittedSqFt?: number | null;     // LOCKED at issuance
   dayZero?: string;                  // permit issued date (YYYY-MM-DD)
-  anchorFrozenAt?: string | null;    // written by the LOAN-CLOSE event (Miguel's ruling, Dec 1 9:43 PM) — never by permit issuance
+  // Anchor freeze (Miguel's ruling, Dec 1 9:43 PM): the Lot Anchor Budget
+  // freezes when the loan (land + construction) is APPROVED **and** the lot
+  // purchase is CONFIRMED — both events, in either order. Permit issuance
+  // freezes NO money; it fires only Day 0, the permitted-sq-ft lock, and the
+  // reference-set lock.
+  anchorFreeze?: { loanApprovedAt: string | null; lotPurchasedAt: string | null };
+  anchorFrozenAt?: string | null;    // set when BOTH anchorFreeze events exist
+  settledPrePermit?: SettledPrePermit[];
+  stall?: StallStatus;
   stage: Stage;
   flags: string[];
 }
@@ -98,4 +142,11 @@ export type ChainEvent =
   | { type: 'verified'; lotId: LotId; stage: string; pct: number; flags: readonly string[] }
   | { type: 'schedule_moved'; lotId: LotId; from: string; to: string }
   | { type: 'draw_capped'; lotId: LotId; requestedCents: number; allowedCents: number }
-  | { type: 'billing_capped'; lotId: LotId; claimedPct: number; allowedPct: number };
+  | { type: 'billing_capped'; lotId: LotId; claimedPct: number; allowedPct: number }
+  // The anchor-freeze pair (ruling 2): the freeze fires when both exist.
+  | { type: 'loan_approved'; lotId: LotId; applicationId: string }
+  | { type: 'lot_purchased'; lotId: LotId; sourceDocument: string }
+  | { type: 'anchor_frozen'; lotId: LotId; frozenAt: string }
+  // SOV draw check (ruling 3) + stall watch (ruling 4).
+  | { type: 'draw_line_rejected'; lotId: LotId; lineId: string; reason: string }
+  | { type: 'stall_flagged'; lotId: LotId; daysSinceVerified: number; state: StallState };

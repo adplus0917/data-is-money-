@@ -14,9 +14,9 @@ import { capCents, evaluateMatch, type HomeIntake } from '../modules/40-home-int
 import { setTaskVerifiedProgress, scheduleOf } from '../modules/11-schedule.ts';
 import { inspectionGate } from '../modules/24-inspections.ts';
 import { watch } from '../modules/25-liens.ts';
-import { appendEvent, createLot, ensureLotForProject, lockReferenceSet, lotByAccount, saveLot, writeVerified } from './store.ts';
+import { appendEvent, createLot, ensureLotForProject, evaluateStall, lockReferenceSet, lotByAccount, saveLot, writeVerified } from './store.ts';
 import { requireUserCostPerSqFt } from './gates.ts';
-import type { Cap, Envelope, LotRecord, ReferenceSet, VerifiedFlag, VerifiedPct } from './types.ts';
+import type { Cap, DrawLineVerdict, Envelope, LotRecord, ReferenceSet, VerifiedFlag, VerifiedPct } from './types.ts';
 
 type Ctx = any;
 
@@ -123,13 +123,38 @@ export function lockReferenceSetForProject(db: any, tenantId: string, projectId:
   return { lot, alreadyLocked: false };
 }
 
+// ---------------- SOV DRAW CHECK (ruling 3) ----------------
+// Every draw line is checked against the Schedule of Values record on the
+// lot: (1) a line whose cost was already settled pre-permit (paid upfront,
+// e.g. architecture) is REJECTED — it can never be drawn again; (2) in the
+// permit phase (permit not yet issued), the only payable design/engineering
+// lines are structural and civil/drainage engineering.
+export function checkDrawLines(db: any, lot: LotRecord, lines: Array<{ lineId: string; lineKey?: string | null; description?: string | null; amountCents: number }>): DrawLineVerdict[] {
+  void db;
+  const permitPhase = !lot.referenceSet;
+  const settledKeys = (lot.settledPrePermit ?? []).map((s) => s.lineKey.toLowerCase()).filter((k) => k.length >= 3);
+  const matches = (keys: string[], target: string) => keys.some((k) => k === target || k.includes(target) || target.includes(k));
+  return lines.map((l) => {
+    const keys = [l.lineKey, l.description, l.lineId].filter(Boolean).map((s) => String(s).toLowerCase());
+    if (settledKeys.some((sk) => matches(keys, sk))) return { lineId: l.lineId, allowed: false, reason: 'already_settled_pre_permit' as const };
+    if (permitPhase) {
+      const text = keys.join(' ');
+      const isDesignOrEngineering = /architect|engineer|engineering|design/.test(text);
+      if (isDesignOrEngineering && !/structural|civil|drainage/.test(text)) {
+        return { lineId: l.lineId, allowed: false, reason: 'permit_phase_not_payable' as const };
+      }
+    }
+    return { lineId: l.lineId, allowed: true, reason: 'ok' as const };
+  });
+}
+
 // ---------------- BUILD → VERIFY → MOVE → PAY ----------------
 // One transaction. Evidence must be GPS-locked proof on THIS task (module 23
 // locks a photo to the lot pin and the permit — no pin, no evidence, and this
 // service refuses to run without it). Verified % comes from the QC checklist
 // (module 13): approved items over total items for the task. Flags from QC,
 // the inspection gate (24) and the watch (25) block the move and zero the pay.
-export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string; requestedDrawCents?: number; claimedBillingPct?: number }) {
+export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string; requestedDrawCents?: number; claimedBillingPct?: number; drawLines?: Array<{ lineId: string; lineKey?: string | null; description?: string | null; amountCents: number }> }) {
   const p = loadProject(c.db, c.auth, projectId);
   if (p.status !== 'approved') throw new HttpError(409, 'Verification runs on signed (approved) projects');
   const taskKey = String(body?.taskKey ?? '');
@@ -175,8 +200,19 @@ export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string
   const sched = scheduleOf(c, projectId);
   const task = sched?.tasks.find((t) => t.key === taskKey);
   const today = now().slice(0, 10);
-  if (task?.finish && task.finish < today && pct < 100) flags.push('stalled');
+  // Stall watch (ruling 4): days with no verified activity BEFORE this run —
+  // 15 = issue, 20 = escalated, 30 = problem. An incomplete task on a stalled
+  // job carries the tier flags; this run's own evidence restarts the clock.
+  const preStall = evaluateStall(c.db, lot);
+  if (preStall.state !== 'ok' && pct < 100) {
+    flags.push('stalled');
+    if (preStall.state === 'escalated') flags.push('stalled_escalated');
+    if (preStall.state === 'problem') flags.push('stalled_problem');
+  }
   const uniqFlags = [...new Set(flags)];
+
+  // SOV draw check (ruling 3): per-line verdicts before any cap math.
+  const drawVerdicts: DrawLineVerdict[] | null = body.drawLines?.length ? checkDrawLines(c.db, lot, body.drawLines) : null;
 
   const vp: VerifiedPct = {
     stage: taskKey, pct, evidenceRefs: proofs.map((x: any) => x.sha256), flags: uniqFlags, updatedAt: now(),
@@ -187,6 +223,10 @@ export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string
   let billingCap: { claimedPct: number; allowedPct: number; unbillable: boolean } | null = null;
 
   tx(c.db, () => {
+    if (preStall.state !== 'ok') appendEvent(c.db, { type: 'stall_flagged', lotId: lot.id, daysSinceVerified: preStall.daysSinceVerified, state: preStall.state }, c.auth.accountId);
+    if (drawVerdicts) for (const v of drawVerdicts) {
+      if (!v.allowed) appendEvent(c.db, { type: 'draw_line_rejected', lotId: lot.id, lineId: v.lineId, reason: v.reason }, c.auth.accountId);
+    }
     for (const pr of proofs) {
       appendEvent(c.db, { type: 'evidence_uploaded', lotId: lot.id, stage: taskKey, gpsPin: pr.stamp?.lat != null ? `${pr.stamp.lat},${pr.stamp.lon}` : 'locked', ref: pr.sha256 }, c.auth.accountId);
     }
@@ -205,9 +245,12 @@ export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string
       move = { moved: false, finishedNow: false, finish: null, reason: 'no_schedule' };
     }
 
-    if (body.requestedDrawCents !== undefined && body.requestedDrawCents !== null) {
-      const requested = Math.max(0, Math.floor(Number(body.requestedDrawCents)));
-      const allowed = uniqFlags.length ? 0 : Math.floor((requested * pct) / 100);
+    const linesTotal = body.drawLines?.length ? body.drawLines.reduce((s, l) => s + Math.max(0, Math.floor(Number(l.amountCents) || 0)), 0) : null;
+    const allowedLineCents = drawVerdicts && body.drawLines ? body.drawLines.reduce((s, l, i) => s + (drawVerdicts[i].allowed ? Math.max(0, Math.floor(Number(l.amountCents) || 0)) : 0), 0) : null;
+    if ((body.requestedDrawCents !== undefined && body.requestedDrawCents !== null) || linesTotal !== null) {
+      const requested = Math.max(0, Math.floor(Number(body.requestedDrawCents ?? linesTotal)));
+      const base = allowedLineCents !== null ? Math.min(requested, allowedLineCents) : requested;
+      const allowed = uniqFlags.length ? 0 : Math.floor((base * pct) / 100);
       drawCap = { requestedCents: requested, allowedCents: allowed };
       appendEvent(c.db, { type: 'draw_capped', lotId: lot.id, requestedCents: requested, allowedCents: allowed }, c.auth.accountId);
       // The same verified number lands on the loan record (module 39 reads
@@ -231,8 +274,14 @@ export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string
     }
   });
 
+  // This run IS verified activity — the stall clock restarts from it.
+  evaluateStall(c.db, lot);
+  saveLot(c.db, lot);
+
   return {
     lotId: lot.id, taskKey, verified: vp,
+    stallBeforeRun: preStall,
+    drawLines: drawVerdicts,
     qc: { total, approved },
     notes: [
       ...(total === 0 ? ['no_qc_checklist_for_task — verified % is 0 until the checklist for this task exists and items are approved'] : []),
