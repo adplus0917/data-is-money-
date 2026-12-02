@@ -44,8 +44,64 @@
 
 import { one, run } from '../core/db.ts';
 import { App, bad, cents, newId, now } from '../core/http.ts';
+import { envelope } from '../core/envelope.ts';
+import { loadParcels } from '../core/repo.ts';
 import { lookup } from './01-land.ts';
-import { parcelReport } from './28-site.ts';
+import { parcelReport, siteConfig } from './28-site.ts';
+
+// Roles that use the front-entry intake: homeowners AND builders (Miguel,
+// Dec 1 ~9:02 PM: the builder front entry uses the same steps as the
+// homeowner).
+const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
+
+// ---- Side 2 (looking for a lot) — Miguel, Dec 1 ~8:49-9:02 PM ----
+// The Welcome page front entry is TABS: "Yes, I already have a lot" /
+// "No, I'm looking for a lot"; inside each side, personal funds vs loan
+// are tabs too. On Side 2 the word is PERSONAL FUNDS, never "cash".
+// Personal funds order: construction budget and land budget asked
+// SEPARATELY (or one combined budget incl. land), carried together —
+// BEFORE proof of funds. Proof of funds is a HARD STOP on this side:
+// no proof (or no pre-approval letter on the loan side) = cannot
+// continue. Then: desired area by zip, then the top-three lot search.
+// THE MATH: total proven money − lot cost = construction money;
+// construction money / the homeowner's own cost-per-sq-ft = buildable
+// sq ft. The variants and the lot the user picks are stored.
+// Loan side: "Do you have a pre-approved bank letter, or do you need
+// one?" NEED → stop and show the platform's THREE PREFERRED LENDING
+// VENDORS (configurable list, placeholders until Miguel fills them) and
+// redirect there. HAVE → still ask land + construction budgets
+// separately and validate the split against the letter; if no land fits
+// the land budget, they must shift money between land and construction
+// before continuing.
+export interface LotVariant {
+  parcelId: string; address: string; area: string;
+  listPriceCents: number; maxHomeSqFt: number;
+  constructionMoneyCents: number; buildableSqFt: number | null;
+  upsideSqFtPer10k: number; // largest home per $10,000 of land cost
+}
+export interface Side2 {
+  constructionBudgetCents: number | null;
+  landBudgetCents: number | null;
+  combinedBudgetCents: number | null;
+  zip: string | null;
+  costPerSqFtCents: number | null; // the homeowner's OWN planning number — never a platform price
+  searchAsked: boolean;
+  results: LotVariant[];
+  pickedParcelId: string | null;
+}
+export const emptySide2 = (): Side2 => ({ constructionBudgetCents: null, landBudgetCents: null, combinedBudgetCents: null, zip: null, costPerSqFtCents: null, searchAsked: false, results: [], pickedParcelId: null });
+
+export const PLACEHOLDER_LENDERS = [
+  { name: 'Preferred Lender 1 — PLACEHOLDER (to be named)', note: 'Placeholder entry — Miguel to fill in the real lender.', url: '', placeholder: true },
+  { name: 'Preferred Lender 2 — PLACEHOLDER (to be named)', note: 'Placeholder entry — Miguel to fill in the real lender.', url: '', placeholder: true },
+  { name: 'Preferred Lender 3 — PLACEHOLDER (to be named)', note: 'Placeholder entry — Miguel to fill in the real lender.', url: '', placeholder: true },
+];
+// Configurable: platform settings (platform_settings key 'site', field
+// preferredLenders) override the placeholders when Miguel fills them in.
+export function preferredLenders(db: any) {
+  try { const cfg = siteConfig(db); if (Array.isArray(cfg.preferredLenders) && cfg.preferredLenders.length) return cfg.preferredLenders; } catch { /* placeholders */ }
+  return PLACEHOLDER_LENDERS;
+}
 
 export interface BudgetRange { id: string; label: string; loCents: number; hiCents: number | null }
 
@@ -79,7 +135,8 @@ export interface HomeIntake {
   landQuery: string | null;
   landReport: any | null;
   desiredBuildCents: number | null;
-  status: 'in_progress' | 'waiting_to_start' | 'loan_path' | 'waiting_preapproval' | 'stopped_shortfall' | 'ready_for_match';
+  side2: Side2;
+  status: 'in_progress' | 'waiting_to_start' | 'loan_path' | 'waiting_preapproval' | 'lender_redirect' | 'lots_found' | 'lot_picked' | 'stopped_shortfall' | 'ready_for_match';
   createdAt: string;
   updatedAt: string;
 }
@@ -133,6 +190,13 @@ export const evaluateCashMatch = (i: Pick<HomeIntake, 'payment' | 'proofs' | 'de
   evaluateMatch({ ...i, lenderStatus: null, preApprovals: [] });
 
 export function intakeStatus(i: HomeIntake): HomeIntake['status'] {
+  // Side 2 states come first — they are their own branch of the journey.
+  if (i.ownsLand === false) {
+    if (i.payment === 'loan' && i.lenderStatus === 'needs_lender' && preApprovalTotalCents(i) === 0) return 'lender_redirect';
+    if (i.side2?.pickedParcelId) return 'lot_picked';
+    if (i.side2?.results?.length) return 'lots_found';
+    return 'in_progress';
+  }
   if ((i.timeline === '60d' || i.timeline === '90d') && i.startChoice === 'wait') return 'waiting_to_start';
   if (i.payment === 'loan' && preApprovalTotalCents(i) === 0) return i.lenderStatus === 'needs_lender' ? 'waiting_preapproval' : 'loan_path';
   if (evaluateMatch(i).stopped) return 'stopped_shortfall';
@@ -146,6 +210,8 @@ function load(c: { db: any; auth: any }): HomeIntake | null {
   const i = JSON.parse(row.json);
   // Records saved before the loan branch existed lack the new fields.
   i.lenderStatus ??= null; i.preApprovals ??= []; i.startChoice ??= null;
+  // Records saved before Side 2 existed lack the side2 block.
+  i.side2 = { ...emptySide2(), ...(i.side2 ?? {}) };
   return i;
 }
 
@@ -161,7 +227,21 @@ function fresh(): HomeIntake {
   return {
     id: newId('intake'), ownsLand: null, timeline: null, startChoice: null, budgetRangeId: null,
     payment: null, lenderStatus: null, proofs: [], preApprovals: [], landQuery: null, landReport: null,
-    desiredBuildCents: null, status: 'in_progress', createdAt: now(), updatedAt: now(),
+    desiredBuildCents: null, side2: emptySide2(), status: 'in_progress', createdAt: now(), updatedAt: now(),
+  };
+}
+
+// Side 2 split check: the land + construction budgets (or the combined
+// budget) against the money actually proven / pre-approved.
+export function side2SplitCheck(i: HomeIntake) {
+  const s = i.side2;
+  const splitSum = (s.landBudgetCents ?? 0) + (s.constructionBudgetCents ?? 0);
+  const splitTotalCents = s.combinedBudgetCents ?? (splitSum > 0 ? splitSum : null);
+  const letterCents = preApprovalTotalCents(i);
+  const overLetter = i.payment === 'loan' && letterCents > 0 && splitTotalCents !== null && splitTotalCents > letterCents;
+  return {
+    splitTotalCents, letterCents, overLetter,
+    message: overLetter ? 'Your land and construction budgets add up to more than your pre-approval letter. Shift money between land and construction, or bring a higher letter, before continuing.' : null,
   };
 }
 
@@ -178,20 +258,19 @@ function present(i: HomeIntake) {
       capCents: capCents(i),
     },
     match: evaluateMatch(i),
+    side2Check: i.ownsLand === false ? side2SplitCheck(i) : null,
   };
 }
 
-const HOMEOWNER = ['homeowner'] as const;
-
 export function mount(app: App) {
-  app.get('/home-intake', [...HOMEOWNER], (c) => {
+  app.get('/home-intake', [...INTAKE_ROLES], (c) => {
     const i = load(c);
     return i ? present(i) : { intake: null, carried: null, match: null };
   });
 
   // Save the answers, step by step. Each field is validated on its own; the
   // record keeps everything answered so far (the carry-forward rule).
-  app.post('/home-intake', [...HOMEOWNER], (c) => {
+  app.post('/home-intake', [...INTAKE_ROLES], (c) => {
     const b = c.body ?? {};
     const i = load(c) ?? fresh();
     if (b.ownsLand !== undefined) {
@@ -228,7 +307,7 @@ export function mount(app: App) {
   // Proof of funds (cash branch — and cash added on top of a loan): the file
   // itself goes through /files (storage, module 15); here the homeowner
   // states the amount the letter shows. Letters ADD UP.
-  app.post('/home-intake/proof', [...HOMEOWNER], (c) => {
+  app.post('/home-intake/proof', [...INTAKE_ROLES], (c) => {
     const b = c.body ?? {};
     const amountCents = recordLetter(c, b, 'proof-of-funds');
     const i = load(c) ?? fresh();
@@ -240,7 +319,7 @@ export function mount(app: App) {
   // Pre-approval letter (loan branch): coded exactly like proof of funds —
   // the letter's amount is the cap that carries into Smart Land. Uploading a
   // letter is also how a needs-a-lender intake resumes from its hard stop.
-  app.post('/home-intake/preapproval', [...HOMEOWNER], (c) => {
+  app.post('/home-intake/preapproval', [...INTAKE_ROLES], (c) => {
     const b = c.body ?? {};
     const amountCents = recordLetter(c, b, 'pre-approval letter');
     const i = load(c) ?? fresh();
@@ -252,7 +331,7 @@ export function mount(app: App) {
   // Smart Land, with the carried intake attached. Same lookup + cited report
   // as the public parcel check; the report is stored on the intake so the
   // match step compares against THIS lot.
-  app.post('/home-intake/land-check', [...HOMEOWNER], async (c) => {
+  app.post('/home-intake/land-check', [...INTAKE_ROLES], async (c) => {
     const i = load(c);
     if (!i?.ownsLand) throw bad('This path is for homeowners who already have their lot');
     if ((i.timeline === '60d' || i.timeline === '90d') && i.startChoice !== 'now') throw bad('This intake is waiting — choose Start now to continue');
@@ -275,6 +354,117 @@ export function mount(app: App) {
       else throw e;
     }
     return { ...present(save(c, i)), report: i.landReport };
+  });
+
+  // ---- Side 2 routes (looking for a lot) ----
+
+  // The platform's three preferred lending vendors (configurable list).
+  app.get('/home-intake/preferred-lenders', [...INTAKE_ROLES], (c) => ({ lenders: preferredLenders(c.db) }));
+
+  const side2OrBad = (c: { db: any; auth: any }): HomeIntake => {
+    const i = load(c);
+    if (!i || i.ownsLand !== false) throw bad('This step is for the looking-for-a-lot side — answer "No, I\'m looking for a lot" first');
+    if (!i.payment) throw bad('Answer first: personal funds, or a loan?');
+    return i;
+  };
+  // Miguel's Side 2 HARD STOP: no proof of funds (personal funds) or no
+  // pre-approval letter (loan) = the flow cannot continue.
+  const fundsProvenOrStop = (i: HomeIntake) => {
+    if (i.payment === 'cash' && i.proofs.length === 0) throw bad('Please upload proof of funds first — you cannot continue without it.');
+    if (i.payment === 'loan' && i.preApprovals.length === 0) {
+      if (i.lenderStatus === 'needs_lender') throw bad('You need a pre-approved bank letter first — see the preferred lending vendors, get the letter, and this path resumes here.');
+      throw bad('Please upload your pre-approval letter first — you cannot continue without it.');
+    }
+  };
+
+  // Budgets, asked BEFORE any proof on the personal-funds side:
+  // construction and land separately (carried together), or one combined
+  // budget including the land. On the loan side the letter comes first,
+  // then the same split — validated against the letter amount.
+  app.post('/home-intake/side2-budgets', [...INTAKE_ROLES], (c) => {
+    const b = c.body ?? {};
+    const i = side2OrBad(c);
+    if (i.payment === 'loan') {
+      if (i.lenderStatus === 'needs_lender' && i.preApprovals.length === 0) throw bad('You need a pre-approved bank letter first — see the preferred lending vendors, get the letter, and this path resumes here.');
+      if (i.preApprovals.length === 0) throw bad('Upload your pre-approval letter first, then set the land and construction budgets');
+    }
+    const hasCombined = b.combinedBudgetCents !== undefined && b.combinedBudgetCents !== null;
+    const hasSplit = b.landBudgetCents !== undefined || b.constructionBudgetCents !== undefined;
+    if (hasCombined && hasSplit) throw bad('Give either one combined budget (land included) or the land and construction budgets separately — not both');
+    if (hasCombined) {
+      i.side2.combinedBudgetCents = cents(b.combinedBudgetCents, 'combinedBudgetCents');
+      i.side2.landBudgetCents = null; i.side2.constructionBudgetCents = null;
+    } else if (hasSplit) {
+      if (b.landBudgetCents === undefined || b.constructionBudgetCents === undefined) throw bad('Give both budgets: one for the land, one for construction');
+      i.side2.landBudgetCents = cents(b.landBudgetCents, 'landBudgetCents');
+      i.side2.constructionBudgetCents = cents(b.constructionBudgetCents, 'constructionBudgetCents');
+      i.side2.combinedBudgetCents = null;
+    } else throw bad('Enter your budget for construction and your budget for the land (or one combined budget)');
+    i.side2.results = []; i.side2.pickedParcelId = null; // budgets changed — old search no longer fits
+    return present(save(c, i));
+  });
+
+  // Desired area, by zip — only after the money is proven (hard stop).
+  app.post('/home-intake/zip', [...INTAKE_ROLES], (c) => {
+    const i = side2OrBad(c);
+    fundsProvenOrStop(i);
+    const zip = String(c.body?.zip ?? '').trim();
+    if (!/^\d{5}$/.test(zip)) throw bad('Enter the 5-digit zip code of the area you desire');
+    i.side2.zip = zip;
+    return present(save(c, i));
+  });
+
+  // "Do you want me to do a search for the top three lots in the area?"
+  // YES → the search: lots that FIT the money, ranked lowest cost first
+  // with the biggest buildable upside shown per lot. THE MATH per lot:
+  // total proven money − lot cost = construction money; construction
+  // money / the homeowner's own cost-per-sq-ft = buildable sq ft.
+  app.post('/home-intake/lot-search', [...INTAKE_ROLES], (c) => {
+    const i = side2OrBad(c);
+    fundsProvenOrStop(i);
+    if (!i.side2.zip) throw bad('Tell us the area first — enter the zip code you desire');
+    if (i.side2.combinedBudgetCents === null && (i.side2.landBudgetCents === null || i.side2.constructionBudgetCents === null)) throw bad('Set your budgets first — one for the land, one for construction (or one combined budget)');
+    if (c.body?.costPerSqFtCents !== undefined && c.body.costPerSqFtCents !== null) i.side2.costPerSqFtCents = cents(c.body.costPerSqFtCents, 'costPerSqFtCents');
+    const totalMoney = i.payment === 'loan' ? preApprovalTotalCents(i) + proofTotalCents(i) : proofTotalCents(i);
+    const landCap = Math.min(i.side2.combinedBudgetCents ?? i.side2.landBudgetCents ?? totalMoney, totalMoney);
+    const candidates = loadParcels(c.db)
+      .map((p) => ({ p, env: envelope(p) }))
+      .filter((x) => x.env.buildable && x.p.listPriceCents !== null && (x.p.listPriceCents as number) <= landCap)
+      .sort((a, b) => (a.p.listPriceCents as number) - (b.p.listPriceCents as number) || (b.env.maxTotalSqFt / (b.p.listPriceCents as number)) - (a.env.maxTotalSqFt / (a.p.listPriceCents as number)));
+    const results: LotVariant[] = candidates.slice(0, 3).map(({ p, env }) => {
+      const price = p.listPriceCents as number;
+      let constructionMoney = totalMoney - price;
+      if (i.side2.constructionBudgetCents !== null) constructionMoney = Math.min(constructionMoney, i.side2.constructionBudgetCents);
+      return {
+        parcelId: p.id, address: p.address, area: p.area, listPriceCents: price,
+        maxHomeSqFt: env.maxTotalSqFt, constructionMoneyCents: constructionMoney,
+        buildableSqFt: i.side2.costPerSqFtCents ? Math.floor(constructionMoney / i.side2.costPerSqFtCents) : null,
+        upsideSqFtPer10k: Math.round((env.maxTotalSqFt / (price / 1_000_000)) * 10) / 10,
+      };
+    });
+    i.side2.searchAsked = true;
+    i.side2.results = results;
+    i.side2.pickedParcelId = null;
+    const noLandFits = results.length === 0;
+    return {
+      ...present(save(c, i)), results, noLandFits,
+      message: noLandFits
+        ? (i.payment === 'loan'
+          ? 'No land fits your land budget. You will need to shift money between your land and construction budgets before continuing.'
+          : 'No land fits your land budget right now. You can raise the land budget (shifting money from construction) or widen the area.')
+        : null,
+    };
+  });
+
+  // The user picks one of the variants — the pick (the "model") is stored
+  // on the intake with its math.
+  app.post('/home-intake/pick-lot', [...INTAKE_ROLES], (c) => {
+    const i = side2OrBad(c);
+    const parcelId = String(c.body?.parcelId ?? '');
+    const picked = i.side2.results.find((r) => r.parcelId === parcelId);
+    if (!picked) throw bad('Pick one of the lots from your top-three search results');
+    i.side2.pickedParcelId = parcelId;
+    return { ...present(save(c, i)), picked };
   });
 }
 

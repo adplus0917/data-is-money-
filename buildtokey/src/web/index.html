@@ -108,7 +108,7 @@ const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); retur
 
 let key = '';
 try { key = sessionStorage.getItem('cph_key') || ''; } catch {}
-const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '' };
+const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '', lenders: null };
 
 async function api(method, path, body) {
   const res = await fetch('/api/v1' + path, { method, headers: { authorization: 'Bearer ' + key, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -140,6 +140,8 @@ async function boot() {
     try { const h = await api('GET', '/history'); S.tier = h.tier; }
     catch (e) { if (e.data?.error === 'consent_required') { $('root').innerHTML = consentView(e.data.details); return; } throw e; }
     if (S.me.role === 'homeowner') { S.tab = 'homes'; S.homes = await api('GET', '/homes').catch(() => []); S.claims = await api('GET', '/claims').catch(() => []); S.homeIntake = await api('GET', '/home-intake').catch(() => ({ intake: null, carried: null, match: null })); }
+    if (['builder_owner', 'builder_staff'].includes(S.me.role)) { S.homeIntake = await api('GET', '/home-intake').catch(() => ({ intake: null, carried: null, match: null })); }
+    if (['homeowner', 'builder_owner', 'builder_staff'].includes(S.me.role)) { try { S.lenders = (await api('GET', '/home-intake/preferred-lenders')).lenders; } catch { S.lenders = null; } }
     if (['vendor', 'manufacturer'].includes(S.me.role)) { S.tab = 'vendor'; S.desk = await api('GET', '/vendor/dashboard'); }
     try { S.lendStatus = await api('GET', '/lend/status'); } catch { S.lendStatus = { channelEnabled: false, channel_enabled: false, note: '' }; }
     S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled));
@@ -223,19 +225,22 @@ function welcomeView() {
   <p class="cap">Everybody works on the same project, through their own door. Each door opens that role’s view of the one record — and you can see here what every other door sees, because nothing is hidden.</p>
   <div class="cards">
     <div class="offer"><b>Homeowners / Owners</b><span class="cap" style="margin:0">Know what you can build before you buy, see every price before you pick it, and keep your home’s full history. This door is the home itself: your numbers, your documents, your record for life.</span>${role === 'homeowner' ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="homes">Enter — see my home</button></p>' : '<p class="cap" style="margin:8px 0 0">The owner’s door — this is what the homeowner sees when they sign in.</p>'}</div>
-    <div class="offer"><b>Builders</b><span class="cap" style="margin:0">Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin. This door is the working view — the job binder, live.</span>${['builder_owner', 'builder_staff'].includes(role) ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="design">Enter — start a design</button></p>' : '<p class="cap" style="margin:8px 0 0">The builder’s door — this is what the builder sees when they sign in.</p>'}</div>
+    <div class="offer"><b>Builders</b><span class="cap" style="margin:0">Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin. This door is the working view — the job binder, live.</span>${['builder_owner', 'builder_staff'].includes(role) ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="design">Enter — start a design</button> <button type="button" data-tab="intake">Start with land &amp; budget — the front-entry steps</button></p>' : '<p class="cap" style="margin:8px 0 0">The builder’s door — this is what the builder sees when they sign in.</p>'}</div>
     <div class="offer"><b>Lenders</b><span class="cap" style="margin:0">Draws released against verified work, with the schedule and the reasons in plain view. This door is the proof view — the same true costs the builder and the homeowner see.</span>${role === 'lender' ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="loans">Enter — open my loans</button></p>' : '<p class="cap" style="margin:8px 0 0">The lender’s door — this is what the lender sees when they sign in.</p>'}</div>
   </div></section>
-  ${role === 'homeowner' ? `<section class="panel"><h2>Building on your own lot?</h2>
-  <p class="cap">If you already have your lot, start your home here. Pick when you want to build — the next 30 days, 60 days or 90 days — answer the budget and how-you-pay questions, then we check your lot in Smart Land, with your answers carried with you.</p>
+  ${role === 'homeowner' ? `<section class="panel"><h2>Start your home — two tabs</h2>
+  <p class="cap">The front entry is two tabs: <b>“Yes, I already have a lot”</b> — pick when you want to build (30, 60 or 90 days), answer the budget and how-you-pay questions, and we check your lot in Smart Land with your answers carried with you. Or <b>“No, I’m looking for a lot”</b> — set your land and construction budgets, prove the money, name the area by zip code, and we search for the top three lots that fit.</p>
   <p class="row"><button type="button" class="pri" data-tab="intake">Start your home</button></p></section>` : ''}
   <section class="panel"><h2>Meet the Brain</h2>
   <p class="cap">Every BuildToKey project carries the Brain — the AI that works the whole platform. It learns from every photo, upload and outcome, proposes changes together with their price effect — and never sets a price. You will find it beside your project in the design view, ready to answer questions about the job.</p></section>
   </main></div>`;
 }
 
-// ---------- Homeowner intake: the 30 / 60 / 90-day paths (Miguel, Dec 1 2026) ----------
-// Has-a-lot side only. Order per Miguel's correction: budget + how you pay
+// ---------- Front-entry intake: Welcome page TABS (Miguel, Dec 1 2026) ----------
+// The front entry is TABS: "Yes, I already have a lot" / "No, I'm looking
+// for a lot"; inside each side, personal funds vs loan are tabs too.
+// Builders use the SAME steps as homeowners (Miguel, Dec 1 ~9:02 PM).
+// SIDE 1 (has a lot), 30 / 60 / 90-day paths. Order per Miguel's correction: budget + how you pay
 // come BEFORE Smart Land, and the answers carry forward onto the land check.
 // 60/90 days open with the no-pressure choice (start now, or wait — a wait
 // saves the intake and ends politely). Cash: proof of funds, its total is
@@ -255,22 +260,29 @@ function intakeView() {
     ${i.payment === 'cash' && rec.carried?.proof ? `<div class="offer"><b>Proof of funds</b><span class="cap" style="margin:0">${esc(money(rec.carried.proof.totalCents))} proven${rec.carried.proof.covered === false ? ` — below the ${esc(money(rec.carried.proof.floorCents))} floor of your picked range` : ''}</span></div>` : ''}
     ${i.payment === 'loan' && rec.carried?.preApproval ? `<div class="offer"><b>Pre-approved</b><span class="cap" style="margin:0">${rec.carried.preApproval.totalCents ? esc(money(rec.carried.preApproval.totalCents)) + ' on the letter' : 'No letter uploaded yet'}</span></div>` : ''}
     ${i.landReport?.found ? `<div class="offer"><b>Lot checked</b><span class="cap" style="margin:0">${esc(i.landReport.parcel?.address || i.landQuery || '')}</span></div>` : ''}
+    ${i.ownsLand === false && i.side2?.combinedBudgetCents ? `<div class="offer"><b>Budget (land incl.)</b><span class="cap" style="margin:0">${esc(money(i.side2.combinedBudgetCents))}</span></div>` : ''}
+    ${i.ownsLand === false && i.side2?.landBudgetCents ? `<div class="offer"><b>Land budget</b><span class="cap" style="margin:0">${esc(money(i.side2.landBudgetCents))}</span></div>` : ''}
+    ${i.ownsLand === false && i.side2?.constructionBudgetCents ? `<div class="offer"><b>Construction budget</b><span class="cap" style="margin:0">${esc(money(i.side2.constructionBudgetCents))}</span></div>` : ''}
+    ${i.ownsLand === false && i.side2?.zip ? `<div class="offer"><b>Desired area</b><span class="cap" style="margin:0">Zip ${esc(i.side2.zip)}</span></div>` : ''}
+    ${i.ownsLand === false && i.side2?.pickedParcelId ? `<div class="offer"><b>Lot picked</b><span class="cap" style="margin:0">${esc((i.side2.results.find((r) => r.parcelId === i.side2.pickedParcelId) || {}).address || i.side2.pickedParcelId)}</span></div>` : ''}
   </div>` : '';
-  const head = `<div class="wrap"><main class="full"><section class="panel"><h2>Start your home</h2>
-  <p class="cap">For homeowners who already have their lot. Your answers are saved and go with you to the land — nothing is asked twice.</p>${carried}${S.intakeNote ? `<p class="cap" role="status">${esc(S.intakeNote)}</p>` : ''}`;
+  const isBuilder = ['builder_owner', 'builder_staff'].includes(S.me?.role || '');
+  const tabs = `<div class="row" role="tablist" aria-label="Do you have a lot?" style="margin:10px 0 4px">
+    <button type="button" role="tab" aria-selected="${i?.ownsLand === true}" class="${i?.ownsLand === true ? 'pri' : ''}" data-hi="lot-yes">Yes, I already have a lot</button>
+    <button type="button" role="tab" aria-selected="${i?.ownsLand === false}" class="${i?.ownsLand === false ? 'pri' : ''}" data-hi="lot-no">No, I’m looking for a lot</button></div>`;
+  const head = `<div class="wrap"><main class="full"><section class="panel"><h2>${isBuilder ? 'Start a project — the front-entry steps' : 'Start your home'}</h2>
+  <p class="cap">Two tabs: you already have a lot, or you’re looking for one. Your answers are saved and go with you — nothing is asked twice.</p>${tabs}${carried}${S.intakeNote ? `<p class="cap" role="status">${esc(S.intakeNote)}</p>` : ''}`;
   const tail = `</section></main></div>`;
+  if (i && i.ownsLand === false) return head + side2Html(rec) + tail;
   const later = i && (i.timeline === '60d' || i.timeline === '90d');
-  const step = S.intakeStep || (!i || i.ownsLand === null ? 'lot' : i.ownsLand === false ? 'looking' : !i.timeline ? 'timing'
+  const step = S.intakeStep || (!i || i.ownsLand === null ? 'tabs' : !i.timeline ? 'timing'
     : later && !i.startChoice ? 'startchoice' : later && i.startChoice === 'wait' ? 'waiting'
     : !i.budgetRangeId ? 'budget' : !i.payment ? 'pay'
     : i.payment === 'loan' && !i.lenderStatus ? 'lenderq'
     : i.payment === 'loan' && !(rec.carried?.preApproval?.totalCents > 0) ? 'letter'
     : !i.landReport ? 'funds' : 'match');
-  if (step === 'lot') return head + `<h3>Do you already have the lot, or are you looking for a lot to build?</h3>
-    <p class="row"><button type="button" class="pri" data-hi="lot-yes">I already have the lot</button><button type="button" data-hi="lot-no">I’m looking for a lot</button></p>` + tail;
-  if (step === 'looking') return head + `<h3>You’re looking for a lot</h3>
-    <p class="cap">That side of the path is being built next. For now, this path covers homeowners who already have their lot.</p>
-    <p class="row"><button type="button" data-hi-step="lot">Back</button></p>` + tail;
+  if (step === 'tabs') return head + `<h3>Pick a tab above to begin</h3>
+    <p class="cap">“Yes, I already have a lot” checks the lot you own. “No, I’m looking for a lot” sets your budgets, proves the money, and searches for the top three lots in your area.</p>` + tail;
   if (step === 'timing') return head + `<h3>What are you looking to do — when are you looking to build?</h3>
     <p class="row"><button type="button" class="pri" data-hi-timing="30d">In the next 30 days</button><button type="button" class="pri" data-hi-timing="60d">In 60 days</button><button type="button" class="pri" data-hi-timing="90d">In 90 days</button></p>` + tail;
   if (step === 'startchoice') {
@@ -346,6 +358,105 @@ function intakeView() {
     <p class="cap">Your intake is complete: lot checked, budget carried, ${isLoan ? 'pre-approval on file' : 'cash proven'}. Builder matching is the next step of the path.</p>
     <p class="row"><button type="button" data-hi-step="funds">Update funds or lot</button></p>`;
   return head + `<h3>Your lot — Smart Land</h3>${facts}${outcome}` + tail;
+}
+
+// ---------- Side 2: looking for a lot (Miguel, Dec 1 ~8:49-9:02 PM) ----------
+// First question is the money kind — PERSONAL FUNDS or LOAN (tabs; the
+// word "cash" is never used on this side). Personal funds: construction
+// budget + land budget asked separately (or one combined budget incl.
+// land), carried together, BEFORE proof of funds — and proof is a HARD
+// STOP: no proof, no continuing. Then the desired area by zip, then
+// "Do you want me to do a search for the top three lots in the area?" —
+// the math per lot: proven money − lot cost = construction money;
+// construction money / your own cost per sq ft = buildable sq ft.
+// Loan: have a pre-approved bank letter, or need one? NEED → stop and
+// show the three preferred lending vendors (placeholders until Miguel
+// fills them) and redirect there. HAVE → letter first, then the same
+// split budgets, validated against the letter; if no land fits the land
+// budget, money must shift between land and construction first.
+function side2Html(rec) {
+  const i = rec.intake; const s2 = i.side2 || {};
+  const letters = i.payment === 'loan' ? (i.preApprovals || []) : [];
+  const budgetsSet = s2.combinedBudgetCents != null || (s2.landBudgetCents != null && s2.constructionBudgetCents != null);
+  const fundsTabs = `<h3>Would you be building a house with your personal funds, or would you need a loan?</h3>
+    <div class="row" role="tablist" aria-label="Personal funds or loan">
+    <button type="button" role="tab" aria-selected="${i.payment === 'cash'}" class="${i.payment === 'cash' ? 'pri' : ''}" data-hi="pay-cash">Personal funds</button>
+    <button type="button" role="tab" aria-selected="${i.payment === 'loan'}" class="${i.payment === 'loan' ? 'pri' : ''}" data-hi="pay-loan">Loan</button></div>`;
+  if (!i.payment) return fundsTabs + `<p class="cap">Pick a tab — personal funds, or a loan. Everything after follows from that choice.</p>`;
+  const budgetsForm = (note) => `<h3>Your budgets</h3>
+    ${note || ''}
+    <p class="cap">What is your budget for construction? And what is your budget for the land? They are asked separately and carried together — or give one combined budget that includes the land.</p>
+    <p class="row"><label><input type="radio" name="hi-s2mode" value="split" checked> Separate budgets</label>
+    <label><input type="radio" name="hi-s2mode" value="combined"> One combined budget (land included)</label></p>
+    <div class="grid2"><div><label for="hi-land">Budget for the land ($)</label><input id="hi-land" inputmode="numeric" placeholder="300,000" value="${s2.landBudgetCents ? (s2.landBudgetCents / 100).toLocaleString('en-US') : ''}"></div>
+    <div><label for="hi-constr">Budget for construction ($)</label><input id="hi-constr" inputmode="numeric" placeholder="500,000" value="${s2.constructionBudgetCents ? (s2.constructionBudgetCents / 100).toLocaleString('en-US') : ''}"></div>
+    <div><label for="hi-combined">Combined budget, land included ($)</label><input id="hi-combined" inputmode="numeric" placeholder="800,000" value="${s2.combinedBudgetCents ? (s2.combinedBudgetCents / 100).toLocaleString('en-US') : ''}"></div></div>
+    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiS2Budgets">Save my budgets</button></p>`;
+  const zipForm = `<h3>What area do you desire?</h3>
+    <div class="grid2"><div><label for="hi-zip">Enter the zip code</label><input id="hi-zip" inputmode="numeric" placeholder="33614" value="${esc(s2.zip || '')}"></div></div>
+    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiS2Zip">Save my area</button></p>`;
+  const splitMsg = rec.side2Check?.overLetter ? `<div class="panel" style="border:2px solid var(--bad,#b3261e)" role="alert"><p>${esc(rec.side2Check.message)}</p></div>` : '';
+  // The top-three lot search step (shared by both money kinds).
+  const searchStep = () => {
+    if (s2.pickedParcelId) {
+      const p = (s2.results || []).find((r) => r.parcelId === s2.pickedParcelId);
+      return `<h3>Your lot is picked and saved</h3>${p ? `<div class="offer"><b>${esc(p.address)}</b><span class="cap" style="margin:0">Land ${esc(money(p.listPriceCents))} — leaves <b>${esc(money(p.constructionMoneyCents))}</b> for construction${p.buildableSqFt ? ` — about <b>${Number(p.buildableSqFt).toLocaleString('en-US')} sq ft</b> of home at your cost per sq ft` : ''}; the lot itself can hold about ${Number(p.maxHomeSqFt).toLocaleString('en-US')} sq ft.</span></div>` : ''}
+      <p class="cap">The lot, the money and the math are stored on your intake and go with you. Matching with a builder is the next step of the path.</p>
+      <p class="row"><button type="button" data-hi-step="s2budgets">Change budgets</button></p>`;
+    }
+    if (s2.searchAsked) {
+      if (!(s2.results || []).length) return `<h3>No lots fit — yet</h3>
+        <p class="cap">${i.payment === 'loan' ? 'No land fits your land budget. You will need to shift money between your land and construction budgets before continuing.' : 'No land fits your land budget right now. You can raise the land budget — shifting money from construction — or try another zip code.'}</p>
+        <p class="row"><button type="button" data-hi-step="s2budgets">Adjust my budgets</button><button type="button" data-hi-step="s2zip">Change the zip code</button></p>`;
+      return `<h3>Your top three lots — zip ${esc(s2.zip || '')}</h3>
+      <p class="cap">Lots that fit your money, lowest cost first, with the biggest buildable upside shown. The math on each: your proven money minus the lot cost is your construction money; divided by your own cost per square foot, that is the home you can build.</p>
+      <div class="cards">${s2.results.map((r, n) => `<div class="offer"><b>${n + 1}. ${esc(r.address)}</b><span class="cap" style="margin:0">Land: <b>${esc(money(r.listPriceCents))}</b><br>Construction money left: <b>${esc(money(r.constructionMoneyCents))}</b>${r.buildableSqFt ? `<br>Buildable at your cost per sq ft: <b>about ${Number(r.buildableSqFt).toLocaleString('en-US')} sq ft</b>` : '<br>Enter your cost per sq ft in the search to see the buildable size.'}<br>Largest home the lot holds: about ${Number(r.maxHomeSqFt).toLocaleString('en-US')} sq ft (upside: ${r.upsideSqFtPer10k} sq ft per $10K of land)</span><p style="margin:8px 0 0"><button type="button" class="pri" data-hi-picklot="${esc(r.parcelId)}">Pick this lot</button></p></div>`).join('')}</div>
+      <p class="row"><button type="button" data-hi-step="s2search">Search again</button><button type="button" data-hi-step="s2budgets">Change budgets</button></p>`;
+    }
+    if (S.intakeStep === 's2nosearch') return `<h3>Saved — no search for now</h3>
+      <p class="cap">Your budgets, your proof and your area are saved. Run the search whenever you’re ready and we’ll line up the top three lots that fit your money.</p>
+      <p class="row"><button type="button" class="pri" data-hi-step="s2search">Run the lot search</button></p>`;
+    if (S.intakeStep === 's2search') return `<h3>Top-three lot search — zip ${esc(s2.zip || '')}</h3>
+      <p class="cap">One number of yours makes the math work: the construction cost per square foot you are planning around. It is your number — the platform never sets it.</p>
+      <div class="grid2"><div><label for="hi-cpsf">Your cost per sq ft ($)</label><input id="hi-cpsf" inputmode="numeric" placeholder="300" value="${s2.costPerSqFtCents ? (s2.costPerSqFtCents / 100).toLocaleString('en-US') : ''}"></div></div>
+      <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiLotSearch">Search the top three lots</button></p>`;
+    return `<h3>Do you want me to do a search for the top three lots in the area?</h3>
+      <p class="cap">Lots that fit your money — lowest cost, biggest upside after construction.</p>
+      <p class="row"><button type="button" class="pri" data-hi-step="s2search">Yes — search for me</button><button type="button" data-hi-step="s2nosearch">Not yet</button></p>`;
+  };
+  // Step overrides from the buttons (back-navigation).
+  const ov = S.intakeStep && S.intakeStep.startsWith('s2') ? S.intakeStep : null;
+  if (i.payment === 'cash') {
+    if (!budgetsSet || ov === 's2budgets') return fundsTabs + budgetsForm('');
+    if (!(i.proofs || []).length) return fundsTabs + `<h3>Please upload proof of funds</h3>
+      <div class="panel" style="border:2px solid var(--bad,#b3261e)" role="alert"><p><b>Hard stop:</b> without proof of funds this path cannot continue — no area, no lot search. Upload the letter and enter the amount it shows; letters add up.</p></div>
+      <div class="grid2"><div><label for="hi-amt">Amount the letter shows ($)</label><input id="hi-amt" inputmode="numeric" placeholder="800,000"></div>
+      <div><label for="hi-file">Proof-of-funds letter</label><input id="hi-file" type="file"></div></div>
+      <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiProofUpload">Upload proof of funds</button></p>`;
+    if (!s2.zip || ov === 's2zip') return fundsTabs + zipForm;
+    return fundsTabs + searchStep();
+  }
+  // Loan side.
+  if (!i.lenderStatus) return fundsTabs + `<h3>Do you have a pre-approved bank letter, or do you need a pre-approved bank letter?</h3>
+    <p class="row"><button type="button" class="pri" data-hi="lender-has">I have a pre-approved bank letter</button><button type="button" data-hi="lender-needs">I need a pre-approved bank letter</button></p>`;
+  if (i.lenderStatus === 'needs_lender' && !letters.length) {
+    const lenders = S.lenders && S.lenders.length ? S.lenders : [{ name: 'Preferred Lender 1 — PLACEHOLDER (to be named)', note: 'Placeholder entry — Miguel to fill in the real lender.', url: '', placeholder: true }, { name: 'Preferred Lender 2 — PLACEHOLDER (to be named)', note: 'Placeholder entry — Miguel to fill in the real lender.', url: '', placeholder: true }, { name: 'Preferred Lender 3 — PLACEHOLDER (to be named)', note: 'Placeholder entry — Miguel to fill in the real lender.', url: '', placeholder: true }];
+    return fundsTabs + `<div class="panel" style="border:2px solid var(--bad,#b3261e)" role="alert"><h3>Stop — get the pre-approved bank letter first</h3>
+    <p>This path cannot continue without a pre-approved bank letter. Here are the platform’s three preferred lending vendors — go to one of them, get your letter, and come back: this path resumes at the letter upload, with everything you answered saved.</p></div>
+    <div class="cards">${lenders.map((l) => `<div class="offer"><b>${esc(l.name)}</b><span class="cap" style="margin:0">${esc(l.note || '')}${l.placeholder ? ' <b>(PLACEHOLDER — to be filled in)</b>' : ''}</span>${l.url ? `<p style="margin:8px 0 0"><a class="home" href="${esc(l.url)}" target="_blank" rel="noopener">Go to this lender</a></p>` : '<p class="cap" style="margin:8px 0 0">Lender link to be added.</p>'}</div>`).join('')}</div>
+    <h3 style="margin-top:16px">Already have your letter? Upload it here</h3>
+    <div class="grid2"><div><label for="hi-amt">Pre-approved amount ($)</label><input id="hi-amt" inputmode="numeric" placeholder="750,000"></div>
+    <div><label for="hi-file">Pre-approval letter</label><input id="hi-file" type="file"></div></div>
+    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiPreUpload">Upload pre-approval letter</button></p>`;
+  }
+  if (!letters.length) return fundsTabs + `<h3>Your pre-approved bank letter</h3>
+    <p class="cap">Upload the letter and enter the amount it approves. Without it this path cannot continue — the letter amount is the money your land and construction budgets are checked against.</p>
+    <div class="grid2"><div><label for="hi-amt">Pre-approved amount ($)</label><input id="hi-amt" inputmode="numeric" placeholder="750,000"></div>
+    <div><label for="hi-file">Pre-approval letter</label><input id="hi-file" type="file"></div></div>
+    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiPreUpload">Upload pre-approval letter</button></p>`;
+  if (!budgetsSet || ov === 's2budgets') return fundsTabs + splitMsg + budgetsForm(`<p class="cap">Your letter approves <b>${esc(money(rec.carried.preApproval.totalCents))}</b>. Land and construction together cannot pass the letter — if they do, shift money between the two until they fit.</p>`);
+  if (!s2.zip || ov === 's2zip') return fundsTabs + splitMsg + zipForm;
+  return fundsTabs + splitMsg + searchStep();
 }
 
 // ---------- Design + price (buyer flow) ----------
@@ -879,6 +990,41 @@ document.addEventListener('click', async (ev) => {
     if (b.id === 'hiDesired') {
       const amt = cents($('hi-desired').value); if (!amt) { S.msg = 'Enter the build you have in mind.'; return render(); }
       S.homeIntake = await api('POST', '/home-intake', { desiredBuildCents: amt });
+      return render();
+    }
+    // Side 2 (looking for a lot) actions.
+    if (b.dataset.hiPicklot) {
+      S.homeIntake = await api('POST', '/home-intake/pick-lot', { parcelId: b.dataset.hiPicklot });
+      S.intakeStep = null;
+      S.intakeNote = 'Lot picked and saved — the lot, the money and the math go with you.';
+      return render();
+    }
+    if (b.id === 'hiS2Budgets') {
+      const mode = (document.querySelector('input[name="hi-s2mode"]:checked') || {}).value || 'split';
+      if (mode === 'combined') {
+        const combined = cents($('hi-combined').value); if (!combined) { S.msg = 'Enter the combined budget (land included).'; return render(); }
+        S.homeIntake = await api('POST', '/home-intake/side2-budgets', { combinedBudgetCents: combined });
+      } else {
+        const land = cents($('hi-land').value); const constr = cents($('hi-constr').value);
+        if (!land || !constr) { S.msg = 'Enter both budgets: one for the land, one for construction.'; return render(); }
+        S.homeIntake = await api('POST', '/home-intake/side2-budgets', { landBudgetCents: land, constructionBudgetCents: constr });
+      }
+      S.intakeStep = null;
+      S.intakeNote = 'Budgets saved — they are carried together from here.';
+      return render();
+    }
+    if (b.id === 'hiS2Zip') {
+      const zip = $('hi-zip').value.trim(); if (!/^\d{5}$/.test(zip)) { S.msg = 'Enter the 5-digit zip code of the area you desire.'; return render(); }
+      S.homeIntake = await api('POST', '/home-intake/zip', { zip });
+      S.intakeStep = null;
+      return render();
+    }
+    if (b.id === 'hiLotSearch') {
+      const body = {};
+      const cpsf = $('hi-cpsf').value.trim() ? cents($('hi-cpsf').value) : null;
+      if (cpsf) body.costPerSqFtCents = cpsf;
+      S.homeIntake = await api('POST', '/home-intake/lot-search', body);
+      S.intakeStep = null;
       return render();
     }
     if (b.dataset.d37) {

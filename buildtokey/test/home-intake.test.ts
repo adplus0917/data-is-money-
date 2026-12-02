@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.ts';
 import { seedDemo } from '../src/demo.ts';
-import { BUDGET_RANGES, capCents, evaluateCashMatch, evaluateMatch, proofCoverage, rangeById } from '../src/modules/40-home-intake.ts';
+import { BUDGET_RANGES, PLACEHOLDER_LENDERS, capCents, evaluateCashMatch, evaluateMatch, proofCoverage, rangeById } from '../src/modules/40-home-intake.ts';
 
 const ADMIN = 'test-admin-key-0123456789';
 const V = '2026-11-29';
@@ -79,8 +79,9 @@ test('homeowner intake over HTTP: order, carry-forward, proof, stop, resolve', a
     const ho = ok(await call(O, 'POST', '/accounts', { email: 'hub@home.demo', role: 'homeowner' }));
     const HK = ho.apiKey; await agree(HK);
 
-    // Homeowner-only: the builder key cannot use the intake routes.
-    assert.equal((await call(O, 'GET', '/home-intake')).status, 403);
+    // Builders use the SAME front-entry steps as homeowners (Miguel,
+    // Dec 1 ~9:02 PM): the builder-owner key can use the intake routes.
+    assert.equal(ok(await call(O, 'GET', '/home-intake')).intake, null);
     assert.equal(ok(await call(HK, 'GET', '/home-intake')).intake, null);
 
     // Q1 + timing: 30/60/90 are the set — 120 days was cut (Miguel, Dec 1).
@@ -222,6 +223,76 @@ test('needs-a-lender HARD STOP: nothing runs until the letter arrives, then the 
     const resumed = ok(await call(HK, 'POST', '/home-intake/preapproval', { sha256: up.sha256, fileName: 'letter.pdf', amountCents: 600_000_00 }));
     assert.equal(resumed.carried.capCents, 600_000_00);
     assert.notEqual(resumed.intake.status, 'waiting_preapproval');
+  } finally { a.server.close(); }
+});
+
+test('Side 2 personal funds: budgets before proof, proof is a HARD STOP, top-three search does the math, pick is stored', async (t) => {
+  const { a, call, ok, homeowner, upload } = await bootIntake(t);
+  try {
+    const HK = await homeowner();
+    ok(await call(HK, 'POST', '/home-intake', { ownsLand: false, payment: 'cash' }));
+    // Budgets come BEFORE proof on this side: land and construction separately.
+    const bud = ok(await call(HK, 'POST', '/home-intake/side2-budgets', { landBudgetCents: 300_000_00, constructionBudgetCents: 500_000_00 }));
+    assert.equal(bud.intake.side2.landBudgetCents, 300_000_00);
+    assert.equal(bud.intake.side2.constructionBudgetCents, 500_000_00);
+    // HARD STOP: no proof of funds — no zip, no search.
+    assert.equal((await call(HK, 'POST', '/home-intake/zip', { zip: '33614' })).status, 400);
+    assert.equal((await call(HK, 'POST', '/home-intake/lot-search', {})).status, 400);
+    // Proof lands ($800K, Miguel's example): the path opens.
+    const up = await upload(HK, 'side2-pof.pdf', 'pof');
+    ok(await call(HK, 'POST', '/home-intake/proof', { sha256: up.sha256, fileName: 'side2-pof.pdf', amountCents: 800_000_00 }));
+    const withZip = ok(await call(HK, 'POST', '/home-intake/zip', { zip: '33614' }));
+    assert.equal(withZip.intake.side2.zip, '33614');
+    // THE MATH: $800K proven − $300K lot = $500K construction money;
+    // $500K / $250 per sq ft (the homeowner's own number) = 2,000 sq ft.
+    const search = ok(await call(HK, 'POST', '/home-intake/lot-search', { costPerSqFtCents: 250_00 }));
+    assert.equal(search.noLandFits, false);
+    assert.ok(search.results.length >= 1 && search.results.length <= 3);
+    const top = search.results[0];
+    assert.equal(top.listPriceCents, 30_000_000);
+    assert.equal(top.constructionMoneyCents, 500_000_00);
+    assert.equal(top.buildableSqFt, 2000);
+    assert.equal(search.intake.status, 'lots_found');
+    // A pick must be one of the variants; the pick is stored with its math.
+    assert.equal((await call(HK, 'POST', '/home-intake/pick-lot', { parcelId: 'nope' })).status, 400);
+    const picked = ok(await call(HK, 'POST', '/home-intake/pick-lot', { parcelId: top.parcelId }));
+    assert.equal(picked.intake.status, 'lot_picked');
+    assert.equal(picked.intake.side2.pickedParcelId, top.parcelId);
+    assert.equal(picked.picked.buildableSqFt, 2000);
+  } finally { a.server.close(); }
+});
+
+test('Side 2 loan: NEED a letter stops at the three preferred lenders; HAVE a letter validates the split and the no-land shift message', async (t) => {
+  const { a, call, ok, homeowner, upload } = await bootIntake(t);
+  try {
+    assert.equal(PLACEHOLDER_LENDERS.length, 3);
+    assert.ok(PLACEHOLDER_LENDERS.every((l) => l.placeholder));
+    const HK = await homeowner();
+    const need = ok(await call(HK, 'POST', '/home-intake', { ownsLand: false, payment: 'loan', lenderStatus: 'needs_lender' }));
+    assert.equal(need.intake.status, 'lender_redirect');
+    const lenders = ok(await call(HK, 'GET', '/home-intake/preferred-lenders'));
+    assert.equal(lenders.lenders.length, 3);
+    assert.ok(lenders.lenders.every((l: any) => l.placeholder), 'placeholder entries until Miguel fills the list');
+    // Nothing continues without the letter.
+    assert.equal((await call(HK, 'POST', '/home-intake/side2-budgets', { landBudgetCents: 300_000_00, constructionBudgetCents: 450_000_00 })).status, 400);
+    assert.equal((await call(HK, 'POST', '/home-intake/zip', { zip: '33614' })).status, 400);
+    // The letter arrives ($750K): budgets are asked separately and the
+    // split is validated against the letter.
+    const up = await upload(HK, 'bank-letter.pdf', 'letter');
+    ok(await call(HK, 'POST', '/home-intake/preapproval', { sha256: up.sha256, fileName: 'bank-letter.pdf', amountCents: 750_000_00 }));
+    const over = ok(await call(HK, 'POST', '/home-intake/side2-budgets', { landBudgetCents: 300_000_00, constructionBudgetCents: 500_000_00 }));
+    assert.equal(over.side2Check.overLetter, true);
+    assert.match(over.side2Check.message, /shift money/i);
+    const fits = ok(await call(HK, 'POST', '/home-intake/side2-budgets', { landBudgetCents: 300_000_00, constructionBudgetCents: 450_000_00 }));
+    assert.equal(fits.side2Check.overLetter, false);
+    ok(await call(HK, 'POST', '/home-intake/zip', { zip: '33614' }));
+    const found = ok(await call(HK, 'POST', '/home-intake/lot-search', { costPerSqFtCents: 250_00 }));
+    assert.equal(found.noLandFits, false);
+    // Land budget dropped to $100K: no land fits — the shift-money message.
+    ok(await call(HK, 'POST', '/home-intake/side2-budgets', { landBudgetCents: 100_000_00, constructionBudgetCents: 650_000_00 }));
+    const none = ok(await call(HK, 'POST', '/home-intake/lot-search', {}));
+    assert.equal(none.noLandFits, true);
+    assert.match(none.message, /shift money between your land and construction budgets/i);
   } finally { a.server.close(); }
 });
 
