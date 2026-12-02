@@ -531,30 +531,55 @@ export function openDb(path: string): DB {
 // For these tables, when the stored definition differs from the current one, the table is rebuilt
 // with the current definition and every row copied over (SQLite's documented 12-step procedure).
 const REBUILDABLE = ['tenants', 'accounts', 'home_records'];
-const norm = (s: string) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ IF NOT EXISTS/i, '').trim().replace(/;$/, '');
+// After an ALTER TABLE ... RENAME, SQLite stores the table's name quoted
+// (CREATE TABLE "home_records" (...)), so the header is unquoted here — without
+// this the comparison never converges and the table rebuilds on every boot.
+const norm = (s: string) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ IF NOT EXISTS/i, '').trim().replace(/;$/, '').replace(/^CREATE TABLE "?(\w+)"?/, 'CREATE TABLE $1');
 
 export function migrate(db: DB): string[] {
-  const rebuilt: string[] = [];
+  const plan: { table: string; want: string }[] = [];
   for (const table of REBUILDABLE) {
     const want = SCHEMA.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`))?.[0];
     const have = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as any)?.sql;
     if (!want || !have || norm(want) === norm(have)) continue;
-    const oldCols = (db.prepare(`PRAGMA table_info(${table})`).all() as any[]).map((c) => c.name);
-    db.exec('PRAGMA foreign_keys = OFF');
-    try {
-      db.exec('BEGIN');
-      db.exec(norm(want).replace(`CREATE TABLE ${table} (`, `CREATE TABLE ${table}__new (`));
-      const newCols = new Set((db.prepare(`PRAGMA table_info(${table}__new)`).all() as any[]).map((c) => c.name));
-      const cols = oldCols.filter((c) => newCols.has(c)).join(', ');
-      db.exec(`INSERT INTO ${table}__new (${cols}) SELECT ${cols} FROM ${table}`);
-      db.exec(`DROP TABLE ${table}`);
-      db.exec(`ALTER TABLE ${table}__new RENAME TO ${table}`);
-      const bad = db.prepare('PRAGMA foreign_key_check').all();
-      if (bad.length) throw new Error(`Migration of ${table} broke ${bad.length} references`);
-      db.exec('COMMIT');
-      rebuilt.push(table);
-    } catch (e) { db.exec('ROLLBACK'); throw e; }
-    finally { db.exec('PRAGMA foreign_keys = ON'); }
+    plan.push({ table, want });
+  }
+  if (!plan.length) return [];
+  // A rebuild drops the table and renames its replacement into place, and SQLite
+  // validates every trigger that references the dropped table during the rename.
+  // The v8 taps (schema-v8.ts) sit on OTHER tables but read home_records, so with
+  // the taps in place the rename dies: "error in trigger tap_warranty_filed: no
+  // such table: main.home_records" — the boot crash that took buildtokey.com down
+  // on Dec 2 2026 (first v8 boot rebuilt fine, every later boot crashed). Park
+  // all triggers for the duration of the rebuild and put them back after; every
+  // trigger in SCHEMA and SCHEMA_V8 is CREATE TRIGGER IF NOT EXISTS and openDb
+  // re-runs both schemas after migrate, so a restore that misses one is healed
+  // on the same boot.
+  const triggers = (db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL").all() as any[])
+    .map((t) => ({ name: String(t.name), sql: String(t.sql) }));
+  for (const t of triggers) db.exec(`DROP TRIGGER IF EXISTS "${t.name.replace(/"/g, '""')}"`);
+  const rebuilt: string[] = [];
+  try {
+    for (const { table, want } of plan) {
+      const oldCols = (db.prepare(`PRAGMA table_info(${table})`).all() as any[]).map((c) => c.name);
+      db.exec('PRAGMA foreign_keys = OFF');
+      try {
+        db.exec('BEGIN');
+        db.exec(norm(want).replace(`CREATE TABLE ${table} (`, `CREATE TABLE ${table}__new (`));
+        const newCols = new Set((db.prepare(`PRAGMA table_info(${table}__new)`).all() as any[]).map((c) => c.name));
+        const cols = oldCols.filter((c) => newCols.has(c)).join(', ');
+        db.exec(`INSERT INTO ${table}__new (${cols}) SELECT ${cols} FROM ${table}`);
+        db.exec(`DROP TABLE ${table}`);
+        db.exec(`ALTER TABLE ${table}__new RENAME TO ${table}`);
+        const bad = db.prepare('PRAGMA foreign_key_check').all();
+        if (bad.length) throw new Error(`Migration of ${table} broke ${bad.length} references`);
+        db.exec('COMMIT');
+        rebuilt.push(table);
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      finally { db.exec('PRAGMA foreign_keys = ON'); }
+    }
+  } finally {
+    for (const t of triggers) { try { db.exec(t.sql); } catch { /* healed by the schema re-runs in openDb */ } }
   }
   return rebuilt;
 }
