@@ -41,7 +41,7 @@ test('all modules, land to keys to lifetime record', async (t) => {
   await agree(O, 'brain_learning');
 
   await t.test('health + auth', async () => {
-    assert.equal(ok(await s.call(null, 'GET', '/health')).modules, 38);
+    assert.equal(ok(await s.call(null, 'GET', '/health')).modules, 39);
     assert.equal((await s.call(null, 'GET', '/lots')).status, 401);
     assert.equal((await s.call('cpk_wrong', 'GET', '/lots')).status, 401);
   });

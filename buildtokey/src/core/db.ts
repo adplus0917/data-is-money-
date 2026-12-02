@@ -245,6 +245,10 @@ CREATE TRIGGER IF NOT EXISTS build_path_commit_final BEFORE UPDATE ON build_path
 CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS leads (id TEXT PRIMARY KEY, json TEXT NOT NULL, created_at TEXT NOT NULL);
 
+-- 40. Homeowner intake (Welcome Hub homeowner journey): one record per
+-- homeowner account; the answers carry forward to the Smart Land match.
+CREATE TABLE IF NOT EXISTS home_intakes (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL, updated_at TEXT NOT NULL);
+
 -- G8. Warranty programs on a home (e.g. a 2-10 structural warranty). Builder enters the terms.
 CREATE TABLE IF NOT EXISTS warranty_programs (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, home_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
 -- G9. Job close-outs (cost per sq ft source) — builder's own; the Brain only gets an anonymous band.
