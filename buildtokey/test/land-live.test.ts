@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { addressWhere, setLandFetch } from '../src/modules/land-providers/registry.ts';
+import { addressWhere, coverage, landIntel, setLandFetch } from '../src/modules/land-providers/registry.ts';
 import { createApp } from '../src/app.ts';
 import { seedDemo } from '../src/demo.ts';
 
@@ -52,6 +52,14 @@ const ROUTES: Record<string, any> = {
   'flu.test': feat({ FLU: 'R-6' }),
   'codecases.test': NONE,
   'travis-parcels.test': feat({ PROP_ID: '123456', SITUS: '100 CONGRESS AVE', CITY: 'AUSTIN', AREA: 6000 }, { rings: [[[-97.74, 30.27], [-97.7398, 30.27], [-97.7398, 30.2702], [-97.74, 30.2702], [-97.74, 30.27]]] }),
+  // Florida expansion (Dec 1, 2026): Pasco County PA + BOCC layers, the
+  // FDOR statewide cadastral, and the EPA national water service areas.
+  'maps.pascopa.com/arcgis/rest/services/Parcels/MapServer/3': feat({ ParcelID: '08-26-20-0010-00000-3030', PHYS_STREET: '5715 SHELLEY LANE', PHYS_CITY: 'WESLEY CHAPEL' }, { rings: [RING] }),
+  'maps.pascopa.com/arcgis/rest/services/Boundaries/MapServer/1': NONE,
+  'maps.pascopa.com/arcgis/rest/services/Land_Use/MapServer/1': feat({ ZN_TYPE: 'R1MH' }),
+  'maps.pascopa.com/arcgis/rest/services/Land_Use/MapServer/0': feat({ FLU_CODE: 'RES-6', DESCRIPTION: 'RESIDENTIAL-6 du/ga*' }),
+  'services9.arcgis.com': feat({ PARCEL_ID: '11-22-33-0000-00000-0000', PHY_ADDR1: '100 MAIN ST', PHY_CITY: 'ORLANDO' }, { rings: [RING] }),
+  'Water_System_Boundaries': NONE,
 };
 
 test('address search handles direction prefixes and strips injection characters', () => {
@@ -172,5 +180,53 @@ test('nationwide land intelligence: most specific source wins, every layer repor
   } finally {
     setLandFetch(null);
     a.server.closeAllConnections(); a.server.close();
+  }
+});
+
+test('florida expansion: Pasco answers from its own appraiser; every other FL county from the FDOR statewide cadastral', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cph-land-fl-'));
+  const a = createApp({ dbPath: join(dir, 'db'), blobDir: join(dir, 'b'), adminKey: ADMIN });
+  try {
+    fakeNet();
+    const by = (l: any[]) => Object.fromEntries(l.map((x: any) => [x.layer, x]));
+    // Coverage map: Pasco has county/municipality sources; Orange County
+    // (no county source seeded) falls to the STATE parcel floor; the
+    // national layers sit underneath both.
+    let cov = by(coverage(a.db, 'FL', 'pasco', 'pasco-unincorporated'));
+    assert.equal(cov.parcel.level, 'county');
+    assert.match(cov.parcel.source, /Pasco County Property Appraiser/);
+    assert.equal(cov.zoning.level, 'municipality');
+    assert.equal(cov.future_land_use.level, 'municipality');
+    cov = by(coverage(a.db, 'FL', 'orange', null));
+    assert.equal(cov.parcel.level, 'state', 'FDOR statewide cadastral is the parcel floor for every FL county');
+    assert.match(cov.parcel.source, /Florida Department of Revenue/);
+    assert.equal(cov.flood.level, 'national');
+    assert.equal(cov.water_service.level, 'national', 'EPA service areas screen water nationwide');
+
+    // Pasco proof case (the real parcel verified live Dec 1, 2026:
+    // 5715 Shelley Lane, Wesley Chapel — BOCC zoning R1MH, FLU RES-6,
+    // unincorporated). Lot area comes from the polygon, never an attribute.
+    const pasco = await landIntel(a.db, { state: 'FL', county: 'pasco', parcelId: '08-26-20-0010-00000-3030' });
+    assert.ok(pasco);
+    assert.equal(pasco.parcelId, '08-26-20-0010-00000-3030');
+    assert.equal(pasco.municipalityId, 'pasco-unincorporated');
+    assert.equal(pasco.zoningCode, 'R1MH');
+    assert.equal(pasco.futureLandUse, 'RES-6');
+    assert.equal(pasco.floodZone, 'X', 'national FEMA layer answers flood in Pasco too');
+    assert.ok(pasco.lotAreaSqFt && pasco.lotAreaSqFt > 20000 && pasco.lotAreaSqFt < 40000, `polygon area, got ${pasco.lotAreaSqFt}`);
+    assert.equal(pasco.layers.find((l) => l.layer === 'parcel')?.source, 'Pasco County Property Appraiser');
+
+    // Orange County: the statewide floor answers the parcel; zoning has
+    // no source and says so — never a guess.
+    const orange = await landIntel(a.db, { state: 'FL', county: 'orange', parcelId: '11-22-33-0000-00000-0000' });
+    assert.ok(orange);
+    assert.equal(orange.parcelId, '11-22-33-0000-00000-0000');
+    assert.equal(orange.layers.find((l) => l.layer === 'parcel')?.source?.includes('Florida Department of Revenue'), true);
+    assert.equal(orange.layers.find((l) => l.layer === 'zoning')?.status, 'no_source');
+    assert.equal(orange.zoningCode, null);
+    assert.equal(orange.floodZone, 'X');
+  } finally {
+    setLandFetch(null);
+    a.server.close();
   }
 });
