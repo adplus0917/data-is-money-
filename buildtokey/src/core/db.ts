@@ -426,6 +426,9 @@ CREATE TABLE IF NOT EXISTS land_rule_watch (
   rule_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK (status IN ('ok','changed','unreachable')), checked_at TEXT NOT NULL, detail TEXT
 );
 CREATE TABLE IF NOT EXISTS brain_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
+-- The worker's own pulse: written every tick (ported from the v7.3 package, Dec 2 2026).
+-- If it stops, the watchdog says WORKER DOWN. One row, ever.
+CREATE TABLE IF NOT EXISTS worker_heartbeat (id INTEGER PRIMARY KEY CHECK (id = 1), pid INTEGER NOT NULL, beat_at TEXT NOT NULL, started_at TEXT NOT NULL);
 
 -- Receipt confirmations (Miguel, Dec 1 2026: portal only. Ported from the v7.2 package,
 -- Dec 1 2026 second integration). Every crew notice is confirmed in the portal by a named

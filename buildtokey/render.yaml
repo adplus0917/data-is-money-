@@ -24,27 +24,16 @@ services:
         value: "1"
       - key: CP_ADMIN_KEY
         sync: false
-  # The Brain worker (ported from the v7.1 package, Dec 1 2026): runs the 10-agent
-  # team (npm run brain) and writes findings/sim runs into the SAME SQLite database
-  # the web service serves (CP_DB). Render persistent disks attach to ONE service
-  # each, so a second service cannot mount buildtokey-data — before uncommenting,
-  # Miguel picks the topology: (a) run the worker on this same service/disk via a
-  # process supervisor, or (b) move CP_DB to shared storage. The block below is the
-  # exact service definition for the day that decision lands; the desk it feeds is
-  # already live at /api/v1/admin/brain.
-  # - type: worker
-  #   name: buildtokey-brain
-  #   runtime: node
-  #   plan: starter
-  #   rootDir: buildtokey
-  #   buildCommand: npm install --no-audit --no-fund
-  #   startCommand: npm run brain
-  #   envVars:
-  #     - key: NODE_VERSION
-  #       value: "22"
-  #     - key: CP_DB
-  #       value: /var/data/cph.db
-  #     - key: CP_SIM_DIR
-  #       value: /var/data/sim
-  #     - key: CP_ADMIN_KEY
-  #       sync: false
+      - key: CP_SIM_DIR
+        value: /var/data/sim
+      # BRAIN_WORKER: unset = the Brain worker runs in-process (see below). Set to
+      # "off" only to silence it — the watchdog pulse will honestly report DOWN.
+  # TOPOLOGY — DECIDED by Miguel (Dec 2 2026, ~12:02 AM ET): option (a). The Brain
+  # worker runs INSIDE this web service: src/server.ts starts the worker loop
+  # (src/brain/worker-loop.ts) in-process on the app's own database handle, so the
+  # worker's heartbeats and agent runs land in the SAME CP_DB file the site serves
+  # (/var/data/cph.db on the disk above). That is what makes the v7.3 watchdog —
+  # GET /api/v1/brain/pulse and /api/v1/admin/brain/health — tell the truth.
+  # Do NOT add a separate worker service: Render disks attach to ONE service each,
+  # so a second service cannot mount buildtokey-data, and its heartbeats would land
+  # in a database the site never reads (pulse: worker DOWN, 0 of 10, forever).
