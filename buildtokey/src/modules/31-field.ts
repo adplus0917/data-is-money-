@@ -20,7 +20,19 @@ export function queueMessage(db: any, tenantId: string, projectId: string | null
   run(db, 'INSERT INTO outbox (id, tenant_id, project_id, kind, to_addr, subject, body, dedupe_key, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', newId('msg'), tenantId, projectId, kind, to, subject.slice(0, 200), body.slice(0, 4000), dedupe, 'queued', now());
   return true;
 }
+// Where notices go is Miguel's setting (Brain desk: receipt_channels). "portal" = they stay in the
+// portal and are never sent by text or email, even if a provider is plugged in. (Ported from the
+// v7.2 package, Dec 1 2026 second integration. The spine's assertReceiptChannel hard gate in the
+// verify → move → pay loop is unchanged and still throws for any non-portal channel there.)
+export function receiptChannels(db: any): string[] {
+  return String(one(db, "SELECT value FROM brain_settings WHERE key = 'receipt_channels'")?.value ?? 'portal').split(',').map((x) => x.trim());
+}
 export async function flushOutbox(db: any, tenantId: string) {
+  const ch = receiptChannels(db);
+  if (!ch.includes('email') && !ch.includes('text')) {
+    const n = run(db, "UPDATE outbox SET status = 'in_portal' WHERE tenant_id = ? AND status = 'queued'", tenantId).changes;
+    return { sent: 0, inPortal: Number(n), note: 'Receipts are portal-only: notices wait in the portal for a named person to confirm' };
+  }
   if (!notifier) return { sent: 0, waiting: one(db, "SELECT COUNT(*) AS n FROM outbox WHERE tenant_id = ? AND status = 'queued'", tenantId).n, note: 'No email/SMS provider connected — messages wait in the outbox' };
   let sent = 0;
   for (const m of all(db, "SELECT id, to_addr, subject, body FROM outbox WHERE tenant_id = ? AND status = 'queued' ORDER BY created_at LIMIT 200", tenantId)) {
@@ -67,7 +79,16 @@ export function mount(app: App) {
     const flushed = await flushOutbox(c.db, c.auth.tenantId);
     return { today, queued, ...flushed };
   });
-  app.get('/outbox', BUILDER_ROLES, (c) => all(c.db, 'SELECT id, project_id, kind, to_addr, subject, status, created_at, sent_at FROM outbox WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 200', c.auth.tenantId));
+  app.get('/outbox', BUILDER_ROLES, (c) => all(c.db, `SELECT o.id, o.project_id, o.kind, o.to_addr, o.subject, o.status, o.created_at, o.sent_at, r.confirmed_by, r.confirmed_at
+    FROM outbox o LEFT JOIN message_receipts r ON r.msg_id = o.id WHERE o.tenant_id = ? ORDER BY o.created_at DESC LIMIT 200`, c.auth.tenantId));
+  // The receipt: the crew (or the staff member who reached them) confirms by name, in the portal.
+  app.post('/outbox/:id/receipt', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['confirmedBy']);
+    const m = need(one(c.db, 'SELECT id FROM outbox WHERE id = ? AND tenant_id = ?', c.params[0], c.auth.tenantId), 'Message');
+    if (one(c.db, 'SELECT 1 FROM message_receipts WHERE msg_id = ?', m.id)) throw new HttpError(409, 'Already confirmed');
+    run(c.db, 'INSERT INTO message_receipts (msg_id, confirmed_by, via, confirmed_at) VALUES (?,?,?,?)', m.id, String(c.body.confirmedBy).slice(0, 120), 'portal', now());
+    return { id: m.id, confirmedBy: c.body.confirmedBy, via: 'portal' };
+  });
 
   // ---------- G23: stop-work / code enforcement / penalties, and the CO ----------
   app.post('/projects/:id/site-orders', [...BUILDER_ROLES, 'lender'], (c) => {

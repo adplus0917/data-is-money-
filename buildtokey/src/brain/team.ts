@@ -31,12 +31,14 @@ import { landIntel, listSources, LAYERS } from '../modules/land-providers/regist
 //      the lot record's settled-pre-permit list (spine) — instead of the package's
 //      src/core/anchor.ts, which does not exist here; the spine's freeze timing
 //      (loan approval + lot purchase) is untouched.
-//  (2) the stall watcher files the tier-1 flag at the seeded threshold (15 days) and
-//      reports each job's ACTUAL quiet days; the full 15/20/30 ladder stays where
-//      Miguel put it — in the spine's verify → move → pay loop (stallStateFor),
-//      which blocks move/pay. This watcher never replaces or weakens it.
-// Receipts: the 'portal' seed below is the recorded default; enforcement stays in the
-// spine's assertReceiptChannel(), which throws receipts_portal_only for any other channel.
+//  (2) the stall watcher files findings at Miguel's 15/20/30 steps (job_stalled /
+//      job_escalated / job_critical) and chases crew notices with no portal receipt
+//      (the receipts package ported from v7.2, Dec 1 2026 second integration). The
+//      spine's in-loop stallStateFor still blocks a stalled job's move/pay — these
+//      findings never replace or weaken it; they are the Brain's advisory copy.
+// Receipts: the 'portal' seed below is Miguel's recorded decision; module 31's
+// flushOutbox obeys the desk setting, and the spine's assertReceiptChannel(),
+// which throws receipts_portal_only for any other channel, still hard-gates the loop.
 
 export interface Finding { kind: string; severity: 'info' | 'warn' | 'block'; subject: string; detail: Record<string, unknown>; signature?: string }
 export interface AgentCtx { db: DB; simDir: string; fetchText: (url: string) => Promise<string> }
@@ -45,7 +47,9 @@ export interface Agent { id: string; name: string; job: string; everyMinutes: nu
 const sig = (...parts: unknown[]) => createHash('sha256').update(parts.map(String).join('|')).digest('hex').slice(0, 16);
 // Miguel's decisions (Dec 1 2026), written at boot so a fresh database starts with them.
 // INSERT OR IGNORE: a later change on the Brain desk is never overwritten by a restart.
-export const BRAIN_DEFAULTS: Record<string, string> = { stall_days: '15', receipt_channels: 'portal', receipt_notice_days: '2' };
+export const BRAIN_DEFAULTS: Record<string, string> = { stall_days: '15,20,30', receipt_channels: 'portal', receipt_notice_days: '2' };
+// stall_days is Miguel's ladder (Dec 1 2026, 9:44 PM): 15 = stalled, 20 = escalated,
+// 30 = critical — the same three steps the spine enforces inside the pay loop.
 // receipt_notice_days: how long the Brain waits for a portal receipt on a crew notice
 // (module 31's moved / due_tomorrow / no_show outbox kinds) before the notice counts as
 // unconfirmed. The v7.2 package carried it as "platform default — Miguel to confirm";
@@ -191,17 +195,29 @@ export const AGENTS: Agent[] = [
     } },
 
   { id: 'stall-watch', name: 'Stall watcher', everyMinutes: 24 * 60,
-    job: 'Flags approved jobs with no new field evidence for the number of quiet days Miguel sets (seeded 15 — tier 1 of his 15/20/30 ladder; the spine enforces all three tiers inside the pay loop).',
+    job: 'Three steps on quiet jobs (Miguel: 15, 20, 30 days without field evidence): stalled, escalated, critical. Also chases crew notices nobody confirmed in the portal.',
     async run({ db }) {
-      const days = Number(setting(db, 'stall_days'));
-      if (!days) return { summary: 'Waiting for Miguel: stall_days is not set', findings: [{ kind: 'setting_needed', severity: 'info', subject: 'stall_days', detail: { ask: 'How many quiet days before a job is called stalled?' }, signature: sig('setting', 'stall_days') }] };
-      const cutoff = new Date(Date.now() - days * 864e5).toISOString();
-      const rows = all(db, `SELECT p.id, (SELECT MAX(created_at) FROM proofs WHERE project_id = p.id) AS last FROM projects p
-        WHERE p.status = 'approved' AND EXISTS (SELECT 1 FROM permit_packages k WHERE k.project_id = p.id AND json_extract(k.json,'$.status') = 'issued')
-        AND NOT EXISTS (SELECT 1 FROM certificates_of_occupancy c WHERE c.project_id = p.id)`);
-      const findings: Finding[] = rows.filter((r) => !r.last || r.last < cutoff)
-        .map((r) => ({ kind: 'job_stalled', severity: 'warn' as const, subject: r.id, detail: { lastEvidence: r.last, quietDays: r.last ? Math.floor((Date.now() - Date.parse(r.last)) / 864e5) : null, thresholdDays: days, tier: 1 }, signature: sig('stall', r.id, (r.last ?? '').slice(0, 10)) }));
-      return { summary: `${rows.length} jobs under construction, ${findings.length} quiet for ${days}+ days`, findings };
+      const tiers = String(setting(db, 'stall_days') ?? '').split(',').map(Number).filter((n) => n > 0).sort((a, b) => a - b);
+      if (!tiers.length) return { summary: 'Waiting for Miguel: stall_days is not set', findings: [{ kind: 'setting_needed', severity: 'info', subject: 'stall_days', detail: { ask: 'How many quiet days before a job is called stalled?' }, signature: sig('setting', 'stall_days') }] };
+      const LEVELS = [{ name: 'stalled', severity: 'warn' }, { name: 'escalated', severity: 'warn' }, { name: 'critical', severity: 'block' }] as const;
+      // Quiet since the last field evidence; with none yet, since the permit was issued (Day 0).
+      const rows = all(db, `SELECT p.id, COALESCE((SELECT MAX(created_at) FROM proofs WHERE project_id = p.id), k.updated_at) AS last FROM projects p
+        JOIN permit_packages k ON k.project_id = p.id AND json_extract(k.json,'$.status') = 'issued'
+        WHERE p.status = 'approved' AND NOT EXISTS (SELECT 1 FROM certificates_of_occupancy c WHERE c.project_id = p.id)`);
+      const findings: Finding[] = [];
+      for (const r of rows) {
+        const quiet = Math.floor((Date.now() - Date.parse(r.last)) / 864e5);
+        const tier = tiers.filter((t) => quiet >= t).length;   // 0 = fine, 1..3 = step reached
+        if (!tier) continue;
+        const lv = LEVELS[Math.min(tier, LEVELS.length) - 1];
+        findings.push({ kind: `job_${lv.name}`, severity: lv.severity, subject: r.id, detail: { quietDays: quiet, step: `${tier} of ${tiers.length}`, threshold: tiers[tier - 1], lastEvidence: r.last }, signature: sig('stall', r.id, tier, String(r.last).slice(0, 10)) });
+      }
+      const noticeDays = Number(setting(db, 'receipt_notice_days') ?? 2);
+      const cutoff = new Date(Date.now() - noticeDays * 864e5).toISOString();
+      const unconfirmed = all(db, `SELECT o.id, o.project_id, o.kind, o.to_addr, o.created_at FROM outbox o LEFT JOIN message_receipts r ON r.msg_id = o.id
+        WHERE r.msg_id IS NULL AND o.created_at < ? AND o.kind IN ('moved','due_tomorrow','no_show')`, cutoff);
+      for (const u of unconfirmed) findings.push({ kind: 'notice_unconfirmed', severity: 'warn', subject: `${u.project_id} ${u.kind}`, detail: { messageId: u.id, to: u.to_addr, sentAt: u.created_at, waitedDays: noticeDays }, signature: sig('receipt', u.id) });
+      return { summary: `${rows.length} jobs under construction, ${findings.length - unconfirmed.length} quiet for ${tiers[0]}+ days (steps ${tiers.join('/')}); ${unconfirmed.length} notices unconfirmed after ${noticeDays} days`, findings };
     } },
 
   { id: 'simulator', name: 'Simulator', everyMinutes: 10,

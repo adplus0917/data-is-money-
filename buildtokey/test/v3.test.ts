@@ -152,9 +152,21 @@ test('v3: vendors pay at the click, seals, energy, field, maintenance, outdoor, 
       ok(await call(O, 'PUT', `/projects/${pid}/schedule/tasks/roof/crew`, { name: 'Top Roofing', email: 'crew@roof.demo' }));
       let r = ok(await call(O, 'POST', `/projects/${pid}/schedule/notify-run`, { today: '2027-01-10' }));
       assert.ok(r.queued.some((q: any) => q.kind === 'due_tomorrow'), JSON.stringify(r));
-      assert.equal(r.sent, 0); assert.ok(r.waiting >= 1, 'waits in the outbox');
-      ok(await call(O, 'POST', `/projects/${pid}/schedule/shift`, { workdays: 5, reason: '360 walk: roof sheathing missing', taskKey: 'foundation' }));
+      assert.equal(r.sent, 0); assert.ok(r.inPortal >= 1, 'portal-only (Miguel): the notice waits in the portal');
+      // Portal-only means portal-only: even with an email provider plugged in, nothing leaves by email.
       setNotifier({ send: async (m) => { mail.push(m); return { reference: `m${mail.length}` }; } });
+      ok(await call(O, 'POST', `/projects/${pid}/schedule/notify-run`, { today: '2027-01-10' }));
+      assert.equal(mail.length, 0);
+      // The receipt: confirmed in the portal by a named person, once.
+      const notice = ok(await call(O, 'GET', '/outbox')).find((m: any) => m.kind === 'due_tomorrow');
+      assert.equal(notice.status, 'in_portal'); assert.equal(notice.confirmed_by, null);
+      assert.equal((await call(O, 'POST', `/outbox/${notice.id}/receipt`, {})).status, 400, 'a name is required');
+      ok(await call(O, 'POST', `/outbox/${notice.id}/receipt`, { confirmedBy: 'Top Roofing — Luis' }));
+      assert.equal((await call(O, 'POST', `/outbox/${notice.id}/receipt`, { confirmedBy: 'again' })).status, 409);
+      assert.equal(ok(await call(O, 'GET', '/outbox')).find((m: any) => m.id === notice.id).confirmed_by, 'Top Roofing — Luis');
+      // When Miguel turns email on, the same notices go out by email too.
+      ok(await call(ADMIN, 'PUT', '/admin/brain/settings/receipt_channels', { value: 'portal,email', by: 'Miguel' }));
+      ok(await call(O, 'POST', `/projects/${pid}/schedule/shift`, { workdays: 5, reason: '360 walk: roof sheathing missing', taskKey: 'foundation' }));
       r = ok(await call(O, 'POST', `/projects/${pid}/schedule/notify-run`, { today: '2027-01-11' }));
       assert.ok(r.queued.some((q: any) => q.kind === 'moved'));
       assert.ok(mail.some((m) => m.subject.startsWith('New date')));
