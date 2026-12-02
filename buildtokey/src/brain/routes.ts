@@ -3,7 +3,7 @@
 
 import { all, one, run } from '../core/db.ts';
 import { App, HttpError, bad, need, now, requireFields } from '../core/http.ts';
-import { AGENTS, brainStatus, runAgent, setSetting } from './team.ts';
+import { AGENTS, brainHealth, brainStatus, runAgent, setSetting } from './team.ts';
 
 const SETTINGS: Record<string, (v: string) => boolean> = {
   stall_days: (v) => /^\d{1,3}(,\d{1,3}){0,2}$/.test(v) && v.split(',').map(Number).every((n, i, a) => n > 0 && (i === 0 || n > a[i - 1])), // Miguel's ladder: 15,20,30
@@ -13,6 +13,16 @@ const SETTINGS: Record<string, (v: string) => boolean> = {
 
 export function mount(app: App) {
   app.get('/admin/brain', 'admin', (c) => brainStatus(c.db));
+  // Who is actually working right now — green, late, dead, error — with the last thing each one did.
+  app.get('/admin/brain/health', 'admin', (c) => brainHealth(c.db));
+  // For an outside uptime monitor (it texts Miguel): 200 when every agent is alive, 503 when not.
+  // Public on purpose and says nothing private: just counts.
+  app.get('/brain/pulse', 'public', (c) => {
+    const h = brainHealth(c.db);
+    const body = { ok: h.ok, worker: h.worker, alive: h.alive, of: h.of };
+    if (!h.ok) throw new HttpError(503, `Brain not fully working: worker ${h.worker}, ${h.alive} of ${h.of} agents alive`, body);
+    return body;
+  });
   app.get('/admin/brain/findings', 'admin', (c) => {
     const st = c.url.searchParams.get('status') ?? 'open';
     return all(c.db, 'SELECT * FROM agent_findings WHERE status = ? ORDER BY CASE severity WHEN \'block\' THEN 0 WHEN \'warn\' THEN 1 ELSE 2 END, created_at DESC LIMIT 500', st)

@@ -351,3 +351,24 @@ export function brainStatus(db: DB) {
 
 export const readSimFile = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 export const simFilePath = (simDir: string, id: string) => join(simDir, `${id}.json`);
+
+// ---------- the watchdog: is every agent actually running? ----------
+// (Ported from the v7.3 package, Dec 2 2026.) An agent is ALIVE if it ran within 2x its
+// schedule, LATE within 3x, DEAD after that or never. The worker is DOWN if its pulse is
+// older than 3 minutes. Anything not green = someone gets told.
+export function beat(db: DB, pid: number, startedAt: string) {
+  run(db, 'INSERT INTO worker_heartbeat (id, pid, beat_at, started_at) VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET pid = excluded.pid, beat_at = excluded.beat_at, started_at = excluded.started_at', pid, now(), startedAt);
+}
+export function brainHealth(db: DB, at = Date.now()) {
+  const hb = one(db, 'SELECT * FROM worker_heartbeat WHERE id = 1');
+  const workerAgeS = hb ? Math.round((at - Date.parse(hb.beat_at)) / 1000) : null;
+  const worker = hb && workerAgeS! <= 180 ? 'UP' : 'DOWN';
+  const agents = AGENTS.map((a) => {
+    const last = one(db, 'SELECT started_at, status, summary FROM agent_runs WHERE agent = ? ORDER BY id DESC LIMIT 1', a.id);
+    const ageMin = last ? (at - Date.parse(last.started_at)) / 60_000 : null;
+    const state = ageMin === null ? 'DEAD' : last.status === 'error' ? 'ERROR' : ageMin <= 2 * a.everyMinutes ? 'ALIVE' : ageMin <= 3 * a.everyMinutes ? 'LATE' : 'DEAD';
+    return { id: a.id, name: a.name, everyMinutes: a.everyMinutes, state, lastRun: last?.started_at ?? null, lastResult: last?.summary ?? 'never ran' };
+  });
+  const bad = agents.filter((x) => x.state !== 'ALIVE');
+  return { ok: worker === 'UP' && !bad.length, worker, workerLastBeatSecondsAgo: workerAgeS, alive: agents.length - bad.length, of: agents.length, notWorking: bad, agents };
+}

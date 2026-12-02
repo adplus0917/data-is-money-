@@ -175,3 +175,28 @@ test('stall steps 15 / 20 / 30 days and unconfirmed crew notices', async () => {
     assert.throws(() => a.db.prepare("DELETE FROM message_receipts").run(), /not deleted/);
   } finally { close(); }
 });
+
+test('watchdog: a quiet worker or a dead agent turns the pulse red', async () => {
+  const { a, call, close } = await boot();
+  try {
+    const { brainHealth, beat } = await import('../src/brain/team.ts');
+    let h = brainHealth(a.db);
+    assert.equal(h.worker, 'DOWN'); assert.equal(h.alive, 0, 'nothing ever ran: all dead');
+    let p = await call('', 'GET', '/brain/pulse');
+    assert.equal(p.status, 503);
+    // the worker beats and every agent runs once
+    beat(a.db, 123, new Date().toISOString());
+    for (const ag of AGENTS.filter((x) => x.id !== 'simulator')) await runAgent(a.db, ag);
+    a.db.prepare("INSERT INTO agent_runs (agent, started_at, finished_at, status, summary) VALUES ('simulator', ?, ?, 'ok', 'seed 1: 60/60')").run(new Date().toISOString(), new Date().toISOString());
+    h = brainHealth(a.db);
+    assert.equal(h.ok, true, JSON.stringify(h.notWorking));
+    p = await call('', 'GET', '/brain/pulse');
+    assert.equal(p.status, 200); assert.equal(p.json.alive, 10);
+    // 31 minutes later: the simulator (every 10 min) is dead, the worker pulse is stale
+    h = brainHealth(a.db, Date.now() + 31 * 60_000);
+    assert.equal(h.worker, 'DOWN');
+    assert.deepEqual(h.notWorking.map((x: any) => `${x.id}:${x.state}`), ['simulator:DEAD']);
+    // 25 minutes later: simulator LATE, not yet dead
+    assert.equal(brainHealth(a.db, Date.now() + 25 * 60_000).notWorking[0].state, 'LATE');
+  } finally { close(); }
+});

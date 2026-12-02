@@ -1,6 +1,7 @@
 import { one } from './core/db.ts';
 import { createApp, MODULES } from './app.ts';
 import { seedDemo } from './demo.ts';
+import { startBrainWorker } from './brain/worker-loop.ts';
 
 const adminKey = process.env.CP_ADMIN_KEY ?? '';
 const { db, server } = createApp({ dbPath: process.env.CP_DB ?? 'data/cph.db', blobDir: process.env.CP_BLOBS ?? 'data/blobs', adminKey });
@@ -8,6 +9,16 @@ const { db, server } = createApp({ dbPath: process.env.CP_DB ?? 'data/cph.db', b
 if (process.env.CP_DEMO === '1' && !one(db, "SELECT 1 FROM tenants WHERE id = 'coastal-pointe'")) {
   const { ownerKey } = seedDemo(db);
   console.log(`Demo data loaded. Coastal Pointe owner API key (shown once): ${ownerKey}`);
+}
+
+// The Brain worker runs IN THIS PROCESS, on the app's own db handle — Miguel's topology
+// decision (Dec 2 2026): one service, one disk, one database, so the watchdog heartbeat
+// the worker writes is the one the site's /api/v1/brain/pulse reads. BRAIN_WORKER=off
+// disables it (the pulse will then honestly report the worker DOWN).
+if (process.env.BRAIN_WORKER !== 'off') {
+  startBrainWorker(db);
+} else {
+  console.log('Brain worker disabled (BRAIN_WORKER=off) — the watchdog pulse will report DOWN');
 }
 
 const port = Number(process.env.PORT ?? 3000);
