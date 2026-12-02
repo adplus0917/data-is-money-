@@ -13,6 +13,11 @@
 //     payable (see SettledPrePermit / DrawLineVerdict, chains.ts checkDrawLines).
 //  4. STALL WATCH: 15 days no verified activity = issue, 20 = escalated,
 //     30 = problem (see StallStatus).
+//  5. THE APPROVED AMOUNT IS THE ONLY AMOUNT (Dec 1, ~11:38 PM): the loan
+//     decision records approvedLoanCents; the anchor freeze stamps it as the
+//     anchor's amount of record; closing refuses any commitment that differs
+//     from it, in either direction. The loan is for construction only, and no
+//     work starts unless the budget and the construction are approved.
 //  Receipts are PORTAL-ONLY (ruling, Dec 1 9:44 PM): trade-message receipt
 //  state lives in the platform portal/outbox — no SMS, no email channels
 //  (gates.ts assertReceiptChannel). One record, our storage.
@@ -109,8 +114,9 @@ export interface LotRecord {
   // purchase is CONFIRMED — both events, in either order. Permit issuance
   // freezes NO money; it fires only Day 0, the permitted-sq-ft lock, and the
   // reference-set lock.
-  anchorFreeze?: { loanApprovedAt: string | null; lotPurchasedAt: string | null };
+  anchorFreeze?: { loanApprovedAt: string | null; lotPurchasedAt: string | null; approvedLoanCents: number | null };
   anchorFrozenAt?: string | null;    // set when BOTH anchorFreeze events exist
+  anchorAmountCents?: number | null; // the anchor's amount of record, stamped at the freeze: the approved loan amount (Miguel's ruling, Dec 1 ~11:38 PM — the approved amount is the ONLY amount; everyone works from the same number)
   settledPrePermit?: SettledPrePermit[];
   stall?: StallStatus;
   stage: Stage;
@@ -144,9 +150,9 @@ export type ChainEvent =
   | { type: 'draw_capped'; lotId: LotId; requestedCents: number; allowedCents: number }
   | { type: 'billing_capped'; lotId: LotId; claimedPct: number; allowedPct: number }
   // The anchor-freeze pair (ruling 2): the freeze fires when both exist.
-  | { type: 'loan_approved'; lotId: LotId; applicationId: string }
+  | { type: 'loan_approved'; lotId: LotId; applicationId: string; approvedLoanCents: number }
   | { type: 'lot_purchased'; lotId: LotId; sourceDocument: string }
-  | { type: 'anchor_frozen'; lotId: LotId; frozenAt: string }
+  | { type: 'anchor_frozen'; lotId: LotId; frozenAt: string; approvedLoanCents: number | null }
   // SOV draw check (ruling 3) + stall watch (ruling 4).
   | { type: 'draw_line_rejected'; lotId: LotId; lineId: string; reason: string }
   | { type: 'stall_flagged'; lotId: LotId; daysSinceVerified: number; state: StallState };

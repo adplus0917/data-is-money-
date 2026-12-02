@@ -130,7 +130,10 @@ test('Smart Lend: gated off; lender ladder; record-fed intake; draws on verified
       assert.ok(q.prefilled.some((x: string) => x.includes('takeoff')));
       assert.match(q.note, /not a commitment/);
       assert.equal((await call(LK, 'POST', `/lend/applications/${appId}/decision`, { state: 'APPROVED' })).status, 400, 'no skipping states');
-      for (const s of ['IN_REVIEW', 'TERM_SHEET_ISSUED', 'APPROVED']) ok(await call(LK, 'POST', `/lend/applications/${appId}/decision`, { state: s }));
+      for (const s of ['IN_REVIEW', 'TERM_SHEET_ISSUED']) ok(await call(LK, 'POST', `/lend/applications/${appId}/decision`, { state: s }));
+      // The approved amount is recorded at the decision (Miguel, Dec 1 ~11:38 PM): no amount, no approval.
+      assert.equal((await call(LK, 'POST', `/lend/applications/${appId}/decision`, { state: 'APPROVED' })).status, 400, 'an approval must record the approved amount');
+      ok(await call(LK, 'POST', `/lend/applications/${appId}/decision`, { state: 'APPROVED', approvedLoanCents: 50_000_000 }));
       const loan = ok(await call(LK, 'POST', `/lend/applications/${appId}/close`, { commitmentCents: 50_000_000, annualRateBps: 1200, maturityDate: '2027-12-31' }));
       loanId = loan.loanId;
       assert.ok(loan.holdbackCents > 0 && loan.budget.SHELL === loan.holdbackCents);

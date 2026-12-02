@@ -94,7 +94,8 @@ test('v7.2 pieces: prepaid lines shrink the fundable base — caps and the CO ga
     const lot = ok(await call(O, 'GET', `/projects/${pid}/spine`)).lot;
     ok(await call(O, 'POST', `/spine/lots/${lot.id}/settled-pre-permit`, { lineKey: 'SHELL', amountCents: prepaid, sourceDocument: 'closing:stmt-1' }));
 
-    for (const s of ['IN_REVIEW', 'TERM_SHEET_ISSUED', 'APPROVED']) ok(await call(LK, 'POST', `/lend/applications/${app.id}/decision`, { state: s }));
+    for (const s of ['IN_REVIEW', 'TERM_SHEET_ISSUED']) ok(await call(LK, 'POST', `/lend/applications/${app.id}/decision`, { state: s }));
+    ok(await call(LK, 'POST', `/lend/applications/${app.id}/decision`, { state: 'APPROVED', approvedLoanCents: 50_000_000 }));
     const loan = ok(await call(LK, 'POST', `/lend/applications/${app.id}/close`, { commitmentCents: 50_000_000, annualRateBps: 1200, maturityDate: '2027-12-31' }));
     assert.equal(loan.holdbackCents, total);
     assert.equal(loan.fundableCents, total - prepaid, 'the close reports the fundable base: budget minus prepaid');
