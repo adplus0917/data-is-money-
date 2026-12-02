@@ -328,6 +328,7 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
   // parcelScript below) — the shared stylesheet stays byte-identical so the
   // locked public home page (Gate 4) does not move.
   const landMapStyle = `<style>.pc-out.wide{max-width:1360px}
+.hero-check:has(.pc-out.wide){max-width:1360px}
 .sl-wrap{display:grid;grid-template-columns:250px minmax(0,1fr) 410px;gap:18px;align-items:start}
 .sl-layers{background:#fbfdfc;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .sl-layers h4{margin:0 0 6px;color:var(--teal);font-size:14px;text-transform:uppercase;letter-spacing:.06em}
@@ -513,7 +514,12 @@ const createMap=(j,states,box)=>{
     const p=evtPos(e),lon=toLon(p.sx),lat=toLat(p.sy);
     const pip=(r)=>{let inside=false;for(let i=0,k=r.length-1;i<r.length;k=i++){const xi=r[i][0],yi=r[i][1],xk=r[k][0],yk=r[k][1];
       if(((yi>lat)!==(yk>lat))&&(lon<(xk-xi)*(lat-yi)/(yk-yi)+xi))inside=!inside;}return inside;};
-    let hit=null;for(const pc of parcels){if(pc.ring&&pc.ring.length>2&&pip(pc.ring)){hit=pc;break;}}
+    // Pick the SMALLEST parcel containing the click: the county fabric
+    // overlaps (a parent or condo polygon can cover the lot next door),
+    // so first-match could open the parcel next to the one clicked — the
+    // site card must switch to the parcel actually clicked (Dec 2 2026).
+    const ringArea=(r)=>{let a=0;for(let i=0,k=r.length-1;i<r.length;k=i++)a+=(r[k][0]+r[i][0])*(r[k][1]-r[i][1]);return Math.abs(a/2);};
+    let hit=null,hitArea=Infinity;for(const pc of parcels){if(pc.ring&&pc.ring.length>2&&pip(pc.ring)){const ar=ringArea(pc.ring);if(ar<hitArea){hit=pc;hitArea=ar;}}}
     if(hit&&hit.folio&&hit.folio!==j.parcel.folio){input.value=hit.folio;form.requestSubmit();}
     else if(hit){msg.style.display='';msg.textContent='That is the parcel in the site card — folio '+hit.folio+'.';} });
   fitView();draw();loadView();
@@ -572,6 +578,49 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
     if(!r.ok){out.textContent='';out.appendChild(el('p',j.error||'Something went wrong — try again.','pc-msg'));}
     else render(j);
   }catch(_){out.textContent='';out.appendChild(el('p','The check could not run just now — try again.','pc-msg'));}});
+// Smart Land standalone opens AS the map (Miguel, Dec 2 2026): the whole
+// mapping page up front — the LAYERS panel, the map, and the site-details
+// card in its empty state — not an info page that becomes a map only after
+// a check runs. The default view is the platform's home ground (Tampa /
+// Hillsborough County, the county the check is wired to directly); the
+// tiles and parcels for it load immediately, and clicking any parcel runs
+// its full check into the card, exactly like a search. The marker element
+// rides ONLY on /smart-land — /land keeps its check-first flow.
+const openMap=()=>{
+  out.hidden=false;out.textContent='';out.classList.add('wide');
+  const wrap=el('div',null,'sl-wrap');
+  const states={basemap:true,parcels:true,zoning:true,flood:true,future_land_use:false,water_service:false,sewer_service:false};
+  const drawRef={fn:()=>{}};
+  const panel=el('aside',null,'sl-layers');panel.appendChild(el('h4','Layers'));
+  const clientRow=(key,label)=>{ const row=el('div',null,'sl-layer');
+    const nm=el('span',null,'sl-name');nm.appendChild(document.createTextNode(label));row.appendChild(nm);
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=true;cb.setAttribute('aria-label',label+' layer');
+    cb.addEventListener('change',()=>{states[key]=cb.checked;drawRef.fn();});row.appendChild(cb);panel.appendChild(row); };
+  clientRow('basemap','Street map');
+  clientRow('parcels','Parcels');
+  const layerRow=(key,label,on)=>{ const row=el('div',null,'sl-layer');
+    const nm=el('span',null,'sl-name');nm.appendChild(document.createTextNode(label));row.appendChild(nm);
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!on;cb.setAttribute('aria-label',label+' layer');
+    cb.addEventListener('change',()=>{states[key]=cb.checked;drawRef.fn();});row.appendChild(cb);panel.appendChild(row); };
+  layerRow('zoning','Zoning',true);
+  layerRow('flood','Flood zone',true);
+  layerRow('future_land_use','Future land use',false);
+  layerRow('water_service','Water',false);
+  layerRow('sewer_service','Sewer',false);
+  const wrow=el('div',null,'sl-layer');const wnm=el('span',null,'sl-name');wnm.appendChild(document.createTextNode('Wetlands'));wrow.appendChild(wnm);wrow.appendChild(el('span','No source','sl-nosrc'));panel.appendChild(wrow);
+  panel.appendChild(el('p','Every layer shows its real state. A layer with no loaded source says “no source” — it is never drawn as a guess.','sl-note'));
+  wrap.appendChild(panel);
+  const mapbox=el('div',null,'sl-mapbox');wrap.appendChild(mapbox);
+  const card=el('div',null,'sl-card');
+  const head=el('div',null,'pc-head');head.appendChild(el('h3','Site details'));head.appendChild(el('p','No parcel picked yet','pc-meta'));card.appendChild(head);
+  card.appendChild(el('p','Click a parcel on the map — or search an address or folio in the box above — and that parcel’s full check lands here: zoning, flood, lot size, the buildable area, and what can really be built. Every fact names its source; where no source exists, this card says “no source” — never a guess.'));
+  wrap.appendChild(card);
+  out.appendChild(wrap);
+  const j0={state:'FL',county:'hillsborough',parcel:{folio:'',address:null,municipalityId:null},map:{geometry:null,center:{lon:-82.4572,lat:27.9506},zoningCode:null,floodHighRisk:false,buildable:null,layers:[]}};
+  const mapCtl=createMap(j0,states,mapbox);
+  drawRef.fn=()=>mapCtl.refresh();
+};
+if(document.getElementById('slAutoMap'))openMap();
 }
 </script>`;
   // Standalone pages (Miguel, Dec 2 2026): Smart Land (/smart-land) and
@@ -637,14 +686,125 @@ var escS=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
 var money=function(c){return c===null||c===undefined?null:'$'+Math.round(c/100).toLocaleString('en-US');};
 var priceH=function(c,pre){return c===null||c===undefined?'<span class="st-pend">price pending</span>':escS(money(c))+(pre?' <span class="st-pend">(suggested — the builder confirms)</span>':'');};
 async function api(m,p,b){var r=await fetch('/api/v1'+p,{method:m,headers:{authorization:'Bearer '+K,'content-type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});var t=await r.text();var j=null;try{j=JSON.parse(t);}catch(e){j=t;}if(!r.ok){var er=new Error((j&&j.error)||('Error '+r.status));er.status=r.status;er.data=j;throw er;}return j;}
-var ST={me:null,projects:null,cur:null,fit:null,lib:null,preview:null,intel:null,msg:'',designOut:''};
+var ST={me:null,projects:null,cur:null,fit:null,lib:null,preview:null,intel:null,msg:'',designOut:'',hi:null,hiLenders:null,hiLotId:null,hiFit:null,hiFitFor:null};
 function stepsHtml(){var p=ST.cur&&ST.cur.project;var s1=!!p;var s2=!!(p&&p.parcelId);var s3=!!(p&&p.planId);var s4=s3&&ST.lib;var fin=ST.cur&&ST.cur.register&&(ST.cur.register.finalTotalCents!==null&&ST.cur.register.finalTotalCents!==undefined);var cur=!s1?0:!s2?1:!s3?2:!fin?3:4;var names=['1 · Your project','2 · The lot','3 · The house','4 · Your choices','5 · The price check'];return '<div class="st-steps">'+names.map(function(n,i){return '<span class="'+(i<cur||(i===4&&fin)?'done':i===cur?'on':'')+'">'+n+'</span>';}).join('')+'</div>';}
 function msgHtml(){return ST.msg?'<p class="st-msg" role="status">'+escS(ST.msg)+'</p>':'';}
-async function boot(){if(!K){viewSignin('');return;}try{ST.me=await api('GET','/me');}catch(e){viewSignin(e.message);return;}try{ST.projects=await api('GET','/projects');viewStudio();}catch(e){if(e.status===403){viewHomeowner();}else{viewSignin(e.message);}}}
+async function boot(){if(!K){viewSignin('');return;}try{ST.me=await api('GET','/me');}catch(e){viewSignin(e.message);return;}try{ST.projects=await api('GET','/projects');viewStudio();}catch(e){if(e.status===403){viewHomeownerStudio();}else{viewSignin(e.message);}}}
 function viewSignin(err){root.innerHTML='<div class="st-card"><h3>Sign in to design</h3><p>The studio works on your own record — sign in and your projects, your lot and your builder\u2019s prices are right here. New here? Start at the Welcome Hub and your entry carries straight into the studio.</p>'+(err?'<p class="st-bad">'+escS(err)+'</p>':'')+'<form id="stLogin" class="st-row"><input id="stEmail" type="email" placeholder="Email" autocomplete="username" required><input id="stPass" type="password" placeholder="Password" autocomplete="current-password" required><button class="btn pri" type="submit">Sign in</button></form><p style="margin-top:12px"><a class="btn" href="/app">Welcome Hub — sign in with an account key, or start as a new customer</a></p></div>';
 document.getElementById('stLogin').addEventListener('submit',async function(e){e.preventDefault();try{var r=await fetch('/api/v1/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:document.getElementById('stEmail').value.trim(),password:document.getElementById('stPass').value})});var j=await r.json();if(!r.ok)throw new Error(j.error||'Sign-in failed');K=j.sessionToken;try{localStorage.setItem('cph_key',K);sessionStorage.setItem('cph_key',K);}catch(_){}ST.msg='Signed in — welcome to the studio.';boot();}catch(e2){viewSignin(e2.message);}});}
-async function viewHomeowner(){var html='<div class="st-card"><h3>Your design lives on your record</h3><p>Signed in as '+escS(ST.me.email)+'. Your lot, your budget and your funding cap sit on your Welcome Hub record; the design itself is built with your builder on that same record — every choice priced with the builder\u2019s own numbers, nothing invented.</p>';try{var h=await api('GET','/home-intake');var c=h.carried;if(h.intake&&c){html+='<div class="st-env">'+(c.budgetRange?'<span>Budget range '+escS(c.budgetRange.label||c.budgetRange.id)+'</span>':'')+(c.proof&&c.proof.totalCents?'<span>Proven funds '+escS(money(c.proof.totalCents))+'</span>':'')+(c.preApproval&&c.preApproval.totalCents?'<span>Pre-approval cap '+escS(money(c.preApproval.totalCents))+'</span>':'')+(h.intake.landReport?'<span>Lot checked in Smart Land</span>':'<span>No lot checked yet</span>')+'</div>';}else{html+='<p>You have not started the Welcome Hub path yet — it takes two minutes and carries straight into design.</p>';}}catch(e){html+='<p class="st-bad">'+escS(e.message)+'</p>';}
-html+='<p class="st-row"><a class="btn pri" href="/app">Open my Welcome Hub</a> <a class="btn" href="/smart-land">Check a lot in Smart Land</a></p></div>';root.innerHTML=html;}
+// Homeowner studio (Miguel, Dec 2 2026 fix): a signed-in homeowner lands
+// in the studio flow itself — the five steps on their own record — not a
+// descriptive card. Step 1 is the Welcome Hub two-minute path, run inline
+// on the same /home-intake endpoints the Welcome Hub uses; Step 2 runs
+// the Smart Land check / the top-three lot search inline and puts the lot
+// on the record (/spine/intake-to-lot); Steps 3-5 read the same record —
+// the lot's envelope, their choices, and the cap-vs-desired price check.
+// No dead end: every step is either their live record or a working
+// control, and every number is the homeowner's own — never a platform
+// price, never an invented plan.
+var HI_RANGES=[['100-400','$100K – $400K'],['400-750','$400K – $750K'],['750-1000','$750K – $1M'],['1000-2000','$1M – $2M'],['2000-4000','$2M – $4M'],['4000-8000','$4M – $8M'],['8000-plus','Over $8M']];
+var HI_OPTIONS={increase_preapproval:'Get the pre-approval increased with your lender',add_proof:'Add personal funds — another proof, and proofs add up',reduce_build:'Reduce the build',raise_capital:'Raise more capital',more_proof:'Show another proof-of-funds letter — proofs add up',loan:'Ask for a loan'};
+function hiStepsHtml(){var i=ST.hi&&ST.hi.intake;var s1=!!(i&&i.ownsLand!==null&&i.timeline&&i.budgetRangeId&&i.payment);var lot=!!(i&&(i.landReport||(i.side2&&i.side2.pickedParcelId)));var s5=!!(ST.hi&&ST.hi.match&&ST.hi.match.capCents!==null&&i&&i.desiredBuildCents!==null);var cur=!s1?0:!lot?1:3;if(s5)cur=4;var names=['1 · Your project','2 · The lot','3 · The house','4 · Your choices','5 · The price check'];return '<div class="st-steps">'+names.map(function(n,x){var done=(x===0&&s1)||(x===1&&lot)||(x===2&&lot)||(x===4&&s5);return '<span class="'+(done?'done':x===cur?'on':'')+'">'+n+'</span>';}).join('')+'</div>';}
+function hiFactsHtml(rep){var h='';if(!rep)return h;var facts={};(rep.facts||[]).forEach(function(f){facts[f.label]=f;});h+='<div class="st-env">'+(facts['Lot size']&&facts['Lot size'].value?'<span>Lot '+escS(facts['Lot size'].value)+'</span>':'')+(facts['Zoning']&&facts['Zoning'].value?'<span>Zoning '+escS(facts['Zoning'].value)+'</span>':'')+(facts['Flood zone']&&facts['Flood zone'].value?'<span>Flood '+escS(facts['Flood zone'].value)+'</span>':'')+'</div>';
+if(rep.buildable){var b=rep.buildable;h+='<p>The buildable envelope: about <b>'+Number(b.buildableWidthFt).toLocaleString('en-US')+' × '+Number(b.buildableDepthFt).toLocaleString('en-US')+' ft</b> — largest home about <b>'+Number(b.maxHomeSqFt).toLocaleString('en-US')+' sq ft</b> over '+b.maxStories+(b.maxStories===1?' story':' stories')+', max height '+b.maxHeightFt+' ft, lot coverage capped at '+b.maxCoveragePct+'%.</p>';}
+var v=rep.verdict||[];if(v.length)h+=v.map(function(line){return '<p>'+escS(line)+'</p>';}).join('');return h;}
+function hiProofHtml(kind){var isP=kind==='proof';var c=(ST.hi&&ST.hi.carried)||{};var tot=isP?(c.proof&&c.proof.totalCents):(c.preApproval&&c.preApproval.totalCents);
+var h='<form id="'+(isP?'hsProof':'hsLetter')+'" class="st-row" style="margin-top:10px"><span>'+(isP?'Proof of funds':'Pre-approval letter')+':</span><input type="file" id="'+(isP?'hsProofFile':'hsLetterFile')+'" required><input id="'+(isP?'hsProofAmt':'hsLetterAmt')+'" placeholder="Amount it shows ($)" inputmode="numeric" required><button class="btn" type="submit">Add it to my record</button></form>';
+if(tot)h+='<p>On record so far: <b>'+escS(money(tot))+'</b>'+(isP&&c.proof&&c.proof.covered===false?' — that is '+escS(money(c.proof.shortByCents))+' short of your range\u2019s floor. Add another proof, or the shortfall stays flagged in plain words on the record.':'')+'</p>';return h;}
+function hiLenderStopHtml(){var ls=ST.hiLenders||[];var h='<div class="st-plan no"><span><b>One stop, by design:</b> on the loan path with no pre-approval letter yet, nothing else can move — no land check, no design, no match. Get the letter from one of the platform\u2019s three preferred lending vendors, then upload it right here and the path resumes where you left it.</span></div>';
+if(ls.length)h+=ls.map(function(L){return '<p><b>'+escS(L.name)+'</b>'+(L.note?' — '+escS(L.note):'')+'</p>';}).join('');
+return h+hiProofHtml('letter');}
+function hiStep1(){var hi=ST.hi||{};var i=hi.intake;var c=hi.carried;var h='<div class="st-card"><h3>Step 1 · Your project — the two-minute path</h3>';
+if(!i)h+='<p>Four quick answers, saved on your record as you go. They carry into the land check, the design and the build — you never answer them twice.</p>';
+if(i&&(i.timeline==='60d'||i.timeline==='90d')&&i.startChoice==='wait')h+='<p class="st-msg">You chose to wait — your answers are saved, and nothing runs until you start.</p><p class="st-row"><button type="button" class="btn pri" data-hi="start-now">Start now</button></p>';
+h+='<h4>Do you already have your lot?</h4><div class="st-row"><button type="button" class="st-seg" data-hi="lot-yes" aria-pressed="'+(!!i&&i.ownsLand===true)+'">Yes, I have a lot</button><button type="button" class="st-seg" data-hi="lot-no" aria-pressed="'+(!!i&&i.ownsLand===false)+'">No — I\u2019m looking for a lot</button></div>';
+if(i&&i.ownsLand!==null){
+h+='<h4>When do you want to build?</h4><div class="st-row">'+[['30d','Next 30 days'],['60d','Next 60 days'],['90d','Next 90 days']].map(function(t){return '<button type="button" class="st-seg" data-hi-timing="'+t[0]+'" aria-pressed="'+(i.timeline===t[0])+'">'+t[1]+'</button>';}).join('')+'</div>';
+if((i.timeline==='60d'||i.timeline==='90d')&&!i.startChoice)h+='<div class="st-row" style="margin-top:8px"><button type="button" class="st-seg" data-hi="start-now">Start now</button><button type="button" class="st-seg" data-hi="start-wait">I\u2019ll wait</button></div>';
+h+='<h4>Your budget range</h4><div class="st-row">'+HI_RANGES.map(function(r){return '<button type="button" class="st-seg" data-hi-range="'+r[0]+'" aria-pressed="'+(i.budgetRangeId===r[0])+'">'+r[1]+'</button>';}).join('')+'</div>';
+h+='<h4>How are you funding it?</h4><div class="st-row"><button type="button" class="st-seg" data-hi="pay-funds" aria-pressed="'+(i.payment==='cash')+'">Personal funds</button><button type="button" class="st-seg" data-hi="pay-loan" aria-pressed="'+(i.payment==='loan')+'">Loan</button></div>';
+if(i.payment==='cash')h+=hiProofHtml('proof');
+if(i.payment==='loan'){h+='<div class="st-row" style="margin-top:8px"><button type="button" class="st-seg" data-hi="lender-has" aria-pressed="'+(i.lenderStatus==='has_lender')+'">I have a lender</button><button type="button" class="st-seg" data-hi="lender-needs" aria-pressed="'+(i.lenderStatus==='needs_lender')+'">I need a lender</button></div>';
+if(i.lenderStatus==='needs_lender'&&!(c&&c.preApproval&&c.preApproval.totalCents))h+=hiLenderStopHtml();
+else if(i.lenderStatus)h+=hiProofHtml('letter');}
+if(c&&c.capCents)h+='<p class="st-ok">Your funding cap on record: '+escS(money(c.capCents))+' — it carries into Smart Land and the design.</p>';}
+return h+'</div>';}
+function hiStep2(){var hi=ST.hi||{};var i=hi.intake;var h='<div class="st-card"><h3>Step 2 · The lot</h3>';
+if(!i||i.ownsLand===null)return h+'<p>Answer the first question in Step 1 — have a lot, or looking — and this step opens on your answer.</p></div>';
+if(i.ownsLand){var rep=i.landReport;
+if(rep&&rep.parcel){h+='<p>Checked on your record: <b>'+escS(rep.parcel.address||rep.parcel.folio)+'</b> — folio '+escS(rep.parcel.folio)+'.</p>'+hiFactsHtml(rep);
+if(ST.hiLotId)h+='<p class="st-ok">This lot is on your record (lot '+escS(ST.hiLotId)+') — the design, lending, the build and Warranty &amp; Service read the same lot from here.</p>';
+else h+='<p class="st-row"><button type="button" class="btn pri" data-hi="adopt">Make this my lot</button></p>';
+h+='<h4>Check a different lot</h4>';}
+h+='<form id="hsLand" class="st-row"><input id="hsLandQ" placeholder="Street address — or folio / parcel number" required><button class="btn pri" type="submit">Run the Smart Land check</button></form><p class="cap">The same check as Smart Land, run on your record: every fact names its source.</p>';
+return h+'</div>';}
+var s2=i.side2||{};var dol=function(v){return v===null||v===undefined?'':String(Math.round(v/100));};
+h+='<h4>Your budgets — land and construction separately, or one combined</h4><form id="hsBudgets" class="st-row"><input id="hsLandBudget" placeholder="Land budget ($)" inputmode="numeric" value="'+escS(dol(s2.landBudgetCents))+'"><input id="hsConstBudget" placeholder="Construction budget ($)" inputmode="numeric" value="'+escS(dol(s2.constructionBudgetCents))+'"><input id="hsCombBudget" placeholder="Or combined, land included ($)" inputmode="numeric" value="'+escS(dol(s2.combinedBudgetCents))+'"><button class="btn" type="submit">Save my budgets</button></form>';
+h+='<h4>The area you want</h4><form id="hsZip" class="st-row"><input id="hsZipIn" placeholder="5-digit zip code" inputmode="numeric" maxlength="5" value="'+escS(s2.zip||'')+'"><button class="btn" type="submit">Save the area</button></form>';
+h+='<h4>Top-three lot search</h4><form id="hsSearch" class="st-row"><input id="hsCost" placeholder="Your cost per sq ft ($) — optional" inputmode="numeric" value="'+escS(dol(s2.costPerSqFtCents))+'"><button class="btn pri" type="submit">Search the top three lots</button></form>';
+var res=s2.results||[];
+if(s2.pickedParcelId){var pk=res.filter(function(r){return r.parcelId===s2.pickedParcelId;})[0];h+='<p class="st-ok">Your lot is picked'+(pk?': <b>'+escS(pk.address)+'</b> — '+escS(money(pk.listPriceCents))+', a home up to '+Number(pk.maxHomeSqFt).toLocaleString('en-US')+' sq ft':'')+'.</p>';
+if(ST.hiLotId)h+='<p class="st-ok">It is on your record (lot '+escS(ST.hiLotId)+') — the design, lending, the build and Warranty &amp; Service read the same lot from here.</p>';
+else h+='<p class="st-row"><button type="button" class="btn pri" data-hi="adopt">Put this lot on my record</button></p>';}
+else if(res.length){h+=res.map(function(r){return '<div class="st-plan"><span><b>'+escS(r.address)+'</b><small>'+escS(money(r.listPriceCents))+' · home up to '+Number(r.maxHomeSqFt).toLocaleString('en-US')+' sq ft · leaves '+escS(money(r.constructionMoneyCents))+' for construction'+(r.buildableSqFt?' · about '+Number(r.buildableSqFt).toLocaleString('en-US')+' sq ft of home at your cost':'')+'</small></span><button type="button" class="btn pri" data-hi-pick="'+escS(r.parcelId)+'">Pick this lot</button></div>';}).join('');}
+else if(s2.searchAsked)h+='<p>No land fits your land budget right now — raise the land budget (shifting money from construction) or widen the area, then search again.</p>';
+return h+'</div>';}
+function hiStep3(){var hi=ST.hi||{};var i=hi.intake;var h='<div class="st-card"><h3>Step 3 · The house</h3>';
+var rep=i&&i.landReport;var picked=i&&i.side2&&i.side2.pickedParcelId;
+if(!rep&&!picked)return h+'<p>Once your lot is on the record (Step 2), this step shows what the lot can legally hold — and the houses that fit it, once your builder loads their plans on your record.</p></div>';
+if(rep&&rep.parcel)h+='<p>What your lot can hold, from its Smart Land check:</p>'+hiFactsHtml(rep);
+if(picked){var v=((i.side2&&i.side2.results)||[]).filter(function(r){return r.parcelId===picked;})[0];if(v)h+='<p>Your picked lot allows a home up to <b>'+Number(v.maxHomeSqFt).toLocaleString('en-US')+' sq ft</b> — '+escS(v.address)+'.</p>';}
+if(ST.hiFit){var F=ST.hiFit;
+if(F.fits&&F.fits.length)h+='<h4>Houses that fit this lot</h4>'+F.fits.map(function(r){return '<div class="st-plan"><span><b>'+escS(r.plan.name)+'</b><small>'+(r.plan.sqFt?Number(r.plan.sqFt).toLocaleString('en-US')+' sq ft':'')+'</small></span></div>';}).join('');
+else h+='<p>No builder plans are loaded on your record yet, so no house is offered here yet — the fit check just ran against your builder\u2019s catalog and it is empty. The envelope above is the test every plan has to pass, and the moment your builder loads plans, the ones that fit appear here, checked.</p>';
+if(F.doesNotFit&&F.doesNotFit.length)h+='<h4>Checked and does not fit</h4>'+F.doesNotFit.map(function(r){return '<div class="st-plan no"><span><b>'+escS(r.plan.name)+'</b><small>'+escS(((r.fit||{}).reasons||[]).join(' '))+'</small></span></div>';}).join('');}
+else if(!picked)h+='<p>Plans are your builder\u2019s catalog on this record: when your builder opens your project, the houses that fit this lot appear here, each one checked against the envelope above — and a plan that does not fit is shown as checked-and-refused, with the reason.</p>';
+return h+'</div>';}
+function hiStep4(){var hi=ST.hi||{};var i=hi.intake;var c=hi.carried;var h='<div class="st-card"><h3>Step 4 · Your choices</h3>';
+if(!i)return h+'<p>Your funding and timing choices from Step 1 land here as you make them.</p></div>';
+var bits=[];if(i.timeline)bits.push('<span>Timing: next '+i.timeline.replace('d','')+' days</span>');if(c&&c.budgetRange)bits.push('<span>Budget range '+escS(c.budgetRange.label||c.budgetRange.id)+'</span>');if(i.payment)bits.push('<span>'+(i.payment==='loan'?'Loan':'Personal funds')+(i.lenderStatus?' · '+(i.lenderStatus==='has_lender'?'has a lender':'needs a lender'):'')+'</span>');if(c&&c.proof&&c.proof.totalCents)bits.push('<span>Proven funds '+escS(money(c.proof.totalCents))+'</span>');if(c&&c.preApproval&&c.preApproval.totalCents)bits.push('<span>Pre-approval '+escS(money(c.preApproval.totalCents))+'</span>');
+if(bits.length)h+='<div class="st-env">'+bits.join('')+'</div>';
+h+='<h4>The home you want to build</h4><form id="hsDesired" class="st-row"><input id="hsDesiredAmt" placeholder="Desired build ($)" inputmode="numeric" value="'+(i.desiredBuildCents?String(Math.round(i.desiredBuildCents/100)):'')+'"><button class="btn" type="submit">Save on my record</button></form><p class="cap">Your number, not a platform price — Step 5 checks it against your funding cap.</p>';
+return h+'</div>';}
+function hiStep5(){var hi=ST.hi||{};var i=hi.intake;var m=hi.match;var h='<div class="st-card"><h3>Step 5 · The price check</h3>';
+if(!i||!m)return h+'<p>When your funding cap and the home you want are both on the record, the check runs here — your numbers only, never a platform price.</p></div>';
+h+='<div class="st-line"><span>Your funding cap</span><b>'+(m.capCents===null||m.capCents===undefined?'not set yet':escS(money(m.capCents)))+'</b></div><div class="st-line"><span>Proven personal funds</span><b>'+escS(money(m.provenCashCents))+'</b></div><div class="st-line"><span>Pre-approved by letter</span><b>'+escS(money(m.preApprovedCents))+'</b></div><div class="st-line"><span>The home you want</span><b>'+(m.desiredCents===null||m.desiredCents===undefined?'not set yet':escS(money(m.desiredCents)))+'</b></div>';
+if(m.stopped){h+='<p class="st-bad">Your desired build is '+escS(money(m.shortfallCents))+' over your cap — the path stops here, by design, until one of these moves:</p><ul>'+(m.options||[]).map(function(o){return '<li>'+escS(HI_OPTIONS[o]||o)+'</li>';}).join('')+'</ul>';}
+else if(i.status==='ready_for_match')h+='<p class="st-ok">Your record is complete — budget, funding cap and lot on one record. From here your builder opens the project on this same record: the design prices against your cap, and nothing starts over.</p>';
+else{var miss=[];if(m.capCents===null||m.capCents===undefined)miss.push('your funding cap (Step 1)');if(m.desiredCents===null||m.desiredCents===undefined)miss.push('the home you want (Step 4)');if(!(i.landReport||(i.side2&&i.side2.pickedParcelId)))miss.push('your lot (Step 2)');h+='<p>Still open: '+escS(miss.length?miss.join(' · '):'nothing — the check is ready')+'.</p>';}
+return h+'</div>';}
+async function viewHomeownerStudio(){try{ST.hi=await api('GET','/home-intake');}catch(e){viewSignin(e.message);return;}
+var i=ST.hi&&ST.hi.intake;
+if(i&&i.payment==='loan'&&i.lenderStatus==='needs_lender'&&!(ST.hi.carried&&ST.hi.carried.preApproval&&ST.hi.carried.preApproval.totalCents)&&!ST.hiLenders){try{var L=await api('GET','/home-intake/preferred-lenders');ST.hiLenders=L.lenders||[];}catch(e){ST.hiLenders=[];}}
+if(i&&i.side2&&i.side2.pickedParcelId&&ST.hiFitFor!==i.side2.pickedParcelId){try{ST.hiFit=await api('GET','/plans/fit?parcelId='+encodeURIComponent(i.side2.pickedParcelId)+'&system=wood_panel');ST.hiFitFor=i.side2.pickedParcelId;}catch(e){ST.hiFit=null;ST.hiFitFor=i.side2.pickedParcelId;}}
+var h='<p class="cap">Signed in as '+escS(ST.me.email)+' · homeowner <button type="button" class="st-seg" id="stOut">Sign out</button></p>'+hiStepsHtml()+msgHtml()+hiStep1()+hiStep2()+hiStep3()+hiStep4()+hiStep5();
+root.innerHTML=h;wireHomeowner();}
+async function hiUpload(fileId,amtId,kind){var inp=document.getElementById(fileId);var f=inp&&inp.files&&inp.files[0];if(!f)throw new Error('Pick the file first');var amt=Number(String(document.getElementById(amtId).value).replace(/[$,\s]/g,''));if(!(amt>0))throw new Error('Enter the amount the document shows');
+var up=await fetch('/api/v1/files',{method:'POST',headers:{authorization:'Bearer '+K,'content-type':f.type||'application/octet-stream','x-file-name':f.name},body:f});var fj=null;try{fj=await up.json();}catch(e){}if(!up.ok)throw new Error((fj&&fj.error)||'The upload failed');
+return api('POST',kind==='proof'?'/home-intake/proof':'/home-intake/preapproval',{sha256:fj.sha256,fileName:f.name,amountCents:Math.round(amt*100)});}
+function wireHomeowner(){var out=document.getElementById('stOut');if(out)out.addEventListener('click',async function(){try{await api('POST','/auth/logout',{});}catch(e){}K='';try{localStorage.removeItem('cph_key');sessionStorage.removeItem('cph_key');}catch(e){}ST.cur=null;viewSignin('');});
+var again=function(){viewHomeownerStudio();};
+document.querySelectorAll('[data-hi]').forEach(function(b){b.addEventListener('click',async function(){var a=b.getAttribute('data-hi');try{
+if(a==='lot-yes')ST.hi=await api('POST','/home-intake',{ownsLand:true});
+else if(a==='lot-no')ST.hi=await api('POST','/home-intake',{ownsLand:false});
+else if(a==='start-now')ST.hi=await api('POST','/home-intake',{startChoice:'now'});
+else if(a==='start-wait'){ST.hi=await api('POST','/home-intake',{startChoice:'wait'});ST.msg='Saved — we will be here when you are ready.';}
+else if(a==='pay-funds')ST.hi=await api('POST','/home-intake',{payment:'cash'});
+else if(a==='pay-loan')ST.hi=await api('POST','/home-intake',{payment:'loan'});
+else if(a==='lender-has')ST.hi=await api('POST','/home-intake',{lenderStatus:'has_lender'});
+else if(a==='lender-needs')ST.hi=await api('POST','/home-intake',{lenderStatus:'needs_lender'});
+else if(a==='adopt'){var r=await api('POST','/spine/intake-to-lot',{});ST.hiLotId=(r.lot&&r.lot.id)||r.id||ST.hiLotId;ST.msg=r.waiting?'Saved — the lot record waits with your intake until you start.':'Your lot is on your record — it carries into design, the build and Warranty from here.';}
+again();}catch(e){ST.msg=e.message;again();}});});
+document.querySelectorAll('[data-hi-timing]').forEach(function(b){b.addEventListener('click',async function(){try{ST.hi=await api('POST','/home-intake',{timeline:b.getAttribute('data-hi-timing')});again();}catch(e){ST.msg=e.message;again();}});});
+document.querySelectorAll('[data-hi-range]').forEach(function(b){b.addEventListener('click',async function(){try{ST.hi=await api('POST','/home-intake',{budgetRangeId:b.getAttribute('data-hi-range')});again();}catch(e){ST.msg=e.message;again();}});});
+document.querySelectorAll('[data-hi-pick]').forEach(function(b){b.addEventListener('click',async function(){try{var r=await api('POST','/home-intake/pick-lot',{parcelId:b.getAttribute('data-hi-pick')});ST.hi=r;ST.msg='Lot picked — it is saved on your record.';again();}catch(e){ST.msg=e.message;again();}});});
+var pf=document.getElementById('hsProof');if(pf)pf.addEventListener('submit',async function(e){e.preventDefault();try{ST.hi=await hiUpload('hsProofFile','hsProofAmt','proof');ST.msg='Proof added — letters add up, and the cap carries forward.';again();}catch(e2){ST.msg=e2.message;again();}});
+var lf=document.getElementById('hsLetter');if(lf)lf.addEventListener('submit',async function(e){e.preventDefault();try{ST.hi=await hiUpload('hsLetterFile','hsLetterAmt','letter');ST.msg='Letter on record — its amount is your cap, and the path resumes.';again();}catch(e2){ST.msg=e2.message;again();}});
+var lc=document.getElementById('hsLand');if(lc)lc.addEventListener('submit',async function(e){e.preventDefault();try{ST.hi=await api('POST','/home-intake/land-check',{query:document.getElementById('hsLandQ').value.trim()});ST.msg='Smart Land check saved to your record.';again();}catch(e2){ST.msg=e2.message;again();}});
+var bf=document.getElementById('hsBudgets');if(bf)bf.addEventListener('submit',async function(e){e.preventDefault();var g=function(id){var v=document.getElementById(id).value.replace(/[$,\s]/g,'');return v?Math.round(Number(v)*100):null;};var body={};var comb=g('hsCombBudget');if(comb!==null)body.combinedBudgetCents=comb;else{body.landBudgetCents=g('hsLandBudget');body.constructionBudgetCents=g('hsConstBudget');}try{ST.hi=await api('POST','/home-intake/side2-budgets',body);ST.msg='Budgets saved — they travel with the search.';again();}catch(e2){ST.msg=e2.message;again();}});
+var zf=document.getElementById('hsZip');if(zf)zf.addEventListener('submit',async function(e){e.preventDefault();try{ST.hi=await api('POST','/home-intake/zip',{zip:document.getElementById('hsZipIn').value.trim()});again();}catch(e2){ST.msg=e2.message;again();}});
+var sf=document.getElementById('hsSearch');if(sf)sf.addEventListener('submit',async function(e){e.preventDefault();var cv=document.getElementById('hsCost').value.replace(/[$,\s]/g,'');var body=cv?{costPerSqFtCents:Math.round(Number(cv)*100)}:{};try{var r=await api('POST','/home-intake/lot-search',body);ST.hi=r;if(r.message)ST.msg=r.message;again();}catch(e2){ST.msg=e2.message;again();}});
+var df=document.getElementById('hsDesired');if(df)df.addEventListener('submit',async function(e){e.preventDefault();var v=Number(document.getElementById('hsDesiredAmt').value.replace(/[$,\s]/g,''));try{if(!(v>0))throw new Error('Enter the desired build in dollars');ST.hi=await api('POST','/home-intake',{desiredBuildCents:Math.round(v*100)});ST.msg='Saved — Step 5 has the check.';again();}catch(e2){ST.msg=e2.message;again();}});}
 function regHtml(){var r=ST.cur.register;if(!r)return '';var h='<div class="st-card"><h3>The price check — your register</h3>';h+=r.lines.map(function(l){return '<div class="st-line"><span>'+escS(l.label)+(l.note?' <span class="st-pend">'+escS(l.note)+'</span>':'')+'</span><b>'+priceH(l.priceCents,l.preliminary)+'</b></div>';}).join('');
 if(r.finalTotalCents!==null&&r.finalTotalCents!==undefined){h+='<div class="st-total"><span>Total</span><span>'+escS(money(r.finalTotalCents))+'</span></div>';}else{h+='<div class="st-total"><span>Total</span><span class="st-pend">stays blank until every line is priced</span></div>';if(r.preliminaryTotalCents!==null&&r.preliminaryTotalCents!==undefined)h+='<div class="st-line"><span>Preliminary total (includes suggested prices)</span><b>'+escS(money(r.preliminaryTotalCents))+'</b></div>';if(r.pendingCount)h+='<p class="st-pend">'+r.pendingCount+' line(s) still waiting on the builder\u2019s price: '+escS((r.pendingLabels||[]).join('; '))+'</p>';}
 h+='<div class="st-line"><span>Budget</span><b>'+escS(money(r.budgetCents))+'</b></div><div class="st-line"><span>Remaining</span><b class="'+(r.remainingCents<0?'st-bad':'st-ok')+'">'+escS(money(r.remainingCents))+'</b></div>';if(r.remainingCents<0)h+='<p class="st-bad">Over budget — change a choice or raise the budget before this design can be approved.</p>';
@@ -750,7 +910,7 @@ boot();}
     pageDesc = la.desc;
     pageUrl = 'https://buildtokey.com/smart-land';
     body = `<div class="sa-subnav"><span class="sa-brand">Smart Land<small>by BuildToKey</small></span><span class="sa-links"><a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#resources">Resources</a><a href="#company">Company</a></span><span class="sa-doors"><a class="btn" href="/app">Login</a> <a class="btn pri" href="#demo">Request a demo</a></span></div>
-         <section class="hero area-hero" style="background:${la.grad}"><span class="hero-icon">${iconSvg(la.icon)}</span><h1>Smart Land</h1><p>${esc(la.desc)}</p><p><a class="btn light" href="/app">Login</a> <a class="btn light-ghost" href="#demo">Request a demo</a></p>${parcelCheck}</section>
+         <section class="hero area-hero" style="background:${la.grad}"><span class="hero-icon">${iconSvg(la.icon)}</span><h1>Smart Land</h1><p>${esc(la.desc)}</p><p><a class="btn light" href="/app">Login</a> <a class="btn light-ghost" href="#demo">Request a demo</a></p>${parcelCheck}<span id="slAutoMap" hidden></span></section>
          <section class="band" id="platform"><h2 class="band-h">Why Smart Land?</h2><div class="points">${la.points.map(([h, p]) => `<div class="point"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
          <section class="band"><h2 class="band-h">How it works</h2><div class="points"><div class="point"><h3>1. Check the parcel</h3><p>One box — an address or a folio number — runs the check against the county’s own records, live, the same way it runs above.</p></div><div class="point"><h3>2. Read the sourced report</h3><p>Zoning, flood, lot size and the buildable picture, every fact naming its source. Where no source is loaded, the report says “no source” — never a guess.</p></div><div class="point"><h3>3. Test what fits</h3><p>Setbacks, coverage and the buildable envelope decide which plans the lot can legally hold — before design money is spent.</p></div><div class="point"><h3>4. Carry it into the build</h3><p>The checked lot becomes the project’s one lot record: design, lending, build, accounting and warranty all read the same parcel, the same rules, the same numbers.</p></div></div></section>
          <section class="band" id="solutions"><h2 class="band-h">Solutions</h2><p class="lede catalog-lede">The real checks and tools in Smart Land — for a homeowner checking one lot, a builder screening a pipeline of lots, or a lender reading the land behind a loan.</p><div class="catalog">${la.items.map(([h, p]) => `<div class="cat-item"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
