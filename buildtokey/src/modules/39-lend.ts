@@ -7,8 +7,9 @@
 // Rules in code, not policy:
 //  1. BuildToKey never lends, never quotes a rate as its own, never holds funds. "Funding" here
 //     means the lender recorded a release on ITS rails. No table holds loan money.
-//  2. The final 5% is a hard gate: cumulative draws cannot pass 95% of the holdback until the
-//     Certificate of Occupancy is on file — and no officer override opens it.
+//  2. The final 5% is a hard gate: cumulative draws cannot pass 95% of the FUNDABLE holdback
+//     (the locked budget minus lines paid up front) until the Certificate of Occupancy is on
+//     file — and no officer override opens it.
 //  3. Every other gate can be overridden by the lender (their money) only by a named officer with
 //     a written reason, written to the append-only audit FIRST. The database refuses an audit
 //     row with an officer and no reason.
@@ -25,7 +26,7 @@ import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newId, now, requir
 import { appendHomeEvent, assertTenantHasBlob, catalogFor, homeForProject, loadProject, tenantSettings } from '../core/repo.ts';
 import { drawGates } from './25-liens.ts';
 import { sealStatus, shareBlob } from './29-vendors.ts';
-import { ensureLotForProject, recordLoanApproved } from '../spine/store.ts';
+import { ensureLotForProject, lotByProject, recordLoanApproved } from '../spine/store.ts';
 
 const FINAL_HOLDBACK_PCT = 95;
 const PRODUCT_TYPES = ['fix_and_flip', 'ground_up', 'bridge', 'build_to_rent', 'dscr'];
@@ -51,6 +52,32 @@ function loadLoan(c: any, id: string) {
 }
 const saveLoan = (db: any, l: any) => run(db, 'UPDATE lend_loans SET json = ?, state = ? WHERE id = ?', JSON.stringify(l.data), l.state, l.id);
 const drawnTotal = (l: any) => Object.values(l.data.drawnByLine as Record<string, number>).reduce((s, x) => s + x, 0);
+
+// ---------- prepaid: what was paid up front is never funded again ----------
+// Live's record of prepaid money is the spine lot's settled-pre-permit list (ruling 3),
+// matched to loan lines the same way the spine's draw check and the Brain's draw auditor
+// match them (line id, description or task key). A loan may also carry prepaidByLine in
+// its own record (snapshotted at closing); the larger of the two governs per line.
+export function prepaidByLineFor(db: any, projectId: string, d: any): Record<string, number> {
+  const settled = (lotByProject(db, projectId)?.settledPrePermit ?? []) as Array<{ lineKey: string; amountCents: number }>;
+  const out: Record<string, number> = {};
+  for (const [lineId, budget] of Object.entries(d.budget ?? {}) as Array<[string, number]>) {
+    const info = d.lineInfo?.[lineId] ?? {};
+    const keys = [lineId, info.description ?? '', info.taskKey ?? ''].map((s) => String(s).toLowerCase());
+    const fromSettled = settled
+      .filter((s) => { const sk = String(s.lineKey).toLowerCase(); return sk.length >= 3 && keys.some((k) => k === sk || k.includes(sk) || sk.includes(k)); })
+      .reduce((sum, s) => sum + Number(s.amountCents), 0);
+    const prepaid = Math.min(budget, Math.max(fromSettled, Number(d.prepaidByLine?.[lineId] ?? 0)));
+    if (prepaid > 0) out[lineId] = prepaid;
+  }
+  return out;
+}
+// What the loan actually funds: the locked budget minus every line paid up front. The holdback
+// cap and the "last 5% waits for the CO" gate are measured on THIS, never on the gross budget —
+// otherwise a prepaid line would let the final dollars out without a CO. (The fundable() fix
+// from the v7.2 package, Dec 1 2026 second integration; live reads prepaid from the spine lot
+// record — its settled-pre-permit record of truth — not from a second anchor table.)
+const fundable = (d: any, prepaid: Record<string, number>) => d.holdbackCents - Object.values(prepaid).reduce((s, x) => s + x, 0);
 
 // ---------- intake: the application assembled from the verified project record ----------
 function assembleRecord(db: any, auth: any, projectId: string) {
@@ -264,16 +291,20 @@ export function mount(app: App) {
     const id = newId('loan');
     const d = { applicationId: r.id, budget: Object.fromEntries(lines.map((l: any) => [l.lineId, l.amountCents])), lineInfo: Object.fromEntries(lines.map((l: any) => [l.lineId, { description: l.description, taskKey: l.taskKey }])),
       holdbackCents: a.record.takeoff.totalCents, holdbackCapPct: product.holdbackCapPct, permittedSqFt: a.record.land?.permittedSqFt ?? null, inspectionMode: product.inspectionMode,
-      drawnByLine: Object.fromEntries(lines.map((l: any) => [l.lineId, 0])), verifiedPct: Object.fromEntries(lines.map((l: any) => [l.lineId, 0])),
+      drawnByLine: Object.fromEntries(lines.map((l: any) => [l.lineId, 0])), verifiedPct: Object.fromEntries(lines.map((l: any) => [l.lineId, 0])), prepaidByLine: {} as Record<string, number>,
       commitmentCents: c.body.commitmentCents, annualRateBps: c.body.annualRateBps, maturityDate: c.body.maturityDate, payments: [], extensions: [], payoffRequests: [], lastFundedAt: null, closedAt: now(),
       drawFeeCents: product.drawFeeCents ?? null, quickDraw: !!product.quickDrawAllowed, lenderName: one(c.db, 'SELECT name FROM tenants WHERE id = ?', r.lender_tenant_id).name };
+    // Snapshot what was already paid up front (the lot's settled-pre-permit record, ruling 3)
+    // onto the loan, so the database's prepaid_never_drawn trigger guards those lines from
+    // day one. Draws re-read the lot record, so settlements recorded later count too.
+    d.prepaidByLine = prepaidByLineFor(c.db, r.project_id, d);
     tx(c.db, () => {
       run(c.db, 'INSERT INTO lend_loans (id, application_id, lender_tenant_id, builder_tenant_id, project_id, json, state, created_at) VALUES (?,?,?,?,?,?,?,?)', id, r.id, r.lender_tenant_id, r.builder_tenant_id, r.project_id, JSON.stringify(d), 'ACTIVE', now());
       a.history.push({ state: 'CLOSED', at: now() });
       run(c.db, "UPDATE lend_applications SET state = 'CLOSED', json = ? WHERE id = ?", JSON.stringify(a), r.id);
     });
     audit(c.db, c.auth.tenantId, 'loan.closed', id, `holdback ${d.holdbackCents}; budget locked`);
-    return { loanId: id, holdbackCents: d.holdbackCents, budget: d.budget };
+    return { loanId: id, holdbackCents: d.holdbackCents, fundableCents: fundable(d, d.prepaidByLine), budget: d.budget };
   });
 
   // ---------- draws: tied to verified work ----------
@@ -294,6 +325,7 @@ export function mount(app: App) {
     if (!evidence.invoices.length) violations.push('evidence_incomplete:invoices');
     if (!evidence.lienWaivers.length) violations.push('evidence_incomplete:lien_waivers');
     let amount = 0;
+    const prepaid = prepaidByLineFor(c.db, l.project_id, l.data);
     const lines = (c.body.lines as any[]).map((x) => ({ lineId: String(x.lineId), pctComplete: Number(x.pctComplete) }));
     for (const x of lines) {
       const budget = l.data.budget[x.lineId];
@@ -302,13 +334,16 @@ export function mount(app: App) {
       const claimed = Math.round((x.pctComplete / 100) * budget);
       if (claimed > budget) violations.push(`exceeds_budget_line:${x.lineId}`);
       if (claimed > Math.round((l.data.verifiedPct[x.lineId] / 100) * budget)) violations.push(`exceeds_verified_completion:${x.lineId}`);
+      // Schedule of values: what was paid up front (e.g. architect, engineer) is never drawn again.
+      const pp = prepaid[x.lineId] ?? 0;
+      if (pp > 0 && claimed > budget - pp) violations.push(`prepaid_line:${x.lineId}`);
       amount += Math.max(0, claimed - l.data.drawnByLine[x.lineId]);
     }
     const after = drawnTotal(l) + amount;
     const isFinal = !!c.body.isFinal;
-    if (!isFinal && after > Math.round((l.data.holdbackCapPct / 100) * l.data.holdbackCents)) violations.push('holdback_cap_exceeded');
+    if (!isFinal && after > Math.round((l.data.holdbackCapPct / 100) * fundable(l.data, prepaid))) violations.push('holdback_cap_exceeded');
     const coOnFile = !!one(c.db, 'SELECT 1 FROM certificates_of_occupancy WHERE project_id = ?', l.project_id);
-    if (after > Math.round((FINAL_HOLDBACK_PCT / 100) * l.data.holdbackCents) && !coOnFile) violations.push('final_5pct_requires_co'); // HARD GATE
+    if (after > Math.round((FINAL_HOLDBACK_PCT / 100) * fundable(l.data, prepaid)) && !coOnFile) violations.push('final_5pct_requires_co'); // HARD GATE
     // The platform's own gates: municipal inspections, open liens, stop-work orders, unpaid-waiver flags.
     const taskKeys = [...new Set(lines.map((x) => l.data.lineInfo[x.lineId]?.taskKey).filter(Boolean))] as string[];
     for (const f of drawGates(c.db, l.project_id, l.builder_tenant_id, taskKeys, false).flags.filter((f: any) => f.severity === 'block')) violations.push(`platform:${f.message}`);
@@ -510,7 +545,8 @@ export function mount(app: App) {
     const verified = d.holdbackCents > 0 ? Math.round((Object.entries(d.budget as Record<string, number>).reduce((s, [k, b]) => s + b * d.verifiedPct[k] / 100, 0) / d.holdbackCents) * 1000) / 10 : 0;
     const toMat = Math.round((Date.parse(d.maturityDate) - Date.now()) / 86_400_000);
     const p = one(db, "SELECT json_extract(json, '$.intake.contact.name') AS n FROM projects WHERE id = ?", r.project_id);
-    return { loanId: r.id, state: r.state, projectId: r.project_id, project: p?.n ?? null, lender: d.lenderName ?? null, holdbackCents: d.holdbackCents, drawnCents: drawn, remainingCents: d.holdbackCents - drawn,
+    const fund = fundable(d, prepaidByLineFor(db, r.project_id, d));
+    return { loanId: r.id, state: r.state, projectId: r.project_id, project: p?.n ?? null, lender: d.lenderName ?? null, holdbackCents: d.holdbackCents, fundableCents: fund, drawnCents: drawn, remainingCents: fund - drawn,
       drawnPct: d.holdbackCents ? Math.round(drawn / d.holdbackCents * 1000) / 10 : 0, verifiedProgressPct: verified, annualRateBps: d.annualRateBps, maturityDate: d.maturityDate, daysToMaturity: toMat,
       maturityAlert: [30, 60, 90].find((t) => toMat <= t) ?? null, drawFeeCents: d.drawFeeCents ?? null, quickDraw: !!d.quickDraw,
       lines: Object.entries(d.budget as Record<string, number>).map(([k, b]) => ({ lineId: k, description: d.lineInfo[k]?.description ?? k, budgetCents: b, drawnCents: d.drawnByLine[k], verifiedPct: d.verifiedPct[k] })),
@@ -565,11 +601,11 @@ export function mount(app: App) {
   });
 
   // ---------- servicing: arithmetic on the lender's own rate; interest on DRAWN funds only ----------
-  const servicing = (l: any, asOf: string, days: number, feesCents = 0) => {
+  const servicing = (db: any, l: any, asOf: string, days: number, feesCents = 0) => {
     const drawn = drawnTotal(l);
     const interest = Math.round((drawn * l.data.annualRateBps / 10_000) * days / 365);
     const toMaturity = Math.round((Date.parse(l.data.maturityDate) - Date.parse(asOf)) / 86_400_000);
-    return { loanId: l.id, asOf, drawnCents: drawn, remainingHoldbackCents: l.data.holdbackCents - drawn, accruedInterestCents: interest, daysAccrued: days,
+    return { loanId: l.id, asOf, drawnCents: drawn, remainingHoldbackCents: fundable(l.data, prepaidByLineFor(db, l.project_id, l.data)) - drawn, accruedInterestCents: interest, daysAccrued: days,
       payoff: { principalDrawnCents: drawn, accruedInterestCents: interest, feesCents, totalCents: drawn + interest + feesCents, note: 'The lender issues the binding payoff figure; this is the model of it' },
       daysToMaturity: toMaturity, maturityAlert: [30, 60, 90].find((t) => toMaturity <= t) ?? null };
   };
@@ -577,7 +613,7 @@ export function mount(app: App) {
     requireChannel();
     const l = loadLoan(c, c.params[0]);
     const fees = Number(c.url.searchParams.get('feesCents') ?? 0);
-    return { ...servicing(l, (c.url.searchParams.get('asOf') ?? now()).slice(0, 10), Number(c.url.searchParams.get('days') ?? 30), Number.isSafeInteger(fees) ? fees : 0), payments: l.data.payments, extensions: l.data.extensions, state: l.state };
+    return { ...servicing(c.db, l, (c.url.searchParams.get('asOf') ?? now()).slice(0, 10), Number(c.url.searchParams.get('days') ?? 30), Number.isSafeInteger(fees) ? fees : 0), payments: l.data.payments, extensions: l.data.extensions, state: l.state };
   });
   app.post('/lend/loans/:id/payments', ['lender'], (c) => {
     requireChannel();

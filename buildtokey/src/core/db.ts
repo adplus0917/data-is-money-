@@ -427,6 +427,18 @@ CREATE TABLE IF NOT EXISTS land_rule_watch (
 );
 CREATE TABLE IF NOT EXISTS brain_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
 
+-- Receipt confirmations (Miguel, Dec 1 2026: portal only. Ported from the v7.2 package,
+-- Dec 1 2026 second integration). Every crew notice is confirmed in the portal by a named
+-- person; unconfirmed notices are chased by the Brain's stall watcher. A confirmation is
+-- a record: the triggers below refuse any UPDATE or DELETE, so it can never be rewritten.
+CREATE TABLE IF NOT EXISTS message_receipts (
+  msg_id TEXT PRIMARY KEY, confirmed_by TEXT NOT NULL CHECK (trim(confirmed_by) <> ''), via TEXT NOT NULL, confirmed_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS message_receipts_kept BEFORE UPDATE ON message_receipts
+  BEGIN SELECT RAISE(ABORT, 'A receipt confirmation is a record: it is not changed'); END;
+CREATE TRIGGER IF NOT EXISTS message_receipts_no_delete BEFORE DELETE ON message_receipts
+  BEGIN SELECT RAISE(ABORT, 'A receipt confirmation is a record: it is not deleted'); END;
+
 -- 38. The Issues Box (ported from the v7.1 package, Dec 1 2026 integration; gated OFF for
 -- the public by module 38 itself — admin + builder owners only, CP_ISSUES_BOX=public opens it).
 CREATE TABLE IF NOT EXISTS issues (id TEXT PRIMARY KEY, tenant_id TEXT, project_id TEXT, reporter_account_id TEXT, reporter_role TEXT NOT NULL, module TEXT NOT NULL, category TEXT NOT NULL,

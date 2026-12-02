@@ -6,7 +6,7 @@ import { App, HttpError, bad, need, now, requireFields } from '../core/http.ts';
 import { AGENTS, brainStatus, runAgent, setSetting } from './team.ts';
 
 const SETTINGS: Record<string, (v: string) => boolean> = {
-  stall_days: (v) => /^\d{1,3}$/.test(v) && Number(v) > 0,                    // Miguel's call: quiet days before "stalled"
+  stall_days: (v) => /^\d{1,3}(,\d{1,3}){0,2}$/.test(v) && v.split(',').map(Number).every((n, i, a) => n > 0 && (i === 0 || n > a[i - 1])), // Miguel's ladder: 15,20,30
   receipt_channels: (v) => /^(portal)(,(text|email))*$/.test(v),              // Miguel's call: where receipt confirmations go
   receipt_notice_days: (v) => /^\d{1,3}$/.test(v) && Number(v) > 0,           // Miguel's call (confirmed Dec 1 2026): days before an unreceipted crew notice counts as unconfirmed
 };
