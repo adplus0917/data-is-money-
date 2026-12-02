@@ -50,7 +50,13 @@ export function assertNotProtectedSection(moduleId: string) {
 // ground, #6E8296 panels, pale gold #E9D193 accents, Sora/Inter type, the
 // circular Brain emblem with gold ring — applied across every public page
 // and the signed-in portal. This hash locks the NEW design.
-export const PUBLIC_HOME_SHA256 = 'ebacedcc502328ccacc31a92012d5be2331eb777f1d5b4415b8e868bf43db5d2';
+// Re-locked again Dec 2, 2026 (~4:55 PM ET) under Miguel's correction: the
+// logo placed by the visual finish was NOT the one he approved. The approved
+// logo is the v11 sample's own smooth canvas animation — the living Brain
+// (the AI) in the center with BuildToKey at the center and all eight hubs
+// orbiting it — NOT the brain-orbit-moving.gif, a choppy capture Miguel
+// rejected. The hero now carries that canvas emblem; this hash locks it.
+export const PUBLIC_HOME_SHA256 = '5c8fd67e885033977623c82d82c47e2ae51e215675d2d7d92b3ace23d56e1fe4';
 export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
 export function assertPublicHomeUnchanged(html: string, expected: string = PUBLIC_HOME_SHA256) {
   if (sha256Hex(html) !== expected) throw new GateError('public_page_changed', 'the public first page rendered differently than the locked hash — Miguel approves public page changes, not the build');

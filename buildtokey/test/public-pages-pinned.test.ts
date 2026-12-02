@@ -3,7 +3,12 @@
 // the recorded v11 design (Dusty Blue #5E7183, pale gold #E9D193, new layout
 // and logo treatment) is now applied to the public pages, so the pins below
 // pin the NEW public bytes. Any further change to a public response by one
-// byte fails this test and stops the push. (The DATA paths are served by the sibling
+// byte fails this test and stops the push. UPDATED again Dec 2 2026 (~4:55 PM
+// ET) ON MIGUEL'S CORRECTION: the '/' pin now locks the front page carrying
+// the APPROVED logo — the v11 sample's smooth canvas Brain animation (AI at
+// the center, BuildToKey at the center, all eight hubs orbiting) — after he
+// rejected both the static emblem and the choppy brain-orbit GIF capture.
+// (The DATA paths are served by the sibling
 // data-is-money service in this repo, not by this app — pinned as their
 // current 404 so a route change here is caught too.)
 import { test } from 'node:test';
@@ -15,15 +20,15 @@ import { createHash } from 'node:crypto';
 import { createApp } from '../src/app.ts';
 
 const PINS: Record<string, string> = {
-  '/': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
-  '/land': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
-  '/lending': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
-  '/build': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
-  '/warranty': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
-  '/mission': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
-  '/pricing': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
-  '/contact': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
-  '/locations': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/land': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/lending': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/build': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/warranty': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/mission': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/pricing': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/contact': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/locations': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
   '/data': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/patrimonio': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/screen': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
@@ -41,7 +46,7 @@ test('public pages: every public response is byte-identical to the pinned live b
     for (const [path, pin] of Object.entries(PINS)) {
       const res = await fetch(base + path);
       const body = Buffer.from(await res.arrayBuffer());
-      assert.equal(createHash('sha256').update(body).digest('hex'), pin, `${path} changed — public pages must stay byte-identical to the v11 design Miguel ordered on Dec 2 2026`);
+      assert.equal(createHash('sha256').update(body).digest('hex'), pin, `${path} changed — public pages must stay byte-identical to the v11 design Miguel ordered on Dec 2 2026 (front page as corrected by Miguel Dec 2 2026 ~4:55 PM ET: approved smooth canvas Brain logo, not the GIF)`);
     }
   } finally { a.server.close(); }
 });
