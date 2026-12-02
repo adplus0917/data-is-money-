@@ -11,8 +11,9 @@
 //  3. SOV DRAW CHECK: a draw line already settled pre-permit is rejected, and
 //     in the permit phase only structural + civil/drainage engineering is
 //     payable (see SettledPrePermit / DrawLineVerdict, chains.ts checkDrawLines).
-//  4. STALL WATCH: 15 days no verified activity = issue, 20 = escalated,
-//     30 = problem (see StallStatus).
+//  4. STALL WATCH: 15 days no verified activity = issue, 30 = escalated,
+//     45 = problem / looks abandoned (see StallStatus). Miguel's one ladder
+//     everywhere (standardized Dec 2 2026; the code previously ran 15/20/30).
 //  5. THE APPROVED AMOUNT IS THE ONLY AMOUNT (Dec 1, ~11:38 PM): the loan
 //     decision records approvedLoanCents; the anchor freeze stamps it as the
 //     anchor's amount of record; closing refuses any commitment that differs

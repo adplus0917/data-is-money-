@@ -31,7 +31,7 @@ import { landIntel, listSources, LAYERS } from '../modules/land-providers/regist
 //      the lot record's settled-pre-permit list (spine) — instead of the package's
 //      src/core/anchor.ts, which does not exist here; the spine's freeze timing
 //      (loan approval + lot purchase) is untouched.
-//  (2) the stall watcher files findings at Miguel's 15/20/30 steps (job_stalled /
+//  (2) the stall watcher files findings at Miguel's 15/30/45 steps (job_stalled /
 //      job_escalated / job_critical) and chases crew notices with no portal receipt
 //      (the receipts package ported from v7.2, Dec 1 2026 second integration). The
 //      spine's in-loop stallStateFor still blocks a stalled job's move/pay — these
@@ -47,9 +47,10 @@ export interface Agent { id: string; name: string; job: string; everyMinutes: nu
 const sig = (...parts: unknown[]) => createHash('sha256').update(parts.map(String).join('|')).digest('hex').slice(0, 16);
 // Miguel's decisions (Dec 1 2026), written at boot so a fresh database starts with them.
 // INSERT OR IGNORE: a later change on the Brain desk is never overwritten by a restart.
-export const BRAIN_DEFAULTS: Record<string, string> = { stall_days: '15,20,30', receipt_channels: 'portal', receipt_notice_days: '2' };
-// stall_days is Miguel's ladder (Dec 1 2026, 9:44 PM): 15 = stalled, 20 = escalated,
-// 30 = critical — the same three steps the spine enforces inside the pay loop.
+export const BRAIN_DEFAULTS: Record<string, string> = { stall_days: '15,30,45', receipt_channels: 'portal', receipt_notice_days: '2' };
+// stall_days is Miguel's ladder (standardized Dec 2 2026 on his recorded
+// 15/30/45 ruling; the Dec 1 seed ran 15/20/30): 15 = stalled, 30 = escalated,
+// 45 = critical — the same three steps the spine enforces inside the pay loop.
 // receipt_notice_days: how long the Brain waits for a portal receipt on a crew notice
 // (module 31's moved / due_tomorrow / no_show outbox kinds) before the notice counts as
 // unconfirmed. The v7.2 package carried it as "platform default — Miguel to confirm";
@@ -57,6 +58,11 @@ export const BRAIN_DEFAULTS: Record<string, string> = { stall_days: '15,20,30', 
 export function seedBrainDefaults(db: DB) {
   for (const [k, v] of Object.entries(BRAIN_DEFAULTS))
     run(db, 'INSERT OR IGNORE INTO brain_settings (key, value, set_by, set_at) VALUES (?,?,?,?)', k, v, 'Miguel (decided Dec 1 2026)', now());
+  // One-time standardization (Miguel, Dec 2 2026): a database still carrying
+  // the OLD SEEDED ladder '15,20,30' moves to his recorded 15/30/45 ruling.
+  // Only the exact old seed value is rewritten — a value anyone set on the
+  // Brain desk afterwards is a deliberate edit and is never touched.
+  run(db, "UPDATE brain_settings SET value = '15,30,45', set_by = 'Miguel (standardized Dec 2 2026)' WHERE key = 'stall_days' AND value = '15,20,30'");
 }
 export const setting = (db: DB, key: string) => one(db, 'SELECT value FROM brain_settings WHERE key = ?', key)?.value ?? null;
 export function setSetting(db: DB, key: string, value: string, by: string) {
@@ -195,7 +201,7 @@ export const AGENTS: Agent[] = [
     } },
 
   { id: 'stall-watch', name: 'Stall watcher', everyMinutes: 24 * 60,
-    job: 'Three steps on quiet jobs (Miguel: 15, 20, 30 days without field evidence): stalled, escalated, critical. Also chases crew notices nobody confirmed in the portal.',
+    job: 'Three steps on quiet jobs (Miguel: 15, 30, 45 days without field evidence): stalled, escalated, critical. Also chases crew notices nobody confirmed in the portal.',
     async run({ db }) {
       const tiers = String(setting(db, 'stall_days') ?? '').split(',').map(Number).filter((n) => n > 0).sort((a, b) => a - b);
       if (!tiers.length) return { summary: 'Waiting for Miguel: stall_days is not set', findings: [{ kind: 'setting_needed', severity: 'info', subject: 'stall_days', detail: { ask: 'How many quiet days before a job is called stalled?' }, signature: sig('setting', 'stall_days') }] };

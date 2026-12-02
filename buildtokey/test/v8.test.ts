@@ -1,6 +1,6 @@
 // v8 (merged onto live main @ 723f766, v8 merge Dec 2 2026) — the back end that ties it together: people sign-in (module 08's, unified), invite-only subs, per-project roles,
 // the event log (taps on the existing hubs), the five portals, the lender's back door (Truly-style
-// draw conditions + funding clock), work orders, the Smart Path walk (recognition on hold), warranty
+// draw conditions + funding clock), work orders, the Job Walk (recognition on hold), warranty
 // on the build's workflow, intake + Welcome Hub, and the admin desk that sees everything.
 //
 // Fixtures: where a step needs state that takes a whole pipeline to reach (a closed loan, a locked
@@ -147,7 +147,7 @@ test('v8: people, portals, lender back door, events, work orders, walk, warranty
       assert.equal(fp.status, 400, 'field photos go through the same proof lock (raw photo body)');
     });
 
-    await t.test('Smart Path walk: frames must be locked to the lot; missing → draft punch → builder confirms → trade fixes; recognition on hold', async () => {
+    await t.test('Job Walk: frames must be locked to the lot; missing → draft punch → builder confirms → trade fixes; recognition on hold', async () => {
       assert.equal((await call(O, 'POST', `/projects/${pid}/walks`, { frameSha256s: ['e'.repeat(64)] })).status, 409);
       const f1 = s.lockProof(), f2 = s.lockProof();
       const w = ok(await call(O, 'POST', `/projects/${pid}/walks`, { frameSha256s: [f1, f2] }));

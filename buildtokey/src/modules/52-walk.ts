@@ -1,4 +1,5 @@
-// 52 — Smart Path 360 job walk.
+// 52 — Job Walk: the 360 job walk, inside Build. (Named Job Walk since
+// Miguel's Dec 2 2026 one-name rule: "Smart Path" is permitting only.)
 // (Kit module 49, renumbered in the v8 merge.)
 //
 // A walk is a set of 360 frames that are ALREADY locked to this lot by the proof module (23):

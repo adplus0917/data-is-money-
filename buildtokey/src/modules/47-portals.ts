@@ -25,7 +25,7 @@ const STOPS: Array<{ stop: string; reachedBy: string[] }> = [
   { stop: 'Smart Land', reachedBy: ['land.determined'] },
   { stop: 'Lending', reachedBy: ['loan.approved', 'budget.frozen'] },
   { stop: 'Studio Design', reachedBy: ['design.approved', 'design.locked'] },
-  { stop: 'Permitting / Smart Path', reachedBy: ['permit.issued'] },
+  { stop: 'Smart Path', reachedBy: ['permit.issued'] },
   { stop: 'Build', reachedBy: ['inspection.passed', 'work.verified', 'walk.captured', 'photo.verified'] },
   { stop: 'Your Personal CFO', reachedBy: ['draw.funded'] },
   { stop: 'Warranty & Service', reachedBy: ['co.issued'] },

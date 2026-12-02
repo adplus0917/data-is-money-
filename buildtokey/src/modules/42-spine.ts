@@ -59,7 +59,7 @@ export function mount(app: App) {
   });
 
   // The project's spine view: lot record, verified %, ledger, event chain.
-  // The stall watch is evaluated on read (15/20/30, ruling 4).
+  // The stall watch is evaluated on read (15/30/45, ruling 4).
   app.get('/projects/:id/spine', [...BUILDER_ROLES, 'lender'], (c) => {
     const p = loadProject(c.db, c.auth, c.params[0]);
     const lot = ensureLotForProject(c.db, p.builderId, p.id);

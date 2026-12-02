@@ -35,7 +35,7 @@ test('ten agents, one rule: they propose, a named person decides', async () => {
   try {
     assert.equal(dueAgents(a.db).length, 10, 'nothing has run yet: all due');
     // Miguel's decisions are seeded at boot, so a fresh database starts with them
-    assert.equal((a.db.prepare("SELECT value FROM brain_settings WHERE key = 'stall_days'").get() as any).value, '15,20,30');
+    assert.equal((a.db.prepare("SELECT value FROM brain_settings WHERE key = 'stall_days'").get() as any).value, '15,30,45');
     assert.equal((a.db.prepare("SELECT value FROM brain_settings WHERE key = 'receipt_channels'").get() as any).value, 'portal');
     // Miguel confirmed the notice-chase wait himself (Dec 1 2026, ~11:08 PM): 2 days, recorded as his decision
     const rnd = a.db.prepare("SELECT value, set_by FROM brain_settings WHERE key = 'receipt_notice_days'").get() as any;
@@ -151,12 +151,12 @@ test('Miguel’s launch decisions: Issues Box off for the public; anchor_immutab
   } finally { close(); }
 });
 
-test('stall steps 15 / 20 / 30 days and unconfirmed crew notices', async () => {
+test('stall steps 15 / 30 / 45 days and unconfirmed crew notices', async () => {
   const { a, close } = await boot();
   try {
     seedDemo(a.db);
     const ago = (d: number) => new Date(Date.now() - d * 864e5).toISOString();
-    for (const [id, days] of [['job-12', 12], ['job-16', 16], ['job-22', 22], ['job-31', 31]] as const) {
+    for (const [id, days] of [['job-12', 12], ['job-16', 16], ['job-31', 31], ['job-46', 46]] as const) {
       a.db.prepare("INSERT INTO projects (id, tenant_id, status, json, updated_at) VALUES (?, 'coastal-pointe', 'approved', '{}', ?)").run(id, ago(days));
       a.db.prepare("INSERT INTO permit_packages (id, tenant_id, project_id, json, updated_at) VALUES (?, 'coastal-pointe', ?, '{\"status\":\"issued\"}', ?)").run(`pk-${id}`, id, ago(days));
     }
@@ -169,8 +169,8 @@ test('stall steps 15 / 20 / 30 days and unconfirmed crew notices', async () => {
     assert.deepEqual(by('job-12 '), ['notice_unconfirmed/warn'], 'm1 unconfirmed for 3 days; m2 confirmed');
     assert.deepEqual(f.filter((x) => x.subject === 'job-12').length, 0, '12 quiet days: fine');
     assert.deepEqual(by('job-16'), ['job_stalled/warn']);
-    assert.deepEqual(by('job-22'), ['job_escalated/warn']);
-    assert.deepEqual(by('job-31'), ['job_critical/block']);
+    assert.deepEqual(by('job-31'), ['job_escalated/warn']);
+    assert.deepEqual(by('job-46'), ['job_critical/block']);
     assert.throws(() => a.db.prepare("UPDATE message_receipts SET confirmed_by = 'x'").run(), /not changed/);
     assert.throws(() => a.db.prepare("DELETE FROM message_receipts").run(), /not deleted/);
   } finally { close(); }

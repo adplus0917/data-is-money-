@@ -343,14 +343,15 @@ test('ruling 3: SOV draw check — settled pre-permit never draws again; permit 
   db.close();
 });
 
-test('ruling 4: stall watch — 15 days flags, 20 escalates, 30 is the problem state', () => {
+test('ruling 4: stall watch — 15 days flags, 30 escalates, 45 is the problem state', () => {
   assert.equal(stallStateFor(0), 'ok');
   assert.equal(stallStateFor(14), 'ok');
   assert.equal(stallStateFor(15), 'issue');
   assert.equal(stallStateFor(19), 'issue');
-  assert.equal(stallStateFor(20), 'escalated');
-  assert.equal(stallStateFor(29), 'escalated');
-  assert.equal(stallStateFor(30), 'problem');
+  assert.equal(stallStateFor(29), 'issue');
+  assert.equal(stallStateFor(30), 'escalated');
+  assert.equal(stallStateFor(44), 'escalated');
+  assert.equal(stallStateFor(45), 'problem');
   assert.equal(stallStateFor(90), 'problem');
   const dir = mkdtempSync(join(tmpdir(), 'cph-spine-stall-'));
   const db = openDb(join(dir, 'st.db'));
@@ -360,8 +361,9 @@ test('ruling 4: stall watch — 15 days flags, 20 escalates, 30 is the problem s
   const at = (d: string) => evaluateStall(db, getLot(db, lot.id)!, `${d}T12:00:00.000Z`);
   assert.equal(at('2026-11-24').state, 'ok', '14 days since Day 0, no verified activity yet');
   assert.equal(at('2026-11-25').state, 'issue', '15 days');
-  assert.equal(at('2026-11-30').state, 'escalated', '20 days');
-  assert.equal(at('2026-12-10').state, 'problem', '30 days');
+  assert.equal(at('2026-11-30').state, 'issue', '20 days — still the first step on the 15/30/45 ladder');
+  assert.equal(at('2026-12-10').state, 'escalated', '30 days');
+  assert.equal(at('2026-12-25').state, 'problem', '45 days — looks abandoned');
   // A verified event restarts the clock.
   appendEvent(db, { type: 'verified', lotId: lot.id, stage: 'foundation', pct: 40, flags: [] }, 'tester');
   const fresh = evaluateStall(db, getLot(db, lot.id)!);

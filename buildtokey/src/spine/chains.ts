@@ -201,7 +201,7 @@ export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string
   const task = sched?.tasks.find((t) => t.key === taskKey);
   const today = now().slice(0, 10);
   // Stall watch (ruling 4): days with no verified activity BEFORE this run —
-  // 15 = issue, 20 = escalated, 30 = problem. An incomplete task on a stalled
+  // 15 = issue, 30 = escalated, 45 = problem. An incomplete task on a stalled
   // job carries the tier flags; this run's own evidence restarts the clock.
   const preStall = evaluateStall(c.db, lot);
   if (preStall.state !== 'ok' && pct < 100) {

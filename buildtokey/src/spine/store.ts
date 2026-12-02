@@ -186,11 +186,11 @@ export function addSettledPrePermit(db: DB, lot: LotRecord, e: { lineKey: string
   return saveLot(db, lot);
 }
 
-// ---------- Stall watch (ruling 4: 15 / 20 / 30) ----------
+// ---------- Stall watch (ruling 4: 15 / 30 / 45 — Miguel's standardized ladder, Dec 2 2026) ----------
 // Days with NO verified activity on the job: counted from the last spine
 // verified/evidence event, else from Day 0 (permit issuance), else from the
-// lot record's creation. 15 = issue, 20 = escalated, 30 = problem.
-export const stallStateFor = (days: number): StallStatus['state'] => days >= 30 ? 'problem' : days >= 20 ? 'escalated' : days >= 15 ? 'issue' : 'ok';
+// lot record's creation. 15 = issue, 30 = escalated, 45 = problem (looks abandoned).
+export const stallStateFor = (days: number): StallStatus['state'] => days >= 45 ? 'problem' : days >= 30 ? 'escalated' : days >= 15 ? 'issue' : 'ok';
 export function evaluateStall(db: DB, lot: LotRecord, atIso: string = now()): StallStatus {
   const last = one(db, "SELECT at FROM spine_events WHERE lot_id = ? AND type IN ('verified','evidence_uploaded') ORDER BY id DESC LIMIT 1", lot.id);
   const since = last?.at ?? (lot.dayZero ? `${lot.dayZero}T00:00:00.000Z` : lot.createdAt);

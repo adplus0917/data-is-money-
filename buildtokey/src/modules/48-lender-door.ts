@@ -2,7 +2,7 @@
 // (Kit module 45, renumbered in the v8 merge: 45 is reserved for the NetSuite branch's CFO plug.)
 //
 // The lender sees EVERY line item (Miguel, 2026-12-02): budget, paid up front, drawn, remaining,
-// the inspector's verified %, and the Smart Path walk % next to it as evidence (never approval).
+// the inspector's verified %, and the Job Walk % next to it as evidence (never approval).
 //
 // Draw administration modeled on how a real construction lender runs its desk (Truly Investor
 // Capital's draw rules, as shared by Miguel): each lender turns on its own conditions —
@@ -132,7 +132,7 @@ export function mount(app: App) {
   app.get('/lender/loans/:id/lines', ['lender'], (c) => {
     requireChannel();
     const l = myLoan(c, c.params[0]);
-    return { loanId: l.id, projectId: l.project_id, lines: loanLines(c.db, l), note: 'Walk % is Smart Path evidence from GPS-locked frames, not approval. A draw still needs the passed inspection.' };
+    return { loanId: l.id, projectId: l.project_id, lines: loanLines(c.db, l), note: 'Walk % is Job Walk evidence from GPS-locked frames, not approval. A draw still needs the passed inspection.' };
   });
   app.get('/lender/draws/:id/clock', ['lender'], (c) => {
     requireChannel();
