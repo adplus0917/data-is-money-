@@ -98,6 +98,12 @@ require("./console-routes")(app, { db, limiter, log });
 // render in their OWN "Affiliates" tab of the team panel — separate
 // from the leads/CRM tabs by Miguel's direction (Nov 30 2026).
 require("./affiliate-routes")(app, { db, limiter, log });
+// Customer accounts (Dec 2 2026, Miguel's order): the public Login tab
+// leads here — customer signup/login (dp_customer cookie, separate
+// from staff/affiliate/worker sessions) and forgot-password recovery
+// over TWO channels: a reset link by email, or a 6-digit code by SMS
+// to the phone on file (server/sms.js provider interface).
+require("./customer-routes")(app, { db, limiter, log });
 
 /* ---------- built-in smart agent (Nov 30 2026, Miguel's direction:
    every site we build carries the same agent inside it) ----------

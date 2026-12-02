@@ -709,3 +709,40 @@ DO $$ BEGIN
   BEGIN ALTER TABLE affiliate_accruals ADD CONSTRAINT affiliate_accruals_payout_fk FOREIGN KEY (payout_id) REFERENCES affiliate_payouts(id);
   EXCEPTION WHEN duplicate_object THEN NULL; END;
 END $$;
+
+-- ============================================================
+-- CUSTOMER ACCOUNTS + PASSWORD RECOVERY (Dec 2 2026, Miguel's order).
+-- Sellers/customers get their OWN login (email + scrypt password,
+-- server/customer-auth.js), separate from staff (staff_users),
+-- affiliates (affiliates) and workers (worker_users). An account
+-- links to the seller's records by email: the newest submission
+-- (folio + status), lead and booking under that address.
+-- Recovery runs over TWO channels from the phone/email ON FILE:
+-- email carries a one-tap reset link; SMS carries a 6-digit code.
+-- Only hashes of tokens/codes are stored (same rule as
+-- email_verifications). A recovery is single-use and expires.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS customer_accounts (
+  id            uuid PRIMARY KEY,
+  name          text NOT NULL,
+  email         text UNIQUE NOT NULL,
+  phone         text,
+  password_hash text NOT NULL,               -- scrypt, same as staff_users
+  active        boolean NOT NULL DEFAULT true,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  last_login_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS customer_accounts_email_idx ON customer_accounts (lower(email));
+
+CREATE TABLE IF NOT EXISTS customer_recovery (
+  id          uuid PRIMARY KEY,
+  account_id  uuid NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+  channel     text NOT NULL CHECK (channel IN ('email','sms')),
+  token_hash  text NOT NULL,                 -- sha256 of the reset-link token
+  code_hash   text,                          -- sha256 of the 6-digit code (SMS channel)
+  attempts    int NOT NULL DEFAULT 0,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz
+);
+CREATE INDEX IF NOT EXISTS customer_recovery_account_idx ON customer_recovery (account_id, created_at DESC);

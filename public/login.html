@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login — DATA Patrimonio</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark; --gold:#e6c452; --gold2:#c9a227; --ink:#f4f1e8; --mute:#a7b0c2; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#0b1a33; color:#f4f1e8; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; border-bottom:1px solid #22345c; max-width:1240px; margin:0 auto; }
+  .brand { display:flex; align-items:center; gap:10px; color:#f4f1e8; text-decoration:none; }
+  .brand b { letter-spacing:.04em; } .brand small { display:block; color:var(--gold); font-size:12px; }
+  main { max-width:560px; margin:0 auto; padding:28px 20px 48px; }
+  .card { background:#10203c; border:1px solid #22345c; border-radius:14px; padding:22px; margin-bottom:14px; }
+  h1 { font-size:26px; margin:4px 0 8px; } h2 { font-size:19px; margin:0 0 8px; }
+  .gold { color:var(--gold); } .muted { color:var(--mute); font-size:13px; } .sub { color:var(--mute); font-size:15px; line-height:1.5; }
+  label { display:block; font-size:13px; color:var(--mute); margin:12px 0 4px; }
+  input { width:100%; box-sizing:border-box; padding:11px; border-radius:9px; border:1px solid #33477a; background:#0b1a33; color:#f4f1e8; font-size:16px; }
+  button { background:var(--gold2); color:#10203c; border:0; border-radius:9px; padding:11px 18px; font-weight:700; cursor:pointer; font-size:15px; }
+  button.ghost { background:transparent; color:var(--mute); border:1px solid #33477a; font-weight:600; }
+  button.small { padding:5px 12px; font-size:13px; }
+  .row2 { display:flex; gap:10px; flex-wrap:wrap; } .row2 button { flex:1; }
+  .err { color:#ff8a7a; font-size:14px; min-height:18px; }
+  .ok { color:#9fe6a0; font-size:14px; line-height:1.5; }
+  .hidden { display:none; }
+  .kv { display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid #22345c; font-size:14px; }
+  .kv span:first-child { color:var(--mute); }
+  a { color:var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">
+    <svg width="38" height="38" viewBox="0 0 44 44" aria-hidden="true">
+      <polygon fill="#c9a227" points="22,1 25.5,8.2 33.1,4.8 32.1,12.9 40.2,13.3 35.5,19.9 42.3,24.4 34.6,27 37.2,34.7 29.3,33.4 27.6,41.4 22,35.6 16.4,41.4 14.7,33.4 6.8,34.7 9.4,27 1.7,24.4 8.5,19.9 3.8,13.3 11.9,12.9 10.9,4.8 18.5,8.2"/>
+      <circle cx="22" cy="22" r="11.5" fill="#0b1a33"/>
+      <circle cx="17.8" cy="20" r="1.6" fill="#e6c452"/><circle cx="26.2" cy="20" r="1.6" fill="#e6c452"/>
+      <path d="M19 24.5h6l-3 3.2z" fill="#e6c452"/><path d="M22 27.7v2.3M18.5 30.5q3.5 2 7 0" stroke="#e6c452" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+    </svg>
+    <span><b>DATA PATRIMONIO</b><small id="tag"></small></span>
+  </a>
+  <div><button class="ghost small" id="langEn" type="button">EN</button> <button class="ghost small" id="langEs" type="button">ES</button></div>
+</header>
+<main>
+  <!-- Sign in / create account -->
+  <section id="authCard" class="card">
+    <div id="loginBox">
+      <h1 data-i="custT"></h1>
+      <p class="sub" data-i="custS"></p>
+      <label data-i="custEmail"></label><input id="liEmail" type="email" autocomplete="email">
+      <label data-i="custPass"></label><input id="liPass" type="password" autocomplete="current-password">
+      <p class="err" id="liErr"></p>
+      <button id="liBtn" data-i="custLogin"></button>
+      <p class="muted"><a href="#" id="toForgot" data-i="custForgot"></a></p>
+      <p class="muted"><span data-i="custNew"></span> <a href="#" id="toSignup" data-i="custSignup"></a></p>
+    </div>
+    <div id="signupBox" class="hidden">
+      <h1 data-i="custSignup"></h1>
+      <label data-i="custName"></label><input id="suName" autocomplete="name">
+      <label data-i="custEmail"></label><input id="suEmail" type="email" autocomplete="email">
+      <label data-i="custPhone"></label><input id="suPhone" type="tel" autocomplete="tel">
+      <label data-i="custPassHint"></label><input id="suPass" type="password" autocomplete="new-password">
+      <p class="err" id="suErr"></p>
+      <button id="suBtn" data-i="custSignup"></button>
+      <p class="muted"><span data-i="custHave"></span> <a href="#" id="toLogin" data-i="custLogin"></a></p>
+    </div>
+  </section>
+
+  <!-- Forgot password: email link OR text-message code -->
+  <section id="forgotCard" class="card hidden">
+    <h2 data-i="custForgotT"></h2>
+    <p class="sub" data-i="custForgotS"></p>
+    <label data-i="custEmail"></label><input id="fgEmail" type="email" autocomplete="email">
+    <p class="err" id="fgErr"></p>
+    <div class="row2">
+      <button id="fgEmailBtn" data-i="custViaEmail"></button>
+      <button id="fgSmsBtn" class="ghost" data-i="custViaSms"></button>
+    </div>
+    <p class="ok" id="fgOk"></p>
+    <div id="codeBox" class="hidden">
+      <label data-i="custCodePh"></label><input id="fgCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+      <label data-i="custNewPass"></label><input id="fgPass" type="password" autocomplete="new-password">
+      <p class="err" id="fgCodeErr"></p>
+      <button id="fgResetBtn" data-i="custResetBtn"></button>
+    </div>
+    <p class="muted"><a href="#" id="fgBack" data-i="custLogin"></a></p>
+  </section>
+
+  <!-- Signed-in view: the seller's file under this email -->
+  <section id="dash" class="hidden">
+    <div class="card">
+      <h2><span data-i="custDoneT"></span>, <span class="gold" id="dName"></span></h2>
+      <div id="dRows"></div>
+      <p class="muted" id="dNone"></p>
+      <p><a id="dStart" href="/screen" data-i="custStartVal"></a></p>
+      <button class="ghost" id="dLogout" data-i="custLogout"></button>
+    </div>
+  </section>
+</main>
+<script src="/i18n.js"></script>
+<script src="/login.js"></script>
+</body>
+</html>

@@ -134,7 +134,7 @@ Object.assign(T.es,{loginT:"Acceso del equipo",loginS:"Entra con tu correo @data
 /* soft launch (Nov 24 2026): top navigation windows, prominent comment
    button, Security/Vault + FAQ + Contact windows, live chat widget */
 Object.assign(T.en,{
- nav:{inicio:"Home",como:"How it works",valua:"Value my data",seguridad:"Security & Vault",preguntas:"FAQ",contacto:"Contact"},
+ nav:{inicio:"Home",como:"How it works",valua:"Value my data",seguridad:"Security & Vault",preguntas:"FAQ",contacto:"Contact",login:"Login"},
  fbNav:"Leave us a comment",fbModalT:"Tell us what you think",fbModalS:"What don't you like? What should we change? Anything you want to tell us goes straight to our team.",
  secT:"Security & the Vault",secS:"How your data is protected, from upload to storage.",
  sec:[["Offline vault","Delivered data is stored in an offline vault with logged access. The master copy is never shown to buyers."],["Separate viewing copies","Buyers review a separate, controlled copy — never the master — under the terms you signed."],["Quality gate first","Nothing is stored for sale until your sample and delivery are verified against the signed manifest."],["Insurance","The Company carries the risk of loss while it holds the data and maintains insurance for it."],["Privacy removed first","You remove or flag customers' personal identifiers before delivery; we remove any that remain before any sale or license."]],
@@ -152,7 +152,7 @@ Object.assign(T.en,{
  tabChats:"Chats",tabContact:"Messages",chatCols:["Session","Date","Language","Conversation"],contactCols:["Date","Name","Email","Track","Message"],chatEmpty:"No chats yet.",contactEmpty:"No email messages yet.",generalWord:"General"
 });
 Object.assign(T.es,{
- nav:{inicio:"Inicio",como:"Cómo funciona",valua:"Valúa tus datos",seguridad:"Seguridad y bóveda",preguntas:"Preguntas",contacto:"Contacto"},
+ nav:{inicio:"Inicio",como:"Cómo funciona",valua:"Valúa tus datos",seguridad:"Seguridad y bóveda",preguntas:"Preguntas",contacto:"Contacto",login:"Iniciar sesión"},
  fbNav:"Déjanos tu comentario",fbModalT:"Cuéntanos qué piensas",fbModalS:"¿Qué no te gusta? ¿Qué deberíamos cambiar? Todo lo que nos digas llega directo a nuestro equipo.",
  secT:"Seguridad y la bóveda",secS:"Cómo se protegen tus datos, desde la carga hasta el almacenamiento.",
  sec:[["Bóveda fuera de línea","Los datos entregados se guardan en una bóveda fuera de línea con acceso registrado. La copia maestra nunca se muestra a los compradores."],["Copias de revisión separadas","Los compradores revisan una copia separada y controlada — nunca la maestra — bajo las condiciones que firmaste."],["Primero la puerta de calidad","Nada se almacena para la venta hasta verificar tu muestra y tu entrega contra el manifiesto firmado."],["Seguro","La Compañía carga con el riesgo de pérdida mientras tiene los datos y mantiene un seguro para ello."],["Privacidad eliminada primero","Tú quitas o marcas los identificadores personales de tus clientes antes de entregar; nosotros eliminamos los que queden antes de cualquier venta o licencia."]],
@@ -312,4 +312,49 @@ Object.assign(T.es, {
  admAffDeactivated:"Desactivado", admAffDeactivate:"Desactivar afiliado", admAffReactivate:"Reactivar afiliado",
  admAffNoLeads:"Sin leads sellados todavía.", admAffNoDeals:"Sin tratos cerrados todavía — ninguna comisión se acumula antes de que un trato se cierre y DATA reciba el pago.",
  admAffGross:"Bruto", admAffSeller:"Vendedor 60%", admAffData:"DATA 40%", admAffCut:"Afiliado 5", admAffNet:"DATA neto 35%",
+});
+
+/* ---- Customer login (Dec 2 2026, Miguel's order) ----
+   The public Login tab (nav, after Contact) leads to /login: a
+   branded customer sign-in, create-account, and forgot-password
+   recovery over TWO channels — a reset link by email, or a code
+   by text message to the phone on file. Copy lives here like
+   every other word on the site. */
+Object.assign(T.en,{
+ custT:"Customer sign-in", custS:"Sign in to see your file with DATA Patrimonio — your folio, your status and your appointment.",
+ custName:"Your name", custEmail:"Email", custPhone:"Phone / WhatsApp", custPass:"Password", custPassHint:"Password (10+ characters)",
+ custLogin:"Sign in", custSignup:"Create my account", custHave:"Already have an account?", custNew:"New here?",
+ custForgot:"Forgot your password?", custLogout:"Sign out",
+ custForgotT:"Reset your password",
+ custForgotS:"Tell us the email on your account and pick how you want to recover it: a reset link by email, or a code by text message to the phone on file.",
+ custViaEmail:"Email me a reset link", custViaSms:"Text me a code",
+ custSentEmail:"If that email has an account, the reset link is on its way. Check your inbox — the link works for 30 minutes.",
+ custSentSms:p=>`If that email has an account, we texted a 6-digit code to the phone on file (${p}). It works for 30 minutes.`,
+ custCodePh:"6-digit code", custNewPass:"New password", custResetBtn:"Set my new password",
+ custCodeErr:"That code doesn't match — check the text message and try again.",
+ custDoneT:"You're signed in", custFolio:"Your folio", custStatus:"File status", custCompany:"Company",
+ custLead:"Your valuation request", custBooking:"Your appointment", custNone:"No file under this email yet — start your free valuation and it will appear here.",
+ custStartVal:"Start my free valuation →", custErrGeneric:"Something went wrong. Try again.",
+ custResetT:"Set a new password", custResetS:"Choose a new password for your DATA Patrimonio account.",
+ custResetDone:"Your password is set. You're signed in.",
+ custResetBad:"That reset link isn't valid or has expired — go back to sign-in and request a fresh one."
+});
+Object.assign(T.es,{
+ custT:"Acceso de clientes", custS:"Entra para ver tu expediente con DATA Patrimonio — tu folio, tu estado y tu cita.",
+ custName:"Tu nombre", custEmail:"Correo electrónico", custPhone:"Teléfono / WhatsApp", custPass:"Contraseña", custPassHint:"Contraseña (10+ caracteres)",
+ custLogin:"Entrar", custSignup:"Crear mi cuenta", custHave:"¿Ya tienes una cuenta?", custNew:"¿Nuevo aquí?",
+ custForgot:"¿Olvidaste tu contraseña?", custLogout:"Salir",
+ custForgotT:"Restablece tu contraseña",
+ custForgotS:"Dinos el correo de tu cuenta y elige cómo quieres recuperarla: un enlace de restablecimiento por correo, o un código por mensaje de texto al teléfono en tu expediente.",
+ custViaEmail:"Enviarme el enlace por correo", custViaSms:"Enviarme un código por texto",
+ custSentEmail:"Si ese correo tiene una cuenta, el enlace va en camino. Revisa tu correo — el enlace funciona por 30 minutos.",
+ custSentSms:p=>`Si ese correo tiene una cuenta, enviamos un código de 6 dígitos por texto al teléfono en tu expediente (${p}). Funciona por 30 minutos.`,
+ custCodePh:"Código de 6 dígitos", custNewPass:"Contraseña nueva", custResetBtn:"Guardar mi contraseña nueva",
+ custCodeErr:"Ese código no coincide — revisa el mensaje de texto e intenta de nuevo.",
+ custDoneT:"Ya entraste", custFolio:"Tu folio", custStatus:"Estado del expediente", custCompany:"Empresa",
+ custLead:"Tu solicitud de valoración", custBooking:"Tu cita", custNone:"Todavía no hay un expediente con este correo — empieza tu valoración gratis y aparecerá aquí.",
+ custStartVal:"Empezar mi valoración gratis →", custErrGeneric:"Algo salió mal. Inténtalo de nuevo.",
+ custResetT:"Crea una contraseña nueva", custResetS:"Elige una contraseña nueva para tu cuenta de DATA Patrimonio.",
+ custResetDone:"Tu contraseña quedó guardada. Ya entraste.",
+ custResetBad:"Ese enlace no es válido o ya venció — vuelve a la página de acceso y pide uno nuevo."
 });

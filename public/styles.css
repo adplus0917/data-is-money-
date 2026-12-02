@@ -268,3 +268,7 @@ td select{min-height:40px;border-radius:8px;background:var(--field);border:1px s
 @media(prefers-reduced-motion:reduce){
   .btn-sound .dot,.btn-sound .eq i{animation:none!important}
 }
+/* Customer Login tab (Dec 2 2026): an anchor wearing the navtab pill. */
+a.navtab{text-decoration:none;display:inline-flex;align-items:center}
+a.navtab.navlogin{border-color:var(--gold);color:var(--gold)}
+a.navtab.navlogin:hover{background:var(--gold);color:#10203c}

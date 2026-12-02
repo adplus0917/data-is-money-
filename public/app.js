@@ -446,7 +446,11 @@ function render() {
   const hChip = $("heroChip"); if (hChip) hChip.textContent = l.heroChip;
   const sLbl = $("sound-label"), sAu = $("ambient-audio"); if (sLbl) sLbl.textContent = (sAu && !sAu.paused) ? l.soundOn : l.soundOff;
   $("fbTop").textContent = "💬 " + l.fbNav;
-  $("topnav").innerHTML = Object.entries(l.nav).map(([k, t]) => `<button type="button" class="navtab" data-nav="${k}" aria-pressed="${S.view === k}">${t}</button>`).join("");
+  /* The Login tab (Dec 2 2026, Miguel's order) sits after Contact and is
+     a LINK to the customer sign-in page (/login), not an SPA view — so
+     it is rendered apart from the view buttons and never sets S.view. */
+  $("topnav").innerHTML = Object.entries(l.nav).filter(([k]) => k !== "login").map(([k, t]) => `<button type="button" class="navtab" data-nav="${k}" aria-pressed="${S.view === k}">${t}</button>`).join("")
+    + `<a class="navtab navlogin" href="/login?lang=${S.lang}">${l.nav.login}</a>`;
   document.querySelectorAll("[data-view]").forEach(el => el.classList.toggle("hide", !el.dataset.view.split(" ").includes(S.view)));
   $("how").innerHTML = `<h2>${l.howT}</h2><div class="hg">${l.how.map((h, n) => `<div><i>${n + 1}</i><h3 style="font-size:17px">${h}</h3></div>`).join("")}</div>`;
   $("market").innerHTML = marketHTML();

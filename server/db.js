@@ -549,6 +549,70 @@ function postgres(url) {
       const { rows } = await pool.query(`SELECT status, changed_at FROM status_history WHERE folio=$1 ORDER BY id`, [folio]);
       return rows;
     },
+    /* ----- customer accounts + recovery (Dec 2 2026) ----- */
+    async createCustomerAccount(a) {
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO customer_accounts (id, name, email, phone, password_hash) VALUES ($1,$2,$3,$4,$5)
+         RETURNING id, name, email, phone, active, created_at, last_login_at`,
+        [a.id, a.name, String(a.email).toLowerCase(), a.phone || null, a.password_hash]);
+      return r;
+    },
+    async getCustomerByEmail(email) {
+      const { rows } = await pool.query(`SELECT * FROM customer_accounts WHERE email=$1`, [String(email || "").toLowerCase()]);
+      return rows[0] || null;
+    },
+    async getCustomerById(id) {
+      const { rows } = await pool.query(`SELECT * FROM customer_accounts WHERE id=$1`, [id]);
+      return rows[0] || null;
+    },
+    async updateCustomerPassword(id, password_hash) {
+      const { rows: [r] } = await pool.query(
+        `UPDATE customer_accounts SET password_hash=$2 WHERE id=$1 RETURNING id, name, email, phone, active, created_at, last_login_at`, [id, password_hash]);
+      return r || null;
+    },
+    async touchCustomerLogin(id) {
+      await pool.query(`UPDATE customer_accounts SET last_login_at=now() WHERE id=$1`, [id]);
+    },
+    // The seller picture under one email: newest signed submission
+    // (folio + pipeline status), newest lead, newest booking.
+    async getCustomerSellerSummary(email) {
+      const e = String(email || "").toLowerCase();
+      const [sub, lead, bk] = await Promise.all([
+        pool.query(`SELECT folio, company_name, status, created_at FROM submissions WHERE lower(email)=$1 ORDER BY created_at DESC LIMIT 1`, [e]),
+        pool.query(`SELECT id, company_name, status, created_at FROM leads WHERE lower(email)=$1 ORDER BY created_at DESC LIMIT 1`, [e]),
+        pool.query(`SELECT id, appt_date::text AS appt_date, "window", status, zoom_status FROM bookings WHERE lower(email)=$1 ORDER BY created_at DESC LIMIT 1`, [e]),
+      ]);
+      return { submission: sub.rows[0] || null, lead: lead.rows[0] || null, booking: bk.rows[0] || null };
+    },
+    async createCustomerRecovery(v) {
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO customer_recovery (id, account_id, channel, token_hash, code_hash, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [v.id, v.account_id, v.channel, v.token_hash, v.code_hash || null, v.expires_at]);
+      return r;
+    },
+    async getCustomerRecoveryByTokenHash(hash) {
+      const { rows } = await pool.query(`SELECT * FROM customer_recovery WHERE token_hash=$1`, [hash]);
+      return rows[0] || null;
+    },
+    async getLatestCustomerRecovery(accountId, channel) {
+      const { rows } = await pool.query(
+        `SELECT * FROM customer_recovery WHERE account_id=$1 AND channel=$2 AND used_at IS NULL ORDER BY created_at DESC LIMIT 1`, [accountId, channel]);
+      return rows[0] || null;
+    },
+    async markCustomerRecoveryUsed(id) {
+      const { rows: [r] } = await pool.query(
+        `UPDATE customer_recovery SET used_at=now() WHERE id=$1 AND used_at IS NULL RETURNING *`, [id]);
+      if (r) return r;
+      const { rows } = await pool.query(`SELECT * FROM customer_recovery WHERE id=$1`, [id]);
+      return rows[0] || null;
+    },
+    async invalidateCustomerRecoveries(accountId, exceptId) {
+      await pool.query(`UPDATE customer_recovery SET used_at=now() WHERE account_id=$1 AND used_at IS NULL AND id <> $2`, [accountId, exceptId]);
+    },
+    async bumpCustomerRecoveryAttempts(id) {
+      await pool.query(`UPDATE customer_recovery SET attempts=attempts+1 WHERE id=$1`, [id]);
+    },
     async close() { await pool.end(); },
   };
 }
@@ -559,7 +623,7 @@ function jsonFile(dir) {
   let chain = Promise.resolve();
   const locked = fn => (chain = chain.then(fn, fn));            // one write at a time
   const load = () => { let d; try { d = JSON.parse(fs.readFileSync(file, "utf8")); } catch { d = {}; }
-    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [] }, d); };
+    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [], customerAccounts: [], customerRecovery: [] }, d); };
   const save = d => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(d, null, 1)); fs.renameSync(file + ".tmp", file); };
   const strip = s => { const { upload_token_hash, ...r } = s; return r; };
   const jsonResolve = async (d, code) => {
@@ -902,6 +966,61 @@ function jsonFile(dir) {
       s.assigned_to = email || null; save(d); return true;
     }),
     async listStatusHistory(folio) { return load().history.filter(h => h.folio === folio).map(h => ({ status: h.status, changed_at: h.changed_at })); },
+    /* ----- customer accounts + recovery (JSON-file mirrors, Dec 2 2026) ----- */
+    createCustomerAccount: a => locked(() => {
+      const d = load();
+      const r = { id: a.id, name: a.name, email: String(a.email).toLowerCase(), phone: a.phone || null, password_hash: a.password_hash,
+        active: true, created_at: new Date().toISOString(), last_login_at: null };
+      (d.customerAccounts = d.customerAccounts || []).push(r); save(d);
+      const { password_hash, ...pub } = r; return pub;
+    }),
+    async getCustomerByEmail(email) { return (load().customerAccounts || []).find(x => x.email === String(email || "").toLowerCase()) || null; },
+    async getCustomerById(id) { return (load().customerAccounts || []).find(x => x.id === id) || null; },
+    updateCustomerPassword: (id, password_hash) => locked(() => {
+      const d = load(), r = (d.customerAccounts || []).find(x => x.id === id);
+      if (!r) return null;
+      r.password_hash = password_hash; save(d);
+      const { password_hash: _ph, ...pub } = r; return pub;
+    }),
+    touchCustomerLogin: id => locked(() => {
+      const d = load(), r = (d.customerAccounts || []).find(x => x.id === id);
+      if (r) { r.last_login_at = new Date().toISOString(); save(d); }
+    }),
+    async getCustomerSellerSummary(email) {
+      const d = load(), e = String(email || "").toLowerCase();
+      const sub = d.submissions.slice().reverse().find(s => (s.email || "").toLowerCase() === e) || null;
+      const lead = d.leads.slice().reverse().find(l => (l.email || "").toLowerCase() === e) || null;
+      const bk = d.bookings.slice().reverse().find(b => (b.email || "").toLowerCase() === e) || null;
+      return {
+        submission: sub ? { folio: sub.folio, company_name: sub.company_name, status: sub.status, created_at: sub.created_at } : null,
+        lead: lead ? { id: lead.id, company_name: lead.company_name, status: lead.status, created_at: lead.created_at } : null,
+        booking: bk ? { id: bk.id, appt_date: bk.appt_date, window: bk.window, status: bk.status, zoom_status: bk.zoom_status } : null,
+      };
+    },
+    createCustomerRecovery: v => locked(() => {
+      const d = load(), r = { id: v.id, created_at: new Date().toISOString(), account_id: v.account_id, channel: v.channel,
+        token_hash: v.token_hash, code_hash: v.code_hash || null, attempts: 0, expires_at: v.expires_at, used_at: null };
+      (d.customerRecovery = d.customerRecovery || []).push(r); save(d); return r;
+    }),
+    async getCustomerRecoveryByTokenHash(hash) { return (load().customerRecovery || []).find(x => x.token_hash === hash) || null; },
+    async getLatestCustomerRecovery(accountId, channel) {
+      return (load().customerRecovery || []).filter(x => x.account_id === accountId && x.channel === channel && !x.used_at).slice().reverse()[0] || null;
+    },
+    markCustomerRecoveryUsed: id => locked(() => {
+      const d = load(), r = (d.customerRecovery || []).find(x => x.id === String(id));
+      if (!r) return null;
+      if (!r.used_at) { r.used_at = new Date().toISOString(); save(d); }
+      return r;
+    }),
+    invalidateCustomerRecoveries: (accountId, exceptId) => locked(() => {
+      const d = load();
+      for (const r of d.customerRecovery || []) if (r.account_id === accountId && !r.used_at && r.id !== exceptId) r.used_at = new Date().toISOString();
+      save(d);
+    }),
+    bumpCustomerRecoveryAttempts: id => locked(() => {
+      const d = load(), r = (d.customerRecovery || []).find(x => x.id === String(id));
+      if (r) { r.attempts = (r.attempts || 0) + 1; save(d); }
+    }),
     async close() {},
   };
 }
