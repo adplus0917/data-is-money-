@@ -62,6 +62,22 @@ test('Smart Land standalone: own route, company sub-nav, both doors, live check 
   assertScriptsParse(html);
 });
 
+test('Build standalone: own route, company sub-nav, the board in the page, four lanes', async (t) => {
+  const s = await bootPublic(t);
+  const { status, html } = await s.page('/build');
+  assert.equal(status, 200);
+  assert.equal(html, renderSite(s.a.db, 'public', 'build'), 'the route serves the standalone Build renderer');
+  for (const needle of ['sa-subnav', '>Build<small>by BuildToKey</small>', 'href="#board"', 'href="#how"', 'href="#platform"', 'href="#company"',
+    'id="bdApp"', 'The board', 'How a job runs',
+    'Received', 'To Do', 'Pending Approval', 'Complete',
+    'work-orders', 'purchase-orders', 'job-cost', 'punch-items', 'walk-progress',
+    '4211 W Waters Ave']) {
+    assert.ok(html.includes(needle), `Build standalone is missing: ${needle}`);
+  }
+  assert.ok(!html.includes('CPH'), 'no CPH wording anywhere on the page');
+  assertScriptsParse(html);
+});
+
 test('the /land tab page and the public home page are unchanged by the standalone pages', async (t) => {
   const s = await bootPublic(t);
   const land = await s.page('/land');
