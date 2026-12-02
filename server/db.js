@@ -633,7 +633,7 @@ function postgres(url) {
            data_details=EXCLUDED.data_details, agreement=EXCLUDED.agreement, connections=EXCLUDED.connections,
            extraction=EXCLUDED.extraction, payout=EXCLUDED.payout, documents=EXCLUDED.documents, updated_at=now()
          RETURNING *`,
-        [accountId, next.ref_code, next.application, next.data_details, next.agreement, next.connections, next.extraction, next.payout, JSON.stringify(next.documents || [])]);
+        [accountId, next.ref_code, JSON.stringify(next.application), JSON.stringify(next.data_details), JSON.stringify(next.agreement), JSON.stringify(next.connections), JSON.stringify(next.extraction), JSON.stringify(next.payout), JSON.stringify(next.documents || [])]);
       return r;
     },
     async listSellerPipelines() {
