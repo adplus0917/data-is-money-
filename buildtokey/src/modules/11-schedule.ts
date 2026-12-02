@@ -118,6 +118,29 @@ export function shiftSchedule(c: any, projectId: string, workdays: number, reaso
   return { task: target.key, taskName: target.name, shiftedWorkdays: workdays, finishBefore: before, finishAfter: v.s.finish, schedule: v.s };
 }
 
+// Spine writer (module 42): the ONLY schedule-progress writer the verify loop
+// uses. Percent comes from verified evidence (23-proof via the spine), never
+// from a self-report. At 100% with no flags the task is finished on the
+// verified date and the whole plan re-times from that fact.
+export function setTaskVerifiedProgress(c: any, projectId: string, taskKey: string, pct: number, verifiedDate: string) {
+  const v = loadSched(c, projectId);
+  const task = v.s.tasks.find((t) => t.key === taskKey);
+  if (!task) throw bad(`Unknown task ${taskKey}`);
+  const act = actualsOf(v.s);
+  const cur = act[taskKey];
+  const next = { ...cur, percent: Math.max(0, Math.min(100, Math.round(pct))) };
+  let finishedNow = false;
+  if (pct >= 100 && !cur.actualFinish) {
+    next.actualStart = cur.actualStart ?? task.start ?? verifiedDate;
+    next.actualFinish = verifiedDate;
+    finishedNow = true;
+  }
+  act[taskKey] = next;
+  v.s = computeSchedule(v.s, v.s.projectId, v.s.startDate, v.defs, act);
+  saveSched(c, projectId, v);
+  return { schedule: v.s, finishedNow };
+}
+
 export function scheduleOf(c: any, projectId: string): Schedule | null {
   const r = one(c.db, 'SELECT json FROM schedules WHERE project_id = ? AND tenant_id = ?', projectId, c.auth.tenantId);
   return r ? JSON.parse(r.json).s : null;

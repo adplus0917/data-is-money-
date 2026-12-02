@@ -1,0 +1,243 @@
+// The event chains as real services (Clean Flow, Miguel Dec 1 2026).
+// INTAKE→LOT and BUILD→VERIFY→MOVE→PAY, wired to the existing modules:
+//   40-home-intake (the cap) · 01-land (the envelope, via the intake's stored
+//   report) · 23-proof (GPS-locked evidence) · 13-helmet (QC items) ·
+//   24-inspections (the gate) · 25-liens (the watch) · 11-schedule (auto-move)
+//   · 39-lend (verified % on the loan record) · 27-accounting (billing cap).
+// The verify loop runs as ONE transaction: evidence → verified % → schedule
+// move → draw cap → billing cap, or nothing moves at all.
+
+import { all, one, run, tx } from '../core/db.ts';
+import { HttpError, now } from '../core/http.ts';
+import { loadProject } from '../core/repo.ts';
+import { capCents, evaluateMatch, type HomeIntake } from '../modules/40-home-intake.ts';
+import { setTaskVerifiedProgress, scheduleOf } from '../modules/11-schedule.ts';
+import { inspectionGate } from '../modules/24-inspections.ts';
+import { watch } from '../modules/25-liens.ts';
+import { appendEvent, createLot, ensureLotForProject, lockReferenceSet, lotByAccount, saveLot, writeVerified } from './store.ts';
+import { requireUserCostPerSqFt } from './gates.ts';
+import type { Cap, Envelope, LotRecord, ReferenceSet, VerifiedFlag, VerifiedPct } from './types.ts';
+
+type Ctx = any;
+
+// ---------------- INTAKE → LOT ----------------
+// The cap set at the Welcome Hub door is written into the lot record; Smart
+// Land's build-flow answer is consumed with the cap applied. The PUBLIC /land
+// check stays public (Miguel's front door) — this chain is the signed-in
+// build flow, and it refuses to run without a cap.
+export function intakeToLot(c: Ctx) {
+  const row = one(c.db, 'SELECT json FROM home_intakes WHERE account_id = ?', c.auth.accountId);
+  if (!row) throw new HttpError(400, 'Start the Welcome Hub intake first — the lot record is born at the door');
+  const i = JSON.parse(row.json) as HomeIntake;
+  const lot = lotByAccount(c.db, c.auth.accountId) ?? createLot(c.db, { tenantId: c.auth.tenantId, accountId: c.auth.accountId });
+  const waiting = (i.timeline === '60d' || i.timeline === '90d') && i.startChoice === 'wait';
+  lot.intake = {
+    side: i.ownsLand === false ? 2 : 1,
+    budgetRange: i.budgetRangeId,
+    fundingType: i.payment === 'loan' ? 'loan' : 'personal',
+    timing: (i.timeline ? Number(i.timeline.slice(0, 2)) : 30) as 30 | 60 | 90,
+    waiting,
+    constructionBudgetCents: i.side2?.constructionBudgetCents ?? null,
+    landBudgetCents: i.side2?.landBudgetCents ?? null,
+    zipOrAddress: i.side2?.zip ?? i.landQuery ?? null,
+    costPerSqFtCents: i.side2?.costPerSqFtCents ?? null,
+  };
+  if (waiting) {
+    lot.stage = 'intake';
+    saveLot(c.db, lot);
+    return { lot, waiting: true, cap: null, envelope: lot.envelope ?? null, note: 'WAIT — the intake is saved and nothing runs until they choose Start now.' };
+  }
+  const capAmt = capCents(i);
+  if (capAmt === null) {
+    saveLot(c.db, lot);
+    const options = evaluateMatch(i).options.join('|');
+    throw new HttpError(409, i.payment === 'loan'
+      ? `stop_gate:no_lender — no pre-approval letter on file, so there is no cap and nothing downstream runs. The intake waits; the platform does not route them to a lender. Ways forward: ${options}.`
+      : `stop_gate:no_proof — no proven money on file, so there is no cap and nothing downstream runs. Ways forward: ${options}.`);
+  }
+  const cap: Cap = {
+    amountCents: capAmt,
+    source: i.payment === 'loan' ? 'pre_approval_letter' : 'proof_of_funds',
+    setAt: now(),
+    documentRef: (i.payment === 'loan' ? i.preApprovals[0]?.sha256 : undefined) ?? i.proofs[0]?.sha256 ?? '',
+  };
+  const capChanged = lot.cap?.amountCents !== cap.amountCents || lot.cap?.documentRef !== cap.documentRef;
+  lot.cap = cap;
+  // The envelope from the intake's own Smart Land run (Side 1 stores the
+  // report on the intake). Fields are read defensively: the report is a
+  // presentation object, and what it does not carry stays null — never guessed.
+  const r: any = i.landReport;
+  if (r && r.found !== false) {
+    const physicalMax = r.maxBuildableSqFt ?? r.envelope?.maxSqFt ?? null;
+    let cappedMaxSqFt: number | null = null;
+    if (lot.intake.costPerSqFtCents) {
+      const per = requireUserCostPerSqFt(lot.intake.costPerSqFtCents);
+      const byMoney = Math.floor(cap.amountCents / per);
+      cappedMaxSqFt = physicalMax === null ? byMoney : Math.min(physicalMax, byMoney);
+    }
+    const env: Envelope = {
+      jurisdiction: r.municipalityId ?? r.jurisdiction ?? null,
+      zoningCode: r.zoningCode ?? null,
+      citation: r.citation ?? null,
+      maxSqFt: physicalMax,
+      cappedMaxSqFt,
+      lotAreaSqFt: r.lotAreaSqFt ?? null,
+      floodZone: r.floodZone ?? null,
+    };
+    const envChanged = JSON.stringify(lot.envelope ?? null) !== JSON.stringify(env);
+    lot.envelope = env;
+    lot.stage = 'land';
+    saveLot(c.db, lot);
+    if (capChanged) appendEvent(c.db, { type: 'cap_set', lotId: lot.id, cap }, c.auth.accountId);
+    if (envChanged) appendEvent(c.db, { type: 'land_checked', lotId: lot.id, envelope: env }, c.auth.accountId);
+  } else {
+    saveLot(c.db, lot);
+    if (capChanged) appendEvent(c.db, { type: 'cap_set', lotId: lot.id, cap }, c.auth.accountId);
+  }
+  return { lot, waiting: false, cap: lot.cap, envelope: lot.envelope ?? null };
+}
+
+// ---------------- Reference set lock (permit issuance) ----------------
+// Called by module 09 the moment a permit is recorded ISSUED — and available
+// as a backfill for projects permitted before the spine existed. Locking is
+// once-ever: a second lock returns the existing set, it never rewrites it.
+export function lockReferenceSetForProject(db: any, tenantId: string, projectId: string, actor: string) {
+  const lot = ensureLotForProject(db, tenantId, projectId);
+  if (lot.referenceSet) return { lot, alreadyLocked: true };
+  const model = one(db, "SELECT version FROM design_models WHERE project_id = ? AND status = 'CURRENT' ORDER BY version DESC LIMIT 1", projectId);
+  const render = one(db, 'SELECT id FROM render_jobs WHERE project_id = ? ORDER BY created_at DESC LIMIT 1', projectId);
+  const ref: ReferenceSet = {
+    permitPackageRef: `permit-package:${projectId}`,
+    plansRef: model ? `design-model:v${model.version}` : 'plans:on-file',
+    renderingsRef: render ? `render-job:${render.id}` : 'renderings:on-file',
+    lockedAt: now(),
+  };
+  const dayZero = now().slice(0, 10);
+  tx(db, () => {
+    lockReferenceSet(db, lot, ref);
+    lot.dayZero = dayZero;
+    lot.stage = 'permit';
+    saveLot(db, lot);
+    appendEvent(db, { type: 'permit_issued', lotId: lot.id, permittedSqFt: lot.permittedSqFt ?? null, dayZero, referenceSet: ref }, actor);
+  });
+  return { lot, alreadyLocked: false };
+}
+
+// ---------------- BUILD → VERIFY → MOVE → PAY ----------------
+// One transaction. Evidence must be GPS-locked proof on THIS task (module 23
+// locks a photo to the lot pin and the permit — no pin, no evidence, and this
+// service refuses to run without it). Verified % comes from the QC checklist
+// (module 13): approved items over total items for the task. Flags from QC,
+// the inspection gate (24) and the watch (25) block the move and zero the pay.
+export function verifyMovePay(c: Ctx, projectId: string, body: { taskKey: string; requestedDrawCents?: number; claimedBillingPct?: number }) {
+  const p = loadProject(c.db, c.auth, projectId);
+  if (p.status !== 'approved') throw new HttpError(409, 'Verification runs on signed (approved) projects');
+  const taskKey = String(body?.taskKey ?? '');
+  if (!taskKey) throw new HttpError(400, 'taskKey is required — verified progress is per schedule task');
+  const lot = ensureLotForProject(c.db, c.auth.tenantId, projectId);
+  // Nothing verifies before the permit issues: verification runs against the
+  // reference set locked at issuance (schema contract §4). Projects permitted
+  // before the spine existed backfill via the lock route in module 42.
+  if (!lot.referenceSet) throw new HttpError(409, 'reference_set_not_locked — the reference set locks at permit issuance; nothing verifies against an unlocked set');
+
+  const proofs = all(c.db, 'SELECT sha256, status, json FROM proofs WHERE project_id = ? AND tenant_id = ?', projectId, c.auth.tenantId)
+    .map((r) => ({ sha256: r.sha256, status: r.status, ...JSON.parse(r.json) }))
+    .filter((x: any) => x.status === 'locked' && x.taskKey === taskKey);
+  if (!proofs.length) {
+    throw new HttpError(409, 'no_locked_evidence — a GPS-locked proof on this task is required before anything can be verified, moved or paid. Photos without the lot pin are not evidence.');
+  }
+
+  const items = all(c.db, 'SELECT status, json FROM qc_items WHERE project_id = ? AND tenant_id = ?', projectId, c.auth.tenantId)
+    .map((r) => ({ status: r.status, ...JSON.parse(r.json) }))
+    .filter((x: any) => x.taskKey === taskKey);
+  const total = items.length;
+  const approved = items.filter((x: any) => x.status === 'approved').length;
+  const pct = total > 0 ? Math.round((approved / total) * 100) : 0;
+
+  const flags: VerifiedFlag[] = [];
+  if (items.some((x: any) => x.status === 'flagged')) flags.push('mismatch');
+  // The inspection gate applies when the job HAS a municipal checklist
+  // (module 24's own rule: a required inspection for this task that has not
+  // passed blocks). No checklist loaded yet is a setup state, not a failed
+  // inspection — it is reported in the result notes, not as a flag.
+  const hasChecklist = one(c.db, 'SELECT 1 FROM project_inspections WHERE project_id = ? LIMIT 1', projectId);
+  if (hasChecklist) {
+    const gate = inspectionGate(c.db, projectId, [taskKey]);
+    if (gate.blocking.length) flags.push('inspection_blocked');
+  }
+  for (const f of watch(c.db, projectId, c.auth.tenantId, [taskKey])) {
+    if (f.severity !== 'block') continue;
+    if (f.area === 'lien') flags.push('lien');
+    else if (f.area === 'permit') flags.push('permit_blocked');
+    else if (f.area === 'waiver') flags.push('waiver_blocked');
+    else if (f.area === 'inspection' && hasChecklist) flags.push('inspection_blocked');
+  }
+  const sched = scheduleOf(c, projectId);
+  const task = sched?.tasks.find((t) => t.key === taskKey);
+  const today = now().slice(0, 10);
+  if (task?.finish && task.finish < today && pct < 100) flags.push('stalled');
+  const uniqFlags = [...new Set(flags)];
+
+  const vp: VerifiedPct = {
+    stage: taskKey, pct, evidenceRefs: proofs.map((x: any) => x.sha256), flags: uniqFlags, updatedAt: now(),
+  };
+
+  let move: { moved: boolean; finishedNow: boolean; finish: string | null; reason: string } = { moved: false, finishedNow: false, finish: task?.finish ?? null, reason: '' };
+  let drawCap: { requestedCents: number; allowedCents: number } | null = null;
+  let billingCap: { claimedPct: number; allowedPct: number; unbillable: boolean } | null = null;
+
+  tx(c.db, () => {
+    for (const pr of proofs) {
+      appendEvent(c.db, { type: 'evidence_uploaded', lotId: lot.id, stage: taskKey, gpsPin: pr.stamp?.lat != null ? `${pr.stamp.lat},${pr.stamp.lon}` : 'locked', ref: pr.sha256 }, c.auth.accountId);
+    }
+    writeVerified(c.db, lot, vp);
+    appendEvent(c.db, { type: 'verified', lotId: lot.id, stage: taskKey, pct, flags: uniqFlags }, c.auth.accountId);
+    if (lot.stage !== 'warranty' && lot.stage !== 'record') lot.stage = 'verify';
+    saveLot(c.db, lot);
+
+    if (uniqFlags.length) {
+      move = { moved: false, finishedNow: false, finish: task?.finish ?? null, reason: `flags:${uniqFlags.join(',')}` };
+    } else if (sched) {
+      const r = setTaskVerifiedProgress(c, projectId, taskKey, pct, today);
+      move = { moved: r.finishedNow, finishedNow: r.finishedNow, finish: r.schedule.finish, reason: r.finishedNow ? `verified:${pct}%` : `progress:${pct}%` };
+      if (r.finishedNow) appendEvent(c.db, { type: 'schedule_moved', lotId: lot.id, from: taskKey, to: 'next' }, c.auth.accountId);
+    } else {
+      move = { moved: false, finishedNow: false, finish: null, reason: 'no_schedule' };
+    }
+
+    if (body.requestedDrawCents !== undefined && body.requestedDrawCents !== null) {
+      const requested = Math.max(0, Math.floor(Number(body.requestedDrawCents)));
+      const allowed = uniqFlags.length ? 0 : Math.floor((requested * pct) / 100);
+      drawCap = { requestedCents: requested, allowedCents: allowed };
+      appendEvent(c.db, { type: 'draw_capped', lotId: lot.id, requestedCents: requested, allowedCents: allowed }, c.auth.accountId);
+      // The same verified number lands on the loan record (module 39 reads
+      // verifiedPct per budget line; lines name their schedule task).
+      const loan = one(c.db, 'SELECT id, json FROM lend_loans WHERE project_id = ? ORDER BY created_at DESC LIMIT 1', projectId);
+      if (loan) {
+        const d = JSON.parse(loan.json);
+        let touched = false;
+        for (const [lineId, info] of Object.entries<any>(d.lineInfo ?? {})) {
+          if (info?.taskKey === taskKey && d.verifiedPct) { d.verifiedPct[lineId] = Math.max(d.verifiedPct[lineId] ?? 0, pct); touched = true; }
+        }
+        if (touched) run(c.db, 'UPDATE lend_loans SET json = ? WHERE id = ?', JSON.stringify(d), loan.id);
+      }
+    }
+
+    if (body.claimedBillingPct !== undefined && body.claimedBillingPct !== null) {
+      const claimed = Math.max(0, Math.min(100, Number(body.claimedBillingPct)));
+      const allowedPct = uniqFlags.length ? 0 : Math.min(claimed, pct);
+      billingCap = { claimedPct: claimed, allowedPct, unbillable: claimed > allowedPct };
+      appendEvent(c.db, { type: 'billing_capped', lotId: lot.id, claimedPct: claimed, allowedPct }, c.auth.accountId);
+    }
+  });
+
+  return {
+    lotId: lot.id, taskKey, verified: vp,
+    qc: { total, approved },
+    notes: [
+      ...(total === 0 ? ['no_qc_checklist_for_task — verified % is 0 until the checklist for this task exists and items are approved'] : []),
+      ...(hasChecklist ? [] : ['no_inspection_checklist — no municipal inspection list is loaded on this project yet']),
+    ],
+    move, drawCap, billingCap,
+  };
+}

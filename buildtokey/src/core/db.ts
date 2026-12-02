@@ -247,6 +247,33 @@ CREATE TABLE IF NOT EXISTS leads (id TEXT PRIMARY KEY, json TEXT NOT NULL, creat
 
 -- 40. Homeowner intake (Welcome Hub homeowner journey): one record per
 -- homeowner account; the answers carry forward to the Smart Land match.
+-- 42. The Spine (Clean Flow, Miguel Dec 1 2026): ONE lot record and ONE ledger
+-- that every module reads and writes. The lot row is the working record; the
+-- ledger and the event log are append-only in the database itself — the same
+-- hard-rule pattern as the journal and the Home Record events.
+CREATE TABLE IF NOT EXISTS spine_lots (
+  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT, account_id TEXT,
+  json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS spine_lots_project ON spine_lots(project_id);
+CREATE INDEX IF NOT EXISTS spine_lots_account ON spine_lots(account_id);
+CREATE TABLE IF NOT EXISTS spine_ledger (
+  id TEXT PRIMARY KEY, lot_id TEXT NOT NULL REFERENCES spine_lots(id), tenant_id TEXT NOT NULL,
+  cost_major TEXT NOT NULL, cost_minor TEXT NOT NULL,
+  generation TEXT NOT NULL CHECK (generation IN ('model_estimate','lot_anchor','revised','selling','etc')),
+  bucket TEXT NOT NULL CHECK (bucket IN ('base','option','variance')),
+  amount_cents INTEGER NOT NULL, source_document TEXT NOT NULL,
+  immutable INTEGER NOT NULL DEFAULT 0, json TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS spine_ledger_no_update BEFORE UPDATE ON spine_ledger BEGIN SELECT RAISE(ABORT, 'Spine ledger is append-only — post a reversing entry'); END;
+CREATE TRIGGER IF NOT EXISTS spine_ledger_no_delete BEFORE DELETE ON spine_ledger BEGIN SELECT RAISE(ABORT, 'Spine ledger is append-only'); END;
+CREATE TABLE IF NOT EXISTS spine_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, lot_id TEXT NOT NULL, type TEXT NOT NULL,
+  json TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS spine_events_no_update BEFORE UPDATE ON spine_events BEGIN SELECT RAISE(ABORT, 'Spine event log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS spine_events_no_delete BEFORE DELETE ON spine_events BEGIN SELECT RAISE(ABORT, 'Spine event log is append-only'); END;
+
 CREATE TABLE IF NOT EXISTS home_intakes (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL, updated_at TEXT NOT NULL);
 
 -- G8. Warranty programs on a home (e.g. a 2-10 structural warranty). Builder enters the terms.

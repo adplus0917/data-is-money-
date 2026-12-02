@@ -16,6 +16,7 @@ import { appendHomeEvent, assertTenantHasBlob, homeForProject, loadProject, obse
 import { modelForProject } from './04-cad.ts';
 import { permitRoute, sealStatus } from './29-vendors.ts';
 import { outdoorRules } from './33-outdoor.ts';
+import { lockReferenceSetForProject } from '../spine/chains.ts';
 
 // Generic starting checklist; each builder can override per municipality in settings.permitChecklist.
 export const DEFAULT_DOCS = ['site_plan', 'floor_plans', 'elevations', 'structural_wind_design', 'energy_calculations', 'product_approvals'];
@@ -167,6 +168,12 @@ export function mount(app: App) {
     save(c, p);
     const home = homeForProject(c.db, p.projectId);
     if (home) appendHomeEvent(c.db, home, `permit_${p.status}`, { permitNumber: p.permitNumber, reasonCode: c.body.reasonCode ?? null }, c.auth.accountId, true);
+    if (c.body.result === 'issued') {
+      // Clean Flow: permit ISSUED locks the spine ReferenceSet and sets Day 0
+      // on the lot record. Locking is once-ever; an already-locked lot is left
+      // exactly as it is and issuance stands either way.
+      try { lockReferenceSetForProject(c.db, c.auth.tenantId, p.projectId, c.auth.accountId); } catch { /* already locked */ }
+    }
     return p;
   });
 
