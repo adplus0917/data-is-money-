@@ -91,24 +91,34 @@ export function ledgerFor(db: DB, lotId: string): LedgerEntry[] {
 // purchase confirmation is recorded through module 42. When both exist, the
 // freeze stamps anchorFrozenAt and logs anchor_frozen — after that, anchor
 // lines never move (postLedger refuses a second anchor regardless).
+// The freeze also stamps the anchor's amount of record (anchorAmountCents):
+// the approved loan amount from the decision (ruling 5, Dec 1 ~11:38 PM).
+// First approval wins, like the timestamps — the anchor never restates.
 function maybeFreezeAnchor(db: DB, lot: LotRecord, actor: string): LotRecord {
   const f = lot.anchorFreeze;
   if (f?.loanApprovedAt && f?.lotPurchasedAt && !lot.anchorFrozenAt) {
     lot.anchorFrozenAt = now();
+    // The anchor's amount of record is the approved loan amount (ruling 5):
+    // stamped once, at the freeze, from the decision that approved the loan.
+    lot.anchorAmountCents = f.approvedLoanCents ?? null;
     saveLot(db, lot);
-    appendEvent(db, { type: 'anchor_frozen', lotId: lot.id, frozenAt: lot.anchorFrozenAt }, actor);
+    appendEvent(db, { type: 'anchor_frozen', lotId: lot.id, frozenAt: lot.anchorFrozenAt, approvedLoanCents: lot.anchorAmountCents }, actor);
   }
   return lot;
 }
-export function recordLoanApproved(db: DB, lot: LotRecord, applicationId: string, actor: string): LotRecord {
-  lot.anchorFreeze = { loanApprovedAt: lot.anchorFreeze?.loanApprovedAt ?? now(), lotPurchasedAt: lot.anchorFreeze?.lotPurchasedAt ?? null };
+export function recordLoanApproved(db: DB, lot: LotRecord, applicationId: string, actor: string, approvedLoanCents: number): LotRecord {
+  // Ruling 5 (Miguel, Dec 1 ~11:38 PM): the approved amount is recorded AT
+  // the decision and is the only amount — closing must match it exactly.
+  // An approval without the amount is not an approval.
+  if (!Number.isSafeInteger(approvedLoanCents) || approvedLoanCents <= 0) throw new HttpError(400, 'spine: a loan approval must record the approved amount (approvedLoanCents, whole cents)');
+  lot.anchorFreeze = { loanApprovedAt: lot.anchorFreeze?.loanApprovedAt ?? now(), lotPurchasedAt: lot.anchorFreeze?.lotPurchasedAt ?? null, approvedLoanCents: lot.anchorFreeze?.approvedLoanCents ?? approvedLoanCents };
   saveLot(db, lot);
-  appendEvent(db, { type: 'loan_approved', lotId: lot.id, applicationId }, actor);
+  appendEvent(db, { type: 'loan_approved', lotId: lot.id, applicationId, approvedLoanCents }, actor);
   return maybeFreezeAnchor(db, lot, actor);
 }
 export function recordLotPurchased(db: DB, lot: LotRecord, sourceDocument: string, actor: string): LotRecord {
   if (!sourceDocument || !String(sourceDocument).trim()) throw new HttpError(400, 'spine: a lot purchase confirmation needs its source document (deed / closing reference)');
-  lot.anchorFreeze = { loanApprovedAt: lot.anchorFreeze?.loanApprovedAt ?? null, lotPurchasedAt: lot.anchorFreeze?.lotPurchasedAt ?? now() };
+  lot.anchorFreeze = { loanApprovedAt: lot.anchorFreeze?.loanApprovedAt ?? null, lotPurchasedAt: lot.anchorFreeze?.lotPurchasedAt ?? now(), approvedLoanCents: lot.anchorFreeze?.approvedLoanCents ?? null };
   saveLot(db, lot);
   appendEvent(db, { type: 'lot_purchased', lotId: lot.id, sourceDocument }, actor);
   return maybeFreezeAnchor(db, lot, actor);

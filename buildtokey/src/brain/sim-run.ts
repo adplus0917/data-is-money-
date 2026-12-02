@@ -201,7 +201,10 @@ export async function simulate(seed: number, simDir: string) {
       const docs = await upload(O, 'articles.pdf', `SIM ARTICLES ${seed}`);
       await step('borrower docs', 'ok', () => call(O, 'PUT', '/lend/borrower-docs', { sha256s: [docs.sha256] }));
       const app = await step('loan application', 'ok', () => call(O, 'POST', '/lend/applications', { productId: prod.id, projectId: pid }), (j) => (j.completenessScore === 100 ? null : `completeness ${j.completenessScore}: ${j.missing}`));
-      for (const s of ['IN_REVIEW', 'TERM_SHEET_ISSUED', 'APPROVED']) await step(`application ${s}`, 'ok', () => call(LK, 'POST', `/lend/applications/${app.id}/decision`, { state: s }));
+      // The approved amount is recorded at the APPROVED decision (Miguel's ruling,
+      // Dec 1 ~11:38 PM) and closing must match it exactly — the sim approves the
+      // same 50_000_000 it closes at, below.
+      for (const s of ['IN_REVIEW', 'TERM_SHEET_ISSUED', 'APPROVED']) await step(`application ${s}`, 'ok', () => call(LK, 'POST', `/lend/applications/${app.id}/decision`, s === 'APPROVED' ? { state: s, approvedLoanCents: 50_000_000 } : { state: s }));
       // Miguel's ruling: the anchor freezes at loan APPROVAL + lot purchase — approval
       // alone (recorded by module 39 at the APPROVED decision) must not freeze it yet.
       const lotAtApproval = a.db.prepare('SELECT json FROM spine_lots WHERE project_id = ?').get(pid) as any;

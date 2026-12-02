@@ -14,6 +14,12 @@
 //     a written reason, written to the append-only audit FIRST. The database refuses an audit
 //     row with an officer and no reason.
 //  4. Verified progress % is an INPUT (inspections), never derived from draws.
+//  5. The approved amount is the ONLY amount (Miguel, Dec 1 ~11:38 PM): an
+//     APPROVED decision must record approvedLoanCents, the spine anchor
+//     stamps it as its amount of record at the freeze, and closing refuses
+//     any commitment that differs from it — either direction. The loan is
+//     for construction only, and no loan exists (so no draw can move) until
+//     the budget is locked at a closing that matched the approved amount.
 //
 // Built on the platform instead of beside it: the application is assembled from the verified
 // project record (land, design model version, permit + seals, takeoff, track record), and a draw's
@@ -260,19 +266,31 @@ export function mount(app: App) {
     if (!(TRANSITIONS[r.state] ?? []).includes(c.body.state) || c.body.state === 'CLOSED') throw bad(`Illegal decision transition ${r.state} → ${c.body.state}`);
     const reason = c.body.reason ? String(c.body.reason).slice(0, 1000) : null;
     if (c.body.state === 'DECLINED' && !reason?.trim()) throw bad('A decline requires a reason — the borrower sees it');
+    // Miguel's ruling (Dec 1, ~11:38 PM): the approved amount is recorded AT
+    // the decision and is the ONLY amount — an approval without the amount is
+    // refused, and closing must match this number exactly. The loan is for
+    // construction only; everyone works from this one number.
+    let approvedLoanCents: number | null = null;
+    if (c.body.state === 'APPROVED') {
+      if (!Number.isSafeInteger(c.body.approvedLoanCents) || c.body.approvedLoanCents <= 0)
+        throw bad('approvedLoanCents is required on an approval — the approved amount is recorded at the decision, and closing must match it exactly');
+      approvedLoanCents = c.body.approvedLoanCents;
+    }
     const d = JSON.parse(r.json);
-    d.history.push({ state: c.body.state, at: now(), reason, by: officerName(c.db, c.auth.accountId) });
+    d.history.push({ state: c.body.state, at: now(), reason, by: officerName(c.db, c.auth.accountId), ...(approvedLoanCents !== null ? { approvedLoanCents } : {}) });
     if (c.body.state === 'DECLINED') d.declineReason = reason;
+    if (approvedLoanCents !== null) d.approvedLoanCents = approvedLoanCents;
     run(c.db, 'UPDATE lend_applications SET state = ?, json = ? WHERE id = ?', c.body.state, JSON.stringify(d), r.id);
-    audit(c.db, c.auth.tenantId, `application.${c.body.state.toLowerCase()}`, r.id, reason ?? '');
+    audit(c.db, c.auth.tenantId, `application.${c.body.state.toLowerCase()}`, r.id, approvedLoanCents !== null ? `approved amount ${approvedLoanCents}` : (reason ?? ''));
     if (c.body.state === 'APPROVED') {
       // Spine (Miguel's ruling, Dec 1 9:43 PM): loan approval is one half of
       // the anchor freeze — the Lot Anchor Budget freezes when the loan is
       // approved AND the lot purchase is confirmed. Recorded on the lot
-      // record here; the freeze stamps when the second event lands.
-      try { recordLoanApproved(c.db, ensureLotForProject(c.db, r.builder_tenant_id, r.project_id), r.id, c.auth.accountId); } catch { /* the decision stands either way */ }
+      // record here, with the approved amount; the freeze stamps when the
+      // second event lands and makes that amount the anchor's amount of record.
+      try { recordLoanApproved(c.db, ensureLotForProject(c.db, r.builder_tenant_id, r.project_id), r.id, c.auth.accountId, approvedLoanCents!); } catch { /* the decision stands either way */ }
     }
-    return { id: r.id, state: c.body.state };
+    return { id: r.id, state: c.body.state, ...(approvedLoanCents !== null ? { approvedLoanCents } : {}) };
   });
 
   // ---------- closing: the approved budget LOCKS and becomes the draw ledger ----------
@@ -284,6 +302,16 @@ export function mount(app: App) {
     const a = JSON.parse(r.json);
     if (!a.record.takeoff) throw new HttpError(409, 'No locked budget: the takeoff budget must be complete to close');
     if (!Number.isSafeInteger(c.body.commitmentCents) || c.body.commitmentCents <= 0) throw bad('commitmentCents must be whole cents');
+    // Miguel's ruling (Dec 1, ~11:38 PM): the approved amount is the ONLY
+    // amount. Closing refuses any commitment that differs from the amount
+    // recorded at the APPROVED decision — more or less, either direction.
+    // An approval recorded before amounts existed carries no number, and
+    // with no number of record there is nothing closing may match, so it
+    // cannot close: the approval must be re-recorded with its amount.
+    if (!Number.isSafeInteger(a.approvedLoanCents) || a.approvedLoanCents <= 0)
+      throw new HttpError(409, 'No approved amount on record for this application — the approval must record approvedLoanCents before the loan can close');
+    if (c.body.commitmentCents !== a.approvedLoanCents)
+      throw new HttpError(409, `Commitment ${c.body.commitmentCents} does not match the approved amount ${a.approvedLoanCents} — the approved amount is the only amount, and closing refuses any other`);
     if (!Number.isInteger(c.body.annualRateBps) || c.body.annualRateBps < 0) throw bad("annualRateBps is the lender's rate in basis points");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(c.body.maturityDate))) throw bad('maturityDate must be YYYY-MM-DD');
     const product = JSON.parse(one(c.db, 'SELECT json FROM lend_products WHERE id = ?', r.product_id).json);
@@ -292,7 +320,7 @@ export function mount(app: App) {
     const d = { applicationId: r.id, budget: Object.fromEntries(lines.map((l: any) => [l.lineId, l.amountCents])), lineInfo: Object.fromEntries(lines.map((l: any) => [l.lineId, { description: l.description, taskKey: l.taskKey }])),
       holdbackCents: a.record.takeoff.totalCents, holdbackCapPct: product.holdbackCapPct, permittedSqFt: a.record.land?.permittedSqFt ?? null, inspectionMode: product.inspectionMode,
       drawnByLine: Object.fromEntries(lines.map((l: any) => [l.lineId, 0])), verifiedPct: Object.fromEntries(lines.map((l: any) => [l.lineId, 0])), prepaidByLine: {} as Record<string, number>,
-      commitmentCents: c.body.commitmentCents, annualRateBps: c.body.annualRateBps, maturityDate: c.body.maturityDate, payments: [], extensions: [], payoffRequests: [], lastFundedAt: null, closedAt: now(),
+      commitmentCents: c.body.commitmentCents, approvedLoanCents: a.approvedLoanCents, annualRateBps: c.body.annualRateBps, maturityDate: c.body.maturityDate, payments: [], extensions: [], payoffRequests: [], lastFundedAt: null, closedAt: now(),
       drawFeeCents: product.drawFeeCents ?? null, quickDraw: !!product.quickDrawAllowed, lenderName: one(c.db, 'SELECT name FROM tenants WHERE id = ?', r.lender_tenant_id).name };
     // Snapshot what was already paid up front (the lot's settled-pre-permit record, ruling 3)
     // onto the loan, so the database's prepaid_never_drawn trigger guards those lines from
@@ -303,8 +331,8 @@ export function mount(app: App) {
       a.history.push({ state: 'CLOSED', at: now() });
       run(c.db, "UPDATE lend_applications SET state = 'CLOSED', json = ? WHERE id = ?", JSON.stringify(a), r.id);
     });
-    audit(c.db, c.auth.tenantId, 'loan.closed', id, `holdback ${d.holdbackCents}; budget locked`);
-    return { loanId: id, holdbackCents: d.holdbackCents, fundableCents: fundable(d, d.prepaidByLine), budget: d.budget };
+    audit(c.db, c.auth.tenantId, 'loan.closed', id, `holdback ${d.holdbackCents}; budget locked; commitment matches the approved amount ${a.approvedLoanCents}`);
+    return { loanId: id, holdbackCents: d.holdbackCents, fundableCents: fundable(d, d.prepaidByLine), approvedLoanCents: a.approvedLoanCents, budget: d.budget };
   });
 
   // ---------- draws: tied to verified work ----------

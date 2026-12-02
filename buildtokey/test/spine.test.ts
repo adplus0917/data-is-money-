@@ -267,16 +267,30 @@ test('ruling 2: the Anchor freezes at loan approval + lot purchase — either or
   const lot1 = ensureLotForProject(db, 't1', 'proj-1');
   recordLotPurchased(db, lot1, 'deed:DOC-1', 'tester');
   assert.equal(getLot(db, lot1.id)?.anchorFrozenAt ?? null, null, 'one event alone does not freeze');
-  recordLoanApproved(db, getLot(db, lot1.id)!, 'app-1', 'tester');
+  recordLoanApproved(db, getLot(db, lot1.id)!, 'app-1', 'tester', 40_000_000);
   const frozen1 = getLot(db, lot1.id)!;
   assert.ok(frozen1.anchorFrozenAt, 'both events present → frozen');
   assert.deepEqual(eventsFor(db, lot1.id).map((e) => e.type), ['lot_purchased', 'loan_approved', 'anchor_frozen']);
+  // Ruling 5 (Dec 1, ~11:38 PM): the freeze stamps the approved amount as the
+  // anchor's amount of record — the same number on the lot, in the freeze
+  // record, and in both events.
+  assert.equal(frozen1.anchorAmountCents, 40_000_000, 'the anchor amount of record is the approved loan amount');
+  assert.equal(frozen1.anchorFreeze?.approvedLoanCents, 40_000_000);
+  const ev1 = eventsFor(db, lot1.id);
+  assert.equal((ev1.find((e) => e.type === 'loan_approved') as any).approvedLoanCents, 40_000_000);
+  assert.equal((ev1.find((e) => e.type === 'anchor_frozen') as any).approvedLoanCents, 40_000_000);
   // Approval first, purchase second.
   const lot2 = ensureLotForProject(db, 't1', 'proj-2');
-  recordLoanApproved(db, lot2, 'app-2', 'tester');
+  recordLoanApproved(db, lot2, 'app-2', 'tester', 45_000_000);
   assert.equal(getLot(db, lot2.id)?.anchorFrozenAt ?? null, null);
+  assert.equal(getLot(db, lot2.id)?.anchorAmountCents ?? null, null, 'no amount of record before the freeze');
   recordLotPurchased(db, getLot(db, lot2.id)!, 'closing:DOC-2', 'tester');
   assert.ok(getLot(db, lot2.id)?.anchorFrozenAt, 'either order freezes');
+  assert.equal(getLot(db, lot2.id)?.anchorAmountCents, 45_000_000, 'either order stamps the same approved amount');
+  // An approval without the amount is refused at the store too.
+  const lotAmt = ensureLotForProject(db, 't1', 'proj-amt');
+  assert.throws(() => recordLoanApproved(db, lotAmt, 'app-x', 'tester', 0), /approved amount/);
+  assert.throws(() => recordLoanApproved(db, lotAmt, 'app-x', 'tester', Number.NaN), /approved amount/);
   // Permit issuance fires Day 0 + the reference-set lock — and no money event.
   const lot3 = ensureLotForProject(db, 't1', 'proj-3');
   lockReferenceSetForProject(db, 't1', 'proj-3', 'tester');
@@ -294,9 +308,10 @@ test('ruling 2 over HTTP: the lot-purchase route completes the freeze pair', asy
   await s.agree(O);
   const p = s.ok(await s.call(O, 'POST', '/projects', { budgetCents: 50_000_000, area: 'south-tampa', contact: { name: 'B', email: 'b@x.com', phone: '1' } }));
   const lot = ensureLotForProject(s.a.db, 'coastal-pointe', p.project.id);
-  recordLoanApproved(s.a.db, lot, 'app-http', 'tester');
+  recordLoanApproved(s.a.db, lot, 'app-http', 'tester', 50_000_000);
   const r = s.ok(await s.call(O, 'POST', `/projects/${p.project.id}/spine/lot-purchase`, { sourceDocument: 'deed:DOC-9' }));
   assert.ok(r.lot.anchorFrozenAt, 'approval (recorded) + purchase (this route) → frozen');
+  assert.equal(r.lot.anchorAmountCents, 50_000_000, 'the freeze stamps the approved amount as the amount of record');
   assert.equal((await s.call(O, 'POST', `/projects/${p.project.id}/spine/lot-purchase`, {})).status, 400, 'the confirmation names its source document');
 });
 
