@@ -83,6 +83,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .auth-form h1{font-size:clamp(30px,3.6vw,40px)}
 .auth-form label{margin-top:12px}
 .doors{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0 6px}
+.doors.doors3{grid-template-columns:repeat(3,1fr);margin-top:8px}
 .doors button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button.linklike{min-height:0;padding:0;border:0;background:none;color:var(--blue);font:600 15px system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 .keybox{font:600 15px ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;background:var(--panel);border:1.5px solid var(--line);border-radius:8px;padding:12px}
@@ -154,6 +155,7 @@ const isBRole = (r) => ['builder_owner', 'builder_staff', 'platform_admin'].incl
 // one-time recovery link to the address on the account; the link lands
 // back here (#recover=…) and issues a fresh account key.
 let authDoor = 'signin', authMsg = '', issuedKey = '', recoverToken = '';
+let regKind = 'builder';
 function authShell(inner) {
   return `<a class="home corner" href="/">BuildToKey</a><div class="auth">
   <div class="auth-form">
@@ -177,6 +179,19 @@ function doorTabs(active) {
     <button type="button" data-door="register" aria-pressed="${active === 'register'}">New customer</button>
   </div>`;
 }
+// The three doors, labeled on the sign-in screen itself (Miguel, Dec 2
+// 2026): a first-time visitor sees Homeowner / Builder / Lender right
+// here — not only on the front page and inside the Welcome Hub. Each
+// door wires to the flow that already exists: Homeowner and Builder open
+// the New customer register with that role picked; Lender opens the
+// lender sign-in (programs, key sign-in, recovery).
+function roleDoors() {
+  return `<p class="cap" style="margin:16px 0 0">I am a…</p><div class="doors doors3" role="group" aria-label="Homeowner, builder or lender">
+    <button type="button" data-roledoor="household" aria-pressed="${authDoor === 'register' && regKind === 'household'}">Homeowner</button>
+    <button type="button" data-roledoor="builder" aria-pressed="${authDoor === 'register' && regKind === 'builder'}">Builder</button>
+    <button type="button" data-roledoor="lender" aria-pressed="false">Lender</button>
+  </div>`;
+}
 function forgotTabs(active) {
   return `<div class="doors" role="group" aria-label="Recovery by email or by text message">
     <button type="button" data-door="forgot" aria-pressed="${active === 'email'}">Email me a link</button>
@@ -185,14 +200,14 @@ function forgotTabs(active) {
 }
 function loginView(err) {
   const e = err || '';
-  if (authDoor === 'register') return authShell(`${doorTabs('register')}
+  if (authDoor === 'register') return authShell(`${roleDoors()}${doorTabs('register')}
     <form id="registerForm">
       <label for="rg-name">Your name</label><input id="rg-name" autocomplete="name">
       <label for="rg-email">Email</label><input id="rg-email" type="email" autocomplete="email">
       <label for="rg-phone">Phone <span style="font-weight:400">(optional — lets you recover your sign-in by text)</span></label><input id="rg-phone" type="tel" autocomplete="tel">
       <label for="rg-pass">Password <span style="font-weight:400">(optional — 10+ characters; sign in with your email instead of a key)</span></label><input id="rg-pass" type="password" autocomplete="new-password">
       <label for="rg-tenant">Company or household name</label><input id="rg-tenant" autocomplete="organization">
-      <label for="rg-kind">I am a</label><select id="rg-kind"><option value="builder">Builder / contractor</option><option value="household">Homeowner</option></select>
+      <label for="rg-kind">I am a</label><select id="rg-kind"><option value="builder"${regKind === 'builder' ? ' selected' : ''}>Builder / contractor</option><option value="household"${regKind === 'household' ? ' selected' : ''}>Homeowner</option></select>
       <p class="err">${esc(e)}</p>
       <button class="pri" type="submit">Create my account</button>
       <p class="cap" style="margin-top:10px">We show your account key once, on the next screen — or sign in any time with your email and password.</p>
@@ -225,7 +240,7 @@ function loginView(err) {
     <p class="err">${esc(e)}</p>
     <button class="pri" type="button" id="recoverGo">Get my new account key</button>
     <p style="margin-top:10px"><button type="button" class="linklike" data-door="signin">Back to sign in</button></p>`);
-  return authShell(`${doorTabs('signin')}
+  return authShell(`${roleDoors()}${doorTabs('signin')}
   <form id="pwLoginForm"><label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username">
   <label for="li-pass">Password</label><input id="li-pass" type="password" autocomplete="current-password">
   <p class="err">${esc(e)}</p><button class="pri" type="submit">Sign in</button>
@@ -1280,6 +1295,10 @@ document.addEventListener('click', async (ev) => {
       return boot();
     }
     if (b.id === 'logout') { try { await api('POST', '/auth/logout', {}); } catch {} key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); } catch {} location.reload(); return; }
+    if (b.dataset.roledoor) {
+      if (b.dataset.roledoor === 'lender') { S.authView = 'lender'; S.authMsg = ''; return showAuth(); }
+      regKind = b.dataset.roledoor; authDoor = 'register'; authMsg = ''; $('root').innerHTML = loginView(); return;
+    }
     if (b.dataset.door) { authDoor = b.dataset.door; authMsg = ''; $('root').innerHTML = loginView(); return; }
     if (b.id === 'issuedGo') { key = issuedKey; issuedKey = ''; authDoor = 'signin'; try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
     if (b.id === 'recoverGo') {
