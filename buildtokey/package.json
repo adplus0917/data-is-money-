@@ -10,6 +10,8 @@
   "scripts": {
     "start": "node --no-warnings src/server.ts",
     "demo": "CP_DEMO=1 node --no-warnings src/server.ts",
+    "brain": "node --no-warnings src/worker.ts",
+    "sim": "node --no-warnings scripts/sim-batch.ts",
     "test": "node --no-warnings --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

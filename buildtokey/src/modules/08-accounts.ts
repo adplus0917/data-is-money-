@@ -104,9 +104,12 @@ export function mount(app: App) {
   app.get('/accounts', ['builder_owner'], (c) => all(c.db, 'SELECT id, email, name, role, created_at FROM accounts WHERE tenant_id = ?', c.auth.tenantId));
 
   app.get('/me', 'any', (c) => {
-    if (c.auth.isAdmin) return { role: 'platform_admin' };
+    // Issues Box visibility (Miguel, Dec 1 2026): off for the public — platform admin and
+    // each builder's owner see it; CP_ISSUES_BOX=public opens it to everyone. Module 38
+    // enforces the same rule on its routes (issuesBoxOpenTo).
+    if (c.auth.isAdmin) return { role: 'platform_admin', issuesBox: true };
     const a = one(c.db, 'SELECT a.id, a.email, a.name, a.role, t.id AS tenant_id, t.name AS tenant_name, t.kind FROM accounts a JOIN tenants t ON t.id = a.tenant_id WHERE a.id = ?', c.auth.accountId);
-    return a;
+    return a ? { ...a, issuesBox: String(process.env.CP_ISSUES_BOX ?? '').trim() === 'public' || a.role === 'builder_owner' } : a;
   });
 
   // Tenant settings: margin definition, freeboard per municipality, storage plan, manufacturer rules.

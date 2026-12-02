@@ -191,6 +191,32 @@ CREATE TABLE IF NOT EXISTS land_sources (
   label TEXT NOT NULL, config_json TEXT NOT NULL, verified_at TEXT, added_by TEXT NOT NULL, added_at TEXT NOT NULL
 );
 
+-- Land gaps + cited rule packs (ported from the v7.1 package, Dec 1 2026 integration).
+-- Every gap a real search hits is counted, so the busiest places get rules first.
+CREATE TABLE IF NOT EXISTS land_gaps (
+  state TEXT NOT NULL, county TEXT NOT NULL, municipality TEXT NOT NULL, layer TEXT NOT NULL,
+  hits INTEGER NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+  PRIMARY KEY (state, county, municipality, layer)
+);
+-- Cited rule packs. Proposed → grounding check → a different person signs off → live in zoning_districts.
+CREATE TABLE IF NOT EXISTS land_rules (
+  id TEXT PRIMARY KEY, municipality_id TEXT NOT NULL, code TEXT NOT NULL, json TEXT NOT NULL,
+  citation_url TEXT NOT NULL, excerpt TEXT NOT NULL, source_as_of TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('draft','verified','rejected','superseded')),
+  grounding_json TEXT NOT NULL, proposed_by TEXT NOT NULL, proposed_at TEXT NOT NULL,
+  reviewed_by TEXT, reviewer_credential TEXT, reviewed_at TEXT, reason TEXT
+);
+CREATE INDEX IF NOT EXISTS land_rules_district ON land_rules(municipality_id, code);
+CREATE TRIGGER IF NOT EXISTS land_rules_no_delete BEFORE DELETE ON land_rules
+  BEGIN SELECT RAISE(ABORT, 'Rule packs are kept: supersede, never delete'); END;
+CREATE TRIGGER IF NOT EXISTS land_rules_closed BEFORE UPDATE ON land_rules
+  WHEN OLD.status IN ('rejected','superseded') OR (OLD.status = 'verified' AND NEW.status <> 'superseded')
+    OR NEW.json <> OLD.json OR NEW.excerpt <> OLD.excerpt OR NEW.citation_url <> OLD.citation_url
+  BEGIN SELECT RAISE(ABORT, 'A reviewed rule pack is closed: propose a new one'); END;
+CREATE TRIGGER IF NOT EXISTS land_rules_two_people BEFORE UPDATE ON land_rules
+  WHEN NEW.status = 'verified' AND (NEW.reviewed_by IS NULL OR NEW.reviewed_by = OLD.proposed_by)
+  BEGIN SELECT RAISE(ABORT, 'The person who proposed a rule pack cannot verify it'); END;
+
 -- 23. Proof lock (G3): every job photo/video is tied to ONE lot and ONE permit.
 CREATE TABLE IF NOT EXISTS proofs (
   id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, sha256 TEXT NOT NULL,
@@ -273,6 +299,18 @@ CREATE TABLE IF NOT EXISTS spine_events (
 );
 CREATE TRIGGER IF NOT EXISTS spine_events_no_update BEFORE UPDATE ON spine_events BEGIN SELECT RAISE(ABORT, 'Spine event log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS spine_events_no_delete BEFORE DELETE ON spine_events BEGIN SELECT RAISE(ABORT, 'Spine event log is append-only'); END;
+-- The Anchor's SQL backstop (ported from the v7.1 package's anchor_immutable, Dec 1 2026
+-- integration). Live's anchor lives in the spine: the Lot Anchor Budget entries sit in
+-- spine_ledger, which is already append-only above (no UPDATE, no DELETE, ever), and the
+-- freeze stamp lives on the lot record. Once anchorFrozenAt is stamped (loan approval +
+-- lot purchase, Miguel's ruling), neither the stamp nor the freeze pair can be rewritten
+-- at the database level, whatever the app code does.
+CREATE TRIGGER IF NOT EXISTS anchor_immutable BEFORE UPDATE ON spine_lots
+  WHEN json_extract(OLD.json, '$.anchorFrozenAt') IS NOT NULL
+    AND (json_extract(NEW.json, '$.anchorFrozenAt') IS NOT json_extract(OLD.json, '$.anchorFrozenAt')
+      OR json_extract(NEW.json, '$.anchorFreeze.loanApprovedAt') IS NOT json_extract(OLD.json, '$.anchorFreeze.loanApprovedAt')
+      OR json_extract(NEW.json, '$.anchorFreeze.lotPurchasedAt') IS NOT json_extract(OLD.json, '$.anchorFreeze.lotPurchasedAt'))
+  BEGIN SELECT RAISE(ABORT, 'The anchor is frozen forever: changes go through a variance PO'); END;
 
 CREATE TABLE IF NOT EXISTS home_intakes (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL, updated_at TEXT NOT NULL);
 
@@ -353,6 +391,50 @@ CREATE TABLE IF NOT EXISTS brain_observations (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, area TEXT, payload_json TEXT NOT NULL, month TEXT NOT NULL
 );
 
+-- The Brain's team (ported from the v7.1 package, Dec 1 2026 integration): agent runs,
+-- findings, lessons, simulations, settings. A person accepts or dismisses a finding;
+-- nothing an agent writes changes a price, a rule, a draw or a stage.
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT,
+  status TEXT NOT NULL CHECK (status IN ('running','ok','error')), summary TEXT, findings INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS agent_runs_agent ON agent_runs(agent, started_at);
+CREATE TABLE IF NOT EXISTS agent_findings (
+  id TEXT PRIMARY KEY, agent TEXT NOT NULL, kind TEXT NOT NULL, severity TEXT NOT NULL CHECK (severity IN ('info','warn','block')),
+  subject TEXT NOT NULL, detail_json TEXT NOT NULL, signature TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open','accepted','dismissed')), resolved_by TEXT, resolution TEXT,
+  created_at TEXT NOT NULL, resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS agent_findings_open ON agent_findings(status, signature);
+CREATE TRIGGER IF NOT EXISTS agent_findings_kept BEFORE DELETE ON agent_findings
+  BEGIN SELECT RAISE(ABORT, 'Findings are kept: resolve them, never delete'); END;
+CREATE TRIGGER IF NOT EXISTS agent_findings_closed BEFORE UPDATE ON agent_findings
+  WHEN OLD.status <> 'open' OR NEW.detail_json <> OLD.detail_json OR NEW.signature <> OLD.signature
+    OR (NEW.status <> 'open' AND (NEW.resolved_by IS NULL OR trim(NEW.resolved_by) = '' OR NEW.resolution IS NULL OR trim(NEW.resolution) = ''))
+  BEGIN SELECT RAISE(ABORT, 'A finding is closed once by a named person with a reason'); END;
+-- What the Brain has learned: every recurring mistake, by signature.
+CREATE TABLE IF NOT EXISTS brain_lessons (
+  signature TEXT PRIMARY KEY, kind TEXT NOT NULL, count INTEGER NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+  example_json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('open','fixed')), fixed_by TEXT, fixed_note TEXT
+);
+-- Every end-to-end simulation: one synthetic lot through the whole platform, its file kept.
+CREATE TABLE IF NOT EXISTS sim_runs (
+  id TEXT PRIMARY KEY, seed INTEGER NOT NULL, scenario_json TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT NOT NULL,
+  steps INTEGER NOT NULL, passed INTEGER NOT NULL, failed INTEGER NOT NULL, file TEXT NOT NULL, failures_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS land_rule_watch (
+  rule_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK (status IN ('ok','changed','unreachable')), checked_at TEXT NOT NULL, detail TEXT
+);
+CREATE TABLE IF NOT EXISTS brain_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL);
+
+-- 38. The Issues Box (ported from the v7.1 package, Dec 1 2026 integration; gated OFF for
+-- the public by module 38 itself — admin + builder owners only, CP_ISSUES_BOX=public opens it).
+CREATE TABLE IF NOT EXISTS issues (id TEXT PRIMARY KEY, tenant_id TEXT, project_id TEXT, reporter_account_id TEXT, reporter_role TEXT NOT NULL, module TEXT NOT NULL, category TEXT NOT NULL,
+  severity TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('NEW','TRIAGED','FIXING','RESOLVED','ESCALATED')), title TEXT NOT NULL, detail TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS issue_resolutions (id INTEGER PRIMARY KEY AUTOINCREMENT, issue_id TEXT NOT NULL, module TEXT NOT NULL, category TEXT NOT NULL, severity TEXT NOT NULL,
+  resolution TEXT NOT NULL, resolved_by TEXT NOT NULL, reporter_role TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS issue_resolutions_append_only BEFORE UPDATE ON issue_resolutions BEGIN SELECT RAISE(ABORT, 'The resolution log is append-only'); END;
+
 -- 39. Smart Lend (gated off). No table holds loan funds — by design.
 CREATE TABLE IF NOT EXISTS lend_lenders (tenant_id TEXT PRIMARY KEY, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('APPLIED','UNDER_REVIEW','APPROVED_TEST','ACTIVE','SUSPENDED')), created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS lend_products (id TEXT PRIMARY KEY, lender_tenant_id TEXT NOT NULL, json TEXT NOT NULL, published INTEGER NOT NULL, created_at TEXT NOT NULL);
@@ -373,6 +455,15 @@ CREATE TABLE IF NOT EXISTS lend_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at 
   officer TEXT, reason TEXT, CHECK (officer IS NULL OR (reason IS NOT NULL AND length(trim(reason)) > 0)));
 CREATE TRIGGER IF NOT EXISTS lend_audit_append_only BEFORE UPDATE ON lend_audit BEGIN SELECT RAISE(ABORT, 'The lender audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS lend_audit_no_delete BEFORE DELETE ON lend_audit BEGIN SELECT RAISE(ABORT, 'The lender audit log is append-only'); END;
+-- A line paid up front can never be drawn again — enforced at the database level
+-- (ported verbatim from the v7.1 package, Dec 1 2026 integration). Any UPDATE to a loan
+-- whose drawn-by-line would exceed budget minus prepaid on any line is refused, app bug or not.
+-- Where a line carries no prepaid amount, the same check caps drawn at the line's budget.
+CREATE TRIGGER IF NOT EXISTS prepaid_never_drawn BEFORE UPDATE ON lend_loans
+  WHEN EXISTS (SELECT 1 FROM json_each(NEW.json, '$.drawnByLine') d
+    WHERE d.value > 0 AND d.value > COALESCE(json_extract(NEW.json, '$.budget."' || d.key || '"'), 0)
+      - COALESCE(json_extract(NEW.json, '$.prepaidByLine."' || d.key || '"'), 0))
+  BEGIN SELECT RAISE(ABORT, 'A line paid up front cannot be drawn again: drawn would exceed budget minus prepaid'); END;
 `;
 
 export function openDb(path: string): DB {

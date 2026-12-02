@@ -111,6 +111,30 @@ export function pickSource(db: DB, layer: Layer, state: string, county: string, 
 
 export function markVerified(db: DB, id: string) { run(db, 'UPDATE land_sources SET verified_at = ? WHERE id = ?', now(), id); }
 
+// ---------- Cited rule packs: status + the recheck flag (ported from the v7.1 package,
+// Dec 1 2026 integration). "verified" is reserved for rule packs a person signed off.
+// The Brain's code watcher re-reads the cited page; when the quoted text has changed
+// since sign-off, rulesStatus carries recheck: true — a reviewer must re-check before
+// anyone relies on those numbers.
+export interface RulesStatus {
+  status: 'verified' | 'draft' | 'none'; municipalityId: string | null; code: string | null;
+  citation: string | null; note: string; recheck?: boolean;
+}
+
+export function rulesStatus(db: DB, municipalityId: string | null, code: string | null): RulesStatus {
+  if (!municipalityId || !code) return { status: 'none', municipalityId, code, citation: null, note: !municipalityId ? 'Jurisdiction not known — no rules can apply' : 'No zoning code at this parcel yet' };
+  const live = one(db, 'SELECT source FROM zoning_districts WHERE municipality_id = ? AND code = ?', municipalityId, code);
+  if (live) {
+    // The code watcher re-reads the cited page: if the quoted text changed, a reviewer must re-check.
+    const w = one(db, "SELECT w.status, w.checked_at FROM land_rule_watch w JOIN land_rules r ON r.id = w.rule_id WHERE r.municipality_id = ? AND r.code = ? AND r.status = 'verified'", municipalityId, code);
+    if (w?.status === 'changed') return { status: 'verified', municipalityId, code, citation: live.source, recheck: true, note: `The cited code text changed since sign-off (seen ${w.checked_at.slice(0, 10)}) — a reviewer must re-check before relying on these numbers` };
+    return { status: 'verified', municipalityId, code, citation: live.source, note: 'Setbacks, height and coverage come from a cited, verified rule pack' };
+  }
+  const draft = one(db, "SELECT citation_url FROM land_rules WHERE municipality_id = ? AND code = ? AND status = 'draft' ORDER BY proposed_at DESC LIMIT 1", municipalityId, code);
+  if (draft) return { status: 'draft', municipalityId, code, citation: draft.citation_url, note: 'A rule pack is waiting for a reviewer — not used until signed off' };
+  return { status: 'none', municipalityId, code, citation: null, note: 'No source: rules for this district are not encoded yet — read the local code' };
+}
+
 // What we can answer for a place, layer by layer — the coverage map for expansion.
 export function coverage(db: DB, state: string, county: string, municipality: string | null) {
   return LAYERS.map((layer) => {

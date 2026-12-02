@@ -183,8 +183,19 @@ function render() {
   const body = { welcome: welcomeView, design: designView, prices: pricesView, office: officeView, build: buildView, cfo: cfoView, homes: homesView, warranty: warrantyView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView, intake: intakeView }[S.tab]();
   $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
     <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><button type="button" data-tab="welcome" ${S.tab === 'welcome' ? 'aria-current="page"' : ''}><img class="tabthumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</button>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'lender' ? '<img class="tabthumb" src="/assets/tab-lending.jpg" alt="">' : ''}${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
-    ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}`;
+    ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}${S.me?.issuesBox ? issueBox() : ''}`;
   if (S.tab === 'design') drawSite();
+}
+
+// ---------- Issues Box (every tab; visible only where /me says issuesBox — module 38
+// enforces the same rule server-side: admin + builder owners, or CP_ISSUES_BOX=public) ----------
+const TAB_MODULE = { welcome: 'platform', intake: 'platform', design: 'design', prices: 'accounting', office: 'build', build: 'build', cfo: 'accounting', lender: 'lender', loans: 'lender', pipeline: 'lender', draws: 'lender', portfolio: 'lender', products: 'lender', homes: 'warranty', warranty: 'warranty', vendor: 'platform' };
+function issueBox() {
+  return `<details class="wrap" style="display:block;padding:0 max(4vw,16px) 28px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Report a problem</summary>
+  <p class="cap">Tell us what went wrong, in your own words. Our fixer reads every note — it fixes what it safely can and sends the rest to a person.</p>
+  <label for="is-title">What happened?</label><input id="is-title" maxlength="140">
+  <label for="is-detail" style="margin-top:8px">Details</label><textarea id="is-detail" rows="3" style="width:100%;font:16px system-ui;padding:8px;border-radius:8px;border:1.5px solid var(--line)"></textarea>
+  <p class="row" style="margin-top:8px"><button class="pri" type="button" id="issueBtn">Send</button></p></details>`;
 }
 
 // ---------- Welcome Hub: the /app home — orientation, the journey, start here ----------
@@ -1010,6 +1021,13 @@ document.addEventListener('click', async (ev) => {
       return boot();
     }
     if (b.id === 'logout') { key = ''; try { sessionStorage.removeItem('cph_key'); } catch {} location.reload(); return; }
+    if (b.id === 'issueBtn') {
+      const title = $('is-title').value.trim(), detail = $('is-detail').value.trim();
+      if (!title || !detail) { S.msg = 'Say what happened and add a detail or two.'; return render(); }
+      const r = await api('POST', '/issues', { title, detail, module: TAB_MODULE[S.tab] || 'platform', projectId: S.tab === 'design' && S.project ? S.project.id : undefined });
+      S.msg = r.status === 'RESOLVED' ? `Fixed: ${r.resolution}` : r.status === 'ESCALATED' ? `Sent to ${r.escalatedTo} — a person will follow up.` : 'Thanks — it’s in the box and a person will look at it.';
+      return render();
+    }
     if (b.dataset.tab) {
       S.tab = b.dataset.tab;
       if (S.tab === 'prices') { S.prices = null; render(); const [plans, lib] = await Promise.all([api('GET', '/plans'), api('GET', '/library')]); S.prices = { plans, lib }; }
