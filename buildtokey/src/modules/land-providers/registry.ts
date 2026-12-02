@@ -48,6 +48,7 @@ export interface LandIntel {
   state: string; county: string;
   parcelId: string; address: string; mailingCity: string | null;
   lotAreaSqFt: number | null; lotWidthFt: number | null; lotDepthFt: number | null; centroid: { lon: number; lat: number } | null;
+  parcelRing?: number[][] | null;         // the parcel polygon's outer ring ([lon,lat], WGS84) as returned by the parcel source, thinned for display; null when the source returned no geometry. Area/dims are always computed from the FULL ring — this field is for drawing the parcel, never for measuring it.
   municipalityId: string | null;          // from the jurisdiction layer; null = a person must pick
   zoningCode: string | null; zoningSourceMunicipality: string | null; zoningAllowsSingleFamilyHint: boolean | null;
   futureLandUse: string | null;
@@ -159,6 +160,18 @@ export function polygonAreaSqFt(ring: number[][]): number {
   let a = 0;
   for (let i = 0; i + 1 < ring.length; i++) a += ring[i][0] * kx * (ring[i + 1][1] * ky) - ring[i + 1][0] * kx * (ring[i][1] * ky);
   return Math.abs(a) / 2;
+}
+// Display thinning for the parcel ring: county polygons can carry thousands
+// of vertices; the map only needs the shape. Stride-sample to at most `max`
+// points, always keeping the closing point so the ring stays closed. The
+// full ring is what area/dims are computed from — this is never measured.
+export function thinRing(ring: number[][], max = 1000): number[][] {
+  if (ring.length <= max) return ring;
+  const step = Math.ceil(ring.length / max);
+  const out = ring.filter((_, i) => i % step === 0);
+  const last = ring[ring.length - 1];
+  if (out[out.length - 1] !== last) out.push(last);
+  return out;
 }
 function bboxFt(ring: number[][]) {
   const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
@@ -396,6 +409,7 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
     parcelId: String(a[idF!] ?? ''), address: String(a[addrF!] ?? ''), mailingCity: cityF ? (a[cityF] ?? null) : null,
     lotAreaSqFt: ring?.length ? Math.round(polygonAreaSqFt(ring)) : (areaF && typeof a[areaF] === 'number' ? a[areaF] : null),
     lotWidthFt: dims ? Math.round(dims.w) : null, lotDepthFt: dims ? Math.round(dims.d) : null, centroid: pt,
+    parcelRing: ring?.length ? thinRing(ring) : null,
     municipalityId: municipality,
     zoningCode, zoningSourceMunicipality: zoningSrc?.municipality ?? null,
     zoningAllowsSingleFamilyHint: singleFamilyHint(zoningCode, zoningSrc?.config.singleFamilyPrefixes),

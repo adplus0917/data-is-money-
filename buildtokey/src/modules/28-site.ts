@@ -305,27 +305,141 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
   // says "no source" — never a guess.
   // Smart Land Phase 0 (Dec 1 2026): the form lives INSIDE the Land hero, so
   // the search is on the first phone screen instead of ~800px down the page.
-  const parcelCheck = `<div class="hero-check" id="check"><h2>Check a parcel</h2><p>Enter a street address <strong>or</strong> a folio / parcel number — full or partial. The check runs against the county’s own records and the cited municipal rule packs, and returns the property’s full picture: zoning, setbacks, flood, buildable area, and what can really be built there. The live check covers every Florida county for the parcel itself — the county property appraisers’ own records, with Hillsborough and Pasco wired to the appraiser directly and the Florida Department of Revenue’s statewide cadastral covering the rest — and FEMA flood zones nationwide. Zoning and the cited rule packs are loaded county by county and city by city, and say so where they are not in yet.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="15507 Furlong Circle — or folio 002692…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Every fact names its source. Where no source exists yet, the report says “no source” — we never guess a rule.</p><div id="pcOut" class="pc-out" hidden></div></div>`;
+  const parcelCheck = `<div class="hero-check" id="check"><h2>Check a parcel</h2><p>Enter a street address <strong>or</strong> a folio / parcel number — full or partial. The check runs against the county’s own records and the cited municipal rule packs, and returns the property’s full picture: zoning, setbacks, flood, buildable area, and what can really be built there. The live check covers every Florida county for the parcel itself — the county property appraisers’ own records, with Hillsborough and Pasco wired to the appraiser directly and the Florida Department of Revenue’s statewide cadastral covering the rest — and FEMA flood zones nationwide. Zoning and the cited rule packs are loaded county by county and city by city, and say so where they are not in yet.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="15507 Furlong Circle — or folio 002692…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Every fact names its source. Where no source exists yet, the report says “no source” — we never guess a rule.</p></div><div id="pcOut" class="pc-out" hidden></div>`;
+  // Smart Land map-layout styles ride ONLY on /land (injected with
+  // parcelScript below) — the shared stylesheet stays byte-identical so the
+  // locked public home page (Gate 4) does not move.
+  const landMapStyle = `<style>.pc-out.wide{max-width:1360px}
+.sl-wrap{display:grid;grid-template-columns:250px minmax(0,1fr) 410px;gap:18px;align-items:start}
+.sl-layers{background:#fbfdfc;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.sl-layers h4{margin:0 0 6px;color:var(--teal);font-size:14px;text-transform:uppercase;letter-spacing:.06em}
+.sl-layer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.sl-layer .sl-name{font-weight:600;font-size:14.5px;line-height:1.3}
+.sl-layer .sl-val{display:block;font-weight:500;color:var(--mute);font-size:12.5px}
+.sl-layer input{width:19px;height:19px;accent-color:var(--teal);flex:0 0 auto;cursor:pointer}
+.sl-nosrc{font-size:12px;font-weight:700;color:#9a6a12;white-space:nowrap}
+.sl-note{color:var(--mute);font-size:12.5px;line-height:1.45;margin:12px 0 0}
+.sl-mapbox{min-width:0}
+.sl-mapbox svg{width:100%;height:auto;display:block;background:#edf3f0;border:1px solid var(--line);border-radius:12px}
+.sl-nomap{border:1.5px dashed var(--line);border-radius:12px;padding:22px;color:var(--mute);background:#fbfdfc;font-size:15px;line-height:1.5}
+.sl-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sl-chip{background:#eef7f2;border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:13px;font-weight:600;color:var(--teal)}
+.sl-cap{color:var(--mute);font-size:12.5px;margin:8px 0 0}
+.sl-card{min-width:0}
+@media (max-width:1180px){.sl-wrap{grid-template-columns:215px minmax(0,1fr) 340px}}
+@media (max-width:920px){.sl-wrap{grid-template-columns:1fr}}</style>`;
   const parcelScript = `<script>
 {const form=document.getElementById('pcForm'),input=document.getElementById('pcInput'),out=document.getElementById('pcOut');
 const el=(tag,text,cls)=>{const d=document.createElement(tag);if(text!=null)d.textContent=text;if(cls)d.className=cls;return d;};
+const NS='http://www.w3.org/2000/svg';
+const sel=(tag,attrs)=>{const d=document.createElementNS(NS,tag);for(const k in attrs)d.setAttribute(k,attrs[k]);return d;};
+// Zoning fill colors by district family. The color names THIS parcel's
+// district only — neighboring parcels are never drawn (no source has them).
+const zColor=(code)=>{const c=String(code||'').toUpperCase();
+  if(/^A(G|R|-)/.test(c))return '#8fbf6f';
+  if(c==='PD')return '#5aa7a0';
+  if(/^RM/.test(c))return '#f0a24a';
+  if(/^RS|^RE|^R[0-9]|^R-/.test(c))return '#58b368';
+  if(/^C|^OP|^O-/.test(c))return '#e0655f';
+  if(/^IG|^M-|^LI|^HI|^IND/.test(c))return '#9a86c8';
+  return '#7fb3c8';};
+// Layers that start ON in the panel; the rest start off and add their chip
+// when switched on. A layer with no source never gets a toggle at all.
+const ONBY={zoning:1,flood:1,future_land_use:1,rules:1};
+const drawMap=(j,states,box)=>{
+  const m=j.map||{};
+  const ring=m.geometry&&m.geometry.coordinates&&m.geometry.coordinates[0];
+  const chips=el('div',null,'sl-chips');
+  for(const ly of (m.layers||[])){if(states[ly.key]&&ly.state==='data'&&ly.value)chips.appendChild(el('span',ly.label+': '+ly.value,'sl-chip'));}
+  if(!ring){
+    const nm=el('div',null,'sl-nomap');
+    nm.appendChild(el('p','The source for this parcel did not return an outline, so no map is drawn — the site card is the county’s full record for this parcel.'));
+    if(m.center)nm.appendChild(el('p','Parcel center: '+Number(m.center.lat).toFixed(5)+', '+Number(m.center.lon).toFixed(5)));
+    box.appendChild(nm);box.appendChild(chips);return;
+  }
+  const W=680,H=540,PAD=44;
+  const latC=ring.reduce((s,p)=>s+p[1],0)/ring.length;
+  const kx=Math.cos(latC*Math.PI/180);
+  let mnx=1e18,mxx=-1e18,mny=1e18,mxy=-1e18;
+  for(const p of ring){const x=p[0]*kx,y=p[1];if(x<mnx)mnx=x;if(x>mxx)mxx=x;if(y<mny)mny=y;if(y>mxy)mxy=y;}
+  const sc=Math.min((W-2*PAD)/((mxx-mnx)||1e-9),(H-2*PAD)/((mxy-mny)||1e-9));
+  const ox=(W-(mxx-mnx)*sc)/2,oy=(H-(mxy-mny)*sc)/2;
+  const X=(lon)=>ox+(lon*kx-mnx)*sc, Y=(lat)=>H-(oy+(lat-mny)*sc);
+  const svg=sel('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Map of the checked parcel'});
+  for(let gx=PAD;gx<W-PAD/2;gx+=34)svg.appendChild(sel('line',{x1:gx,y1:8,x2:gx,y2:H-8,stroke:'#dde8e2','stroke-width':1}));
+  for(let gy=PAD;gy<H-PAD/2;gy+=34)svg.appendChild(sel('line',{x1:8,y1:gy,x2:W-8,y2:gy,stroke:'#dde8e2','stroke-width':1}));
+  const defs=sel('defs');const pat=sel('pattern',{id:'slHatch',width:7,height:7,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'});
+  pat.appendChild(sel('rect',{width:7,height:7,fill:'rgba(29,111,184,0.10)'}));
+  pat.appendChild(sel('line',{x1:0,y1:0,x2:0,y2:7,stroke:'#1d6fb8','stroke-width':2}));
+  defs.appendChild(pat);svg.appendChild(defs);
+  const d=ring.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(' ')+' Z';
+  svg.appendChild(sel('path',{d,fill:states.zoning&&m.zoningCode?zColor(m.zoningCode):'#0e7c86','fill-opacity':states.zoning?0.42:0.22,stroke:'#0e2f36','stroke-width':2.5,'stroke-linejoin':'round'}));
+  if(states.flood&&m.floodZone){
+    if(m.floodHighRisk)svg.appendChild(sel('path',{d,fill:'url(#slHatch)',stroke:'#1d6fb8','stroke-width':2,'stroke-linejoin':'round'}));
+    else svg.appendChild(sel('path',{d,fill:'none',stroke:'#1d6fb8','stroke-width':1.5,'stroke-dasharray':'6 4','stroke-linejoin':'round'}));
+  }
+  if(states.rules&&m.buildable){
+    const b=m.buildable;
+    const dLon=b.buildableWidthFt/(365220*kx),dLat=b.buildableDepthFt/364320;
+    const clon=ring.reduce((s,p)=>s+p[0],0)/ring.length;
+    const x1=X(clon-dLon/2),x2=X(clon+dLon/2),y1=Y(latC+dLat/2),y2=Y(latC-dLat/2);
+    svg.appendChild(sel('rect',{x:x1.toFixed(1),y:y1.toFixed(1),width:(x2-x1).toFixed(1),height:(y2-y1).toFixed(1),fill:'rgba(224,168,60,0.15)',stroke:'#b57f14','stroke-width':1.8,'stroke-dasharray':'7 4'}));
+    const t=sel('text',{x:((x1+x2)/2).toFixed(1),y:(y1-7).toFixed(1),'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#8a5f0c'});
+    t.textContent='Buildable ≈ '+b.buildableWidthFt+' × '+b.buildableDepthFt+' ft (schematic)';svg.appendChild(t);
+  }
+  if(m.center)svg.appendChild(sel('circle',{cx:X(m.center.lon).toFixed(1),cy:Y(m.center.lat).toFixed(1),r:4.5,fill:'#e0a83c',stroke:'#fff','stroke-width':1.5}));
+  if(states.zoning&&m.zoningCode&&m.center){const t=sel('text',{x:X(m.center.lon).toFixed(1),y:(Y(m.center.lat)+22).toFixed(1),'text-anchor':'middle','font-size':14,'font-weight':700,fill:'#0e2f36'});t.textContent=m.zoningCode;svg.appendChild(t);}
+  const na=sel('g');na.appendChild(sel('line',{x1:W-30,y1:44,x2:W-30,y2:18,stroke:'#0e2f36','stroke-width':2}));
+  na.appendChild(sel('path',{d:'M '+(W-36)+' 20 L '+(W-30)+' 8 L '+(W-24)+' 20 Z',fill:'#0e2f36'}));
+  const nt=sel('text',{x:W-30,y:60,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#0e2f36'});nt.textContent='N';na.appendChild(nt);svg.appendChild(na);
+  const pxPerFt=sc/(365220*kx);let sft=10;for(const f of [500,200,100,50,20,10]){if(f*pxPerFt<=150){sft=f;break;}}
+  const sw=sft*pxPerFt,sx0=16,sy0=H-18;
+  svg.appendChild(sel('line',{x1:sx0,y1:sy0,x2:(sx0+sw).toFixed(1),y2:sy0,stroke:'#0e2f36','stroke-width':3}));
+  const st=sel('text',{x:(sx0+sw+7).toFixed(1),y:sy0+4,'font-size':12.5,fill:'#0e2f36'});st.textContent=sft+' ft';svg.appendChild(st);
+  box.appendChild(svg);
+  box.appendChild(chips);
+  const folioFact=(j.facts||[]).find((f)=>f.label==='Parcel (folio)');
+  box.appendChild(el('p','Parcel outline from '+(folioFact&&folioFact.source?folioFact.source:'the county record')+'. Only this parcel is drawn — neighboring parcels are not shown, because no source returns them here.','sl-cap'));
+};
 const render=(j)=>{
-  out.hidden=false;out.textContent='';
+  out.hidden=false;out.textContent='';out.classList.remove('wide');
   if(j.candidates){out.appendChild(el('p',j.message||'More than one parcel matches — pick yours:','pc-msg'));
     const list=el('div',null,'pc-cands');
     for(const cd of j.candidates){const b=el('button',cd.folio+' — '+cd.address,'btn pc-cand');b.type='button';b.addEventListener('click',()=>{input.value=cd.folio;form.requestSubmit();});list.appendChild(b);}
     out.appendChild(list);return;}
   if(!j.parcel){out.appendChild(el('p',j.message||'No result came back for that check — try again.','pc-msg'));return;}
-  const head=el('div',null,'pc-head');head.appendChild(el('h3',j.parcel.address||j.parcel.folio));head.appendChild(el('p','Folio '+j.parcel.folio+' · checked '+new Date(j.fetchedAt).toLocaleString(),'pc-meta'));if(j.coverageTier)head.appendChild(el('p','Coverage Tier '+j.coverageTier+(j.smartLand&&j.smartLand.tier==='A'?' — verified rule pack, every number cited':''),'pc-tier'));out.appendChild(head);
+  out.classList.add('wide');
+  const wrap=el('div',null,'sl-wrap');
+  const states={};
+  const drawRef={fn:()=>{}};
+  const panel=el('aside',null,'sl-layers');panel.appendChild(el('h4','Layers'));
+  for(const ly of (j.map&&j.map.layers)||[]){
+    states[ly.key]=ly.state==='data'&&!!ONBY[ly.key];
+    const row=el('div',null,'sl-layer');
+    const nm=el('span',null,'sl-name');nm.appendChild(document.createTextNode(ly.label));
+    if(ly.value)nm.appendChild(el('span',ly.value,'sl-val'));
+    row.appendChild(nm);
+    if(ly.state==='data'){const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!states[ly.key];cb.setAttribute('aria-label',ly.label+' layer');cb.addEventListener('change',()=>{states[ly.key]=cb.checked;drawRef.fn();});row.appendChild(cb);}
+    else row.appendChild(el('span','No source','sl-nosrc'));
+    panel.appendChild(row);}
+  panel.appendChild(el('p','Every layer shows its real state. A layer with no loaded source says “no source” — it is never drawn as a guess.','sl-note'));
+  wrap.appendChild(panel);
+  const mapbox=el('div',null,'sl-mapbox');wrap.appendChild(mapbox);
+  const card=el('div',null,'sl-card');
+  const head=el('div',null,'pc-head');head.appendChild(el('h3',j.parcel.address||j.parcel.folio));head.appendChild(el('p','Folio '+j.parcel.folio+' · checked '+new Date(j.fetchedAt).toLocaleString(),'pc-meta'));if(j.coverageTier)head.appendChild(el('p','Coverage Tier '+j.coverageTier+(j.smartLand&&j.smartLand.tier==='A'?' — verified rule pack, every number cited':''),'pc-tier'));card.appendChild(head);
   const table=el('div',null,'pc-facts');
   for(const f of j.facts){const row=el('div',null,'pc-row');row.appendChild(el('span',f.label,'pc-label'));
     if(f.value!=null){row.appendChild(el('span',f.value,'pc-value'));if(f.source)row.appendChild(el('span',f.source,'pc-src'));}
     else{row.appendChild(el('span','No source','pc-nosrc'));if(f.note)row.appendChild(el('span',f.note,'pc-src'));}
     table.appendChild(row);}
-  out.appendChild(table);
-  if(j.verdict&&j.verdict.length){const v=el('div',null,'pc-verdict');v.appendChild(el('h4','The verdict'));const ul=el('ul');for(const line of j.verdict)ul.appendChild(el('li',line));v.appendChild(ul);out.appendChild(v);}
+  card.appendChild(table);
+  if(j.verdict&&j.verdict.length){const v=el('div',null,'pc-verdict');v.appendChild(el('h4','The verdict'));const ul=el('ul');for(const line of j.verdict)ul.appendChild(el('li',line));v.appendChild(ul);card.appendChild(v);}
+  wrap.appendChild(card);
+  out.appendChild(wrap);
+  drawRef.fn=()=>{mapbox.textContent='';drawMap(j,states,mapbox);};
+  drawRef.fn();
 };
-form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;out.hidden=false;out.textContent='Checking the county records…';
+form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;out.hidden=false;out.classList.remove('wide');out.textContent='Checking the county records…';
   try{const r=await fetch('/api/v1/public/parcel-check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:q})});const j=await r.json();
     if(!r.ok){out.textContent='';out.appendChild(el('p',j.error||'Something went wrong — try again.','pc-msg'));}
     else render(j);
@@ -541,7 +655,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 </style></head>
 <body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to key. One transparency platform.</small></a>${util}</div>${nav}</header>${body}
 <footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to key. One transparency platform.</footer>
-${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? parcelScript : ''}${priv ? '' : chatWidget}</body></html>`;
+${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? landMapStyle + parcelScript : ''}${priv ? '' : chatWidget}</body></html>`;
 }
 
 // ---------- Public parcel check: the Land front door ----------
@@ -691,10 +805,41 @@ export function parcelReport(db: any, intel: LandIntel) {
   if (intel.floodZone && /^(A|AE|AH|AO|V|VE)/.test(intel.floodZone)) verdict.push(`Flood zone ${intel.floodZone} is a high-risk zone — plan on flood insurance${intel.baseFloodElevationFt ? ` and a finished floor above ${intel.baseFloodElevationFt} ft elevation` : ''}.`);
   else if (intel.floodZone) verdict.push(`Flood zone ${intel.floodZone}: not a high-risk flood zone.`);
 
+  // Smart Land map layout (Miguel, Dec 2 2026 — "map it like that", modeled
+  // on LandTech's product page): the same check, presented map-first. The
+  // map payload carries ONLY what the sources actually returned: the
+  // parcel's own polygon (the same county/FDOR geometry the lot size is
+  // computed from), each layer's point answer, and the buildable envelope
+  // the encoded rules produced. A layer with no loaded source is listed as
+  // 'no_source' so the layer panel shows it unavailable — never a drawn
+  // guess, and neighboring parcels are never drawn (no source returns them).
+  const setbacksFact = facts.find((f) => f.label === 'Setbacks');
+  const floodL2 = layer('flood');
+  const mapLayers: Array<{ key: string; label: string; state: 'data' | 'no_source'; value: string | null; source: string | null }> = [
+    { key: 'zoning', label: 'Zoning', state: intel.zoningCode ? 'data' : 'no_source', value: intel.zoningCode, source: layer('zoning')?.source ?? null },
+    { key: 'future_land_use', label: 'Future land use', state: intel.futureLandUse ? 'data' : 'no_source', value: intel.futureLandUse, source: layer('future_land_use')?.source ?? null },
+    { key: 'flood', label: 'Flood zone', state: intel.floodZone || floodL2?.status === 'found' || floodL2?.status === 'none_at_point' ? 'data' : 'no_source', value: intel.floodZone ?? (floodL2?.status === 'none_at_point' ? 'Outside the mapped flood hazard area' : null), source: floodL2?.source ?? null },
+    // Wetland PRESENCE on this parcel has no loaded source — the cited
+    // buffer rules live in the facts above; presence stays "no source".
+    { key: 'wetlands', label: 'Wetlands', state: 'no_source', value: null, source: null },
+    { key: 'water', label: 'Water', state: util?.waterMain || intel.water === 'public' ? 'data' : 'no_source', value: util?.waterMain ? `Nearest main ≈ ${num(util.waterMain.distanceFt)} ft away` : intel.water === 'public' ? 'Public water service area' : null, source: util?.waterMain?.source ?? layer('water_service')?.source ?? null },
+    { key: 'sewer', label: 'Sewer', state: util?.sewerMain || intel.sewer === 'public' ? 'data' : 'no_source', value: util?.sewerMain ? `Nearest main ≈ ${num(util.sewerMain.distanceFt)} ft away` : intel.sewer === 'public' ? 'Public sewer service area' : null, source: util?.sewerMain?.source ?? layer('sewer_service')?.source ?? null },
+    { key: 'rules', label: 'District rules & envelope', state: setbacksFact?.value ? 'data' : 'no_source', value: setbacksFact?.value ?? null, source: setbacksFact?.source ?? null },
+    { key: 'code_enforcement', label: 'Code enforcement', state: intel.codeEnforcementOpenCases != null ? 'data' : 'no_source', value: intel.codeEnforcementOpenCases != null ? `${intel.codeEnforcementOpenCases} open case${intel.codeEnforcementOpenCases === 1 ? '' : 's'}` : null, source: layer('code_enforcement')?.source ?? null },
+  ];
+  const map = {
+    geometry: intel.parcelRing?.length ? { type: 'Polygon', coordinates: [intel.parcelRing] } : null,
+    center: intel.centroid,
+    zoningCode: intel.zoningCode, futureLandUse: intel.futureLandUse,
+    floodZone: intel.floodZone, floodHighRisk: !!intel.floodZone && /^(A|AE|AH|AO|V|VE)/.test(intel.floodZone),
+    buildable,
+    layers: mapLayers,
+  };
+
   return {
     found: true,
     parcel: { folio: intel.parcelId, address: fullAddress(intel), municipalityId: intel.municipalityId },
-    facts, buildable, verdict,
+    facts, buildable, verdict, map,
     // Smart Land Phase 0 additions — the existing contract above is unchanged.
     coverageTier: smart?.tier ?? (intel.zoningCode ? 'C' : 'D'),
     smartLand: smart ? {

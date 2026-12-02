@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.ts';
-import { setLandFetch, type LandIntel } from '../src/modules/land-providers/registry.ts';
+import { setLandFetch, thinRing, type LandIntel } from '../src/modules/land-providers/registry.ts';
 import { parcelReport } from '../src/modules/28-site.ts';
 import { evaluateForParcel, evaluatePack, findDistrict, loadRulePacks } from '../src/modules/smartland/engine.ts';
 
@@ -103,6 +103,15 @@ const furlongIntel: LandIntel = {
   layers: [], completeness: { found: 3, of: 8, missing: [] }, fetchedAt: new Date().toISOString(),
 };
 
+test('thinRing: caps vertices for display, keeps the ring closed', () => {
+  const big = Array.from({ length: 5000 }, (_, i) => [i, i * 2]);
+  const t = thinRing(big, 100);
+  assert.ok(t.length <= 101, 'thinned to the cap');
+  assert.deepEqual(t[t.length - 1], big[big.length - 1], 'closing point kept');
+  const small = [[0, 0], [1, 0], [1, 1], [0, 0]];
+  assert.deepEqual(thinRing(small), small, 'small rings pass through untouched');
+});
+
 test('parcelReport: contract kept, tier + cited facts gained', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cph-sl-'));
   const a = createApp({ dbPath: join(dir, 'db'), blobDir: join(dir, 'b'), adminKey: 'test-admin-key-0123456789' });
@@ -121,6 +130,14 @@ test('parcelReport: contract kept, tier + cited facts gained', () => {
   assert.ok(!JSON.stringify(rep).toLowerCase().includes('unbuildable'));
   const cov = rep.facts.find((x: any) => x.label === 'Lot coverage (building)');
   assert.equal(cov.value, null, 'AR coverage stays no-source');
+  // Map payload: this intel carries no parcel ring, so no geometry is
+  // offered — and every layer still reports its real state.
+  assert.equal(rep.map.geometry, null);
+  const ml = Object.fromEntries(rep.map.layers.map((l: any) => [l.key, l]));
+  assert.equal(ml.zoning.state, 'data'); assert.equal(ml.zoning.value, 'AR');
+  assert.equal(ml.flood.state, 'data'); assert.equal(ml.flood.value, 'X');
+  assert.equal(ml.wetlands.state, 'no_source', 'wetland presence is never faked');
+  assert.equal(ml.rules.state, 'data', 'cited AR setbacks make the rules layer real');
   a.server.close();
 });
 
@@ -174,6 +191,13 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     assert.equal(byAddress.status, 201, JSON.stringify(byAddress.json));
     assert.equal(byAddress.json.coverageTier, 'A');
     assert.equal(byAddress.json.parcel.folio, '0026923068');
+    // The map payload rides along: the county's own polygon for the parcel
+    // (the faked parcel service returns RING) and per-layer real states.
+    assert.equal(byAddress.json.map.geometry.type, 'Polygon');
+    assert.deepEqual(byAddress.json.map.geometry.coordinates[0], RING);
+    const bml = Object.fromEntries(byAddress.json.map.layers.map((l: any) => [l.key, l]));
+    assert.equal(bml.zoning.state, 'data');
+    assert.equal(bml.wetlands.state, 'no_source');
     const byFolio = await check('0026923068');
     assert.equal(byFolio.status, 201);
     assert.equal(byFolio.json.coverageTier, 'A');
@@ -189,6 +213,7 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     assert.ok(formAt < land.indexOf('Everything in Smart Land'), 'form sits in the hero, above the catalog sections');
     assert.ok(/nav\.tabs\{flex-wrap:nowrap;overflow-x:auto/.test(land), 'D1 scrollable tab strip shipped');
     assert.ok(/\.pc-form\{flex-direction:column/.test(land), 'D10 stacked parcel form shipped');
+    assert.ok(land.includes('drawMap') && land.includes('sl-layers'), 'map-first layout (layer panel + parcel map) shipped on /land');
     // A Pasco County address (Wesley Chapel) is COVERED now (Miguel,
     // Dec 1, 2026 — the check that used to answer "covers Hillsborough
     // County today"): the Census resolution routes it to the Pasco County
