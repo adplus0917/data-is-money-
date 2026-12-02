@@ -76,7 +76,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     const mode = process.env.CP_SITE_MODE === 'public' ? 'public' : 'private';
-    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/accounting': 'accounting', '/permitting': 'permitting', '/warranty': 'warranty', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations', '/smart-land': 'smartland', '/lending': 'lending', '/warranty-service': 'warrantyservice' };
+    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/accounting': 'accounting', '/permitting': 'permitting', '/warranty': 'warranty', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations', '/smart-land': 'smartland', '/studio': 'studio', '/lending': 'lending', '/warranty-service': 'warrantyservice' };
     if (req.method === 'GET' && path in PAGES) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'" });
       res.end(m28.renderSite(db, mode, mode === 'public' ? PAGES[path] : 'home'));
@@ -161,6 +161,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
         + '<url><loc>https://buildtokey.com/</loc></url>\n'
         + '<url><loc>https://buildtokey.com/pricing</loc></url>\n'
         + '<url><loc>https://buildtokey.com/smart-land</loc></url>\n'
+        + '<url><loc>https://buildtokey.com/studio</loc></url>\n'
         + '<url><loc>https://buildtokey.com/lending</loc></url>\n'
         + '<url><loc>https://buildtokey.com/warranty-service</loc></url>\n'
         + '</urlset>\n');

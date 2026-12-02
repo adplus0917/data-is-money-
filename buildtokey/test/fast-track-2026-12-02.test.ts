@@ -124,7 +124,7 @@ test('rebrand: every served BuildToKey surface is free of Coastal Pointe / CPH P
   process.env.CP_SITE_MODE = 'public';
   const a = await boot(dir);
   try {
-    for (const path of ['/', '/smart-land', '/lending', '/warranty-service', '/land', '/pricing', '/app']) {
+    for (const path of ['/', '/smart-land', '/studio', '/lending', '/warranty-service', '/land', '/pricing', '/app']) {
       const res = await fetch(a.origin + path);
       assert.equal(res.status, 200, `${path} serves`);
       const html = await res.text();
@@ -133,10 +133,19 @@ test('rebrand: every served BuildToKey surface is free of Coastal Pointe / CPH P
       assert.ok(!html.includes('COASTAL POINTE'), `${path} carries no "COASTAL POINTE"`);
     }
     const home = await (await fetch(a.origin + '/')).text();
-    assert.ok(home.includes('logo-slot'), 'front page header carries the clean logo slot');
+    assert.ok(home.includes('/assets/buildtokey-logo.jpg'), 'front page carries the official emblem');
+    assert.ok(home.includes('hero-emblem'), 'front page hero is the living circle emblem');
+    assert.ok(home.includes('It starts with the land.'), 'front page leads with the land');
     assert.ok(home.includes('BuildToKey'), 'front page carries the BuildToKey wordmark');
+    const studio = await (await fetch(a.origin + '/studio')).text();
+    for (const needle of ['Design Studio', 'id="stApp"', '/plans/fit', '/design/assemble', 'price pending', 'Start designing']) {
+      assert.ok(studio.includes(needle), `/studio carries ${needle}`);
+    }
+    const logo = await fetch(a.origin + '/assets/buildtokey-logo.jpg');
+    assert.equal(logo.status, 200, 'the emblem asset serves');
+    assert.match(logo.headers.get('content-type') || '', /image\/jpeg/);
     const app = await (await fetch(a.origin + '/app')).text();
-    for (const needle of ['pwLoginForm', 'li-email', 'li-pass', 'rg-pass', 'BUILDTOKEY', 'Personal funds']) {
+    for (const needle of ['pwLoginForm', 'li-email', 'li-pass', 'rg-pass', 'BUILDTOKEY', 'Personal funds', '/assets/buildtokey-logo.jpg', 'shell-logo', 'auth-logo']) {
       assert.ok(app.includes(needle), `/app sign-in carries ${needle}`);
     }
   } finally { a.server.close(); }

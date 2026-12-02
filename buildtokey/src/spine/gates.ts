@@ -41,7 +41,11 @@ export function assertNotProtectedSection(moduleId: string) {
 // public home page; any drift fails the suite loudly until Miguel approves it.
 // Re-locked Dec 2, 2026 under Miguel's direct order: front page rebrand to
 // BuildToKey/BTK with the new-logo slot (zero Coastal Pointe / CPH wording).
-export const PUBLIC_HOME_SHA256 = '382877f37962880f09110677de6a603e351ecb844492d68879703eedc2113bc7';
+// Re-locked again Dec 2, 2026 under Miguel's orders the same day: the official
+// black-and-teal emblem in the header and hero (the living circle — Land,
+// Lending, Design, Build, Warranty around the Brain) and the land-first band
+// with the three doors on the front page.
+export const PUBLIC_HOME_SHA256 = '29dcc4cf502c9937a8c04d8fd95d9b74040f279bfd79ee214ba86fd061aad5e3';
 export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
 export function assertPublicHomeUnchanged(html: string, expected: string = PUBLIC_HOME_SHA256) {
   if (sha256Hex(html) !== expected) throw new GateError('public_page_changed', 'the public first page rendered differently than the locked hash — Miguel approves public page changes, not the build');

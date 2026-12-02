@@ -79,7 +79,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
    No more blank white page. */
 .auth{display:grid;grid-template-columns:minmax(350px,470px) 1fr;min-height:100vh}
 .auth-form{padding:6vh max(3vw,24px);display:flex;flex-direction:column;justify-content:center}
-.auth-brand{font:700 13px system-ui,sans-serif;letter-spacing:.18em;color:var(--blue);margin:0 0 6px}
+.auth-brand{font:700 13px system-ui,sans-serif;letter-spacing:.18em;color:var(--blue);margin:0 0 6px}.auth-logo{width:92px;height:92px;border-radius:50%;display:block;margin:0 0 10px}.shell-logo{width:40px;height:40px;border-radius:50%;vertical-align:-11px;margin-right:9px}
 .auth-form h1{font-size:clamp(30px,3.6vw,40px)}
 .auth-form label{margin-top:12px}
 .doors{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0 6px}
@@ -157,6 +157,7 @@ let authDoor = 'signin', authMsg = '', issuedKey = '', recoverToken = '';
 function authShell(inner) {
   return `<a class="home corner" href="/">BuildToKey</a><div class="auth">
   <div class="auth-form">
+    <img class="auth-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey emblem">
     <p class="auth-brand">BUILDTOKEY</p>
     <h1>BuildToKey</h1>
     <p class="cap">From land to keys — your projects, prices and records in one place.</p>
@@ -377,7 +378,7 @@ function render() {
   // public tab strip.
   const tabs = builder ? [['design', 'Design + price'], ['lender', 'Lending Hub'], ['build', 'Build'], ['prices', 'My prices'], ['office', 'Back office'], ['cfo', 'Your Personal CFO'], ['loans', 'Loans'], ['homes', 'Home Records'], ['warranty', 'Warranty & Service']] : lender ? (S.lendOn ? [['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['homes', 'My home'], ['warranty', 'Warranty & Service']];
   const body = { welcome: welcomeView, design: designView, prices: pricesView, office: officeView, build: buildView, cfo: cfoView, homes: homesView, warranty: warrantyView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView, intake: intakeView }[S.tab]();
-  $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'BuildToKey')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
+  $('root').innerHTML = `<header><div><img class="shell-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey emblem"><h1>${esc(S.me?.tenant_name || 'BuildToKey')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
     <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><button type="button" data-tab="welcome" ${S.tab === 'welcome' ? 'aria-current="page"' : ''}><img class="tabthumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</button>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'lender' ? '<img class="tabthumb" src="/assets/tab-lending.jpg" alt="">' : ''}${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}${S.me?.issuesBox ? issueBox() : ''}`;
   if (S.tab === 'design') drawSite();
