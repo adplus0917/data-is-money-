@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS tenants (
 
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
-  email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL UNIQUE, phone TEXT, name TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL CHECK (role IN ('builder_owner','builder_staff','engineer','homeowner','sub','supplier','manufacturer','lender','vendor')),
   api_key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
 );
@@ -470,6 +470,15 @@ CREATE TABLE IF NOT EXISTS lend_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at 
   officer TEXT, reason TEXT, CHECK (officer IS NULL OR (reason IS NOT NULL AND length(trim(reason)) > 0)));
 CREATE TRIGGER IF NOT EXISTS lend_audit_append_only BEFORE UPDATE ON lend_audit BEGIN SELECT RAISE(ABORT, 'The lender audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS lend_audit_no_delete BEFORE DELETE ON lend_audit BEGIN SELECT RAISE(ABORT, 'The lender audit log is append-only'); END;
+-- Account access (module 43): the phone on file for SMS recovery, one-time
+-- recovery codes (hashed, expiring, single-use), and the notification outbox.
+-- A notification row is only ever marked 'sent' by a transport confirmation —
+-- with no transport configured it stays 'queued_no_transport', never 'sent'.
+CREATE TABLE IF NOT EXISTS account_phones (account_id TEXT PRIMARY KEY REFERENCES accounts(id), phone TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS account_recoveries (id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), channel TEXT NOT NULL CHECK (channel IN ('email','sms')),
+  code_hash TEXT NOT NULL, expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used_at TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notification_outbox (id TEXT PRIMARY KEY, channel TEXT NOT NULL CHECK (channel IN ('email','sms')), to_addr TEXT NOT NULL,
+  subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL, provider TEXT NOT NULL DEFAULT 'none', status TEXT NOT NULL DEFAULT 'queued_no_transport', created_at TEXT NOT NULL);
 -- A line paid up front can never be drawn again — enforced at the database level
 -- (ported verbatim from the v7.1 package, Dec 1 2026 integration). Any UPDATE to a loan
 -- whose drawn-by-line would exceed budget minus prepaid on any line is refused, app bug or not.
@@ -479,6 +488,21 @@ CREATE TRIGGER IF NOT EXISTS prepaid_never_drawn BEFORE UPDATE ON lend_loans
     WHERE d.value > 0 AND d.value > COALESCE(json_extract(NEW.json, '$.budget."' || d.key || '"'), 0)
       - COALESCE(json_extract(NEW.json, '$.prepaidByLine."' || d.key || '"'), 0))
   BEGIN SELECT RAISE(ABORT, 'A line paid up front cannot be drawn again: drawn would exceed budget minus prepaid'); END;
+
+-- 40. Sign-in recovery (Dec 2 2026, Miguel's order): the sign-in screen's
+-- "Forgot your login?" door, with BOTH ways back in — a one-time, expiring
+-- token is emailed to the address already on the account (accounts.email is
+-- NOT NULL UNIQUE — every account has one) or texted to the phone on the
+-- account (accounts.phone, added above; accounts created before it existed
+-- have none until the owner adds one — PUT /me/phone — or registers with
+-- one). The token exchanges for a freshly issued account key; the old key's
+-- hash is replaced in the same step, so the old key dies at recovery.
+-- Only the token's hash is stored, never the token itself.
+CREATE TABLE IF NOT EXISTS login_recovery_tokens (
+  id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id),
+  token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL,
+  used_at TEXT, created_at TEXT NOT NULL
+);
 `;
 
 export function openDb(path: string): DB {

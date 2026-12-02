@@ -150,6 +150,138 @@ export interface SubEvidence {
   qcNote?: string | null;
 }
 
+// A per-payment lien waiver on a sub assignment (design §2.5). The sim proved
+// the gate the hard way (runs 0005–0007, Dec 1): every PAID vendor needs an
+// unconditional lien waiver on file, or every draw blocks. The request is
+// attached to the payment it unlocks, so neither side can lose track of
+// which waiver gates which dollar. The filed waiver lands on the lot record
+// as a source document (the ledger's rule: every dollar names its source).
+// Conditional-vs-unconditional sequencing by state law is Open Question 4
+// for Miguel — until he rules, the strip requests ONE unconditional waiver
+// per payment, exactly as the sim's gate enforces.
+export type WaiverStatus = 'requested' | 'filed';
+export interface SubWaiver {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly assignmentId: string;
+  readonly taskKey: string;
+  readonly vendorTenantId: string;
+  readonly paymentLabel: string;     // e.g. "Payment #3" — the payment this waiver covers
+  readonly paymentCents: number;     // that payment's amount (the sub's own money — §4 own-slice)
+  readonly period: string | null;    // the period the payment covers, when stated
+  readonly drawLabel: string | null; // e.g. "Draw #4" — the draw this waiver unlocks
+  readonly kind: 'unconditional';
+  status: WaiverStatus;
+  readonly requestedBy: string;      // account id of the builder who requested it
+  readonly requestedAt: string;
+  waiverRef?: string | null;         // source-document ref of the filed waiver
+  filedBy?: string | null;           // the named human who filed it
+  filedAt?: string | null;
+}
+
+// The sub's payment view against verified % (design §2.6/§2.7). The contract
+// is the sub's OWN PO on this lot (26-purchasing): their amount, their scope,
+// identified by cost-code NAME — never the job's budget, the Anchor, or
+// another trade's money. A VPO (27) issued to them counts toward their total
+// only once THEY accept it in the portal (receipt-class action, portal-only).
+export interface SubContract {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly assignmentId: string;
+  readonly taskKey: string;
+  readonly vendorTenantId: string;
+  readonly poNumber: string;
+  readonly scope: string;
+  readonly costCodeName: string | null; // e.g. "Framing — Labor" (name only, §2.3)
+  readonly amountCents: number;
+  readonly setBy: string;
+  readonly setAt: string;
+}
+export type VpoState = 'pending' | 'accepted' | 'declined';
+export interface SubVpo {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly assignmentId: string;
+  readonly taskKey: string;
+  readonly vendorTenantId: string;
+  readonly label: string;
+  readonly amountCents: number;     // signed: a VPO can add or remove money
+  state: VpoState;
+  readonly issuedBy: string;
+  readonly issuedAt: string;
+  receiptBy?: string | null;
+  receiptAt?: string | null;
+}
+// One billing claim against the verified % (27-accounting). The cap is the
+// spine's rule, same as chains.ts: billable = min(claimed, verified), and
+// ZERO while any verified flag rides the stage. Claimed above billable is
+// UNBILLABLE (verdict above_verified_cap) — recorded, never paid. A claim on
+// a line already settled pre-permit is rejected forever (ruling 3).
+export type BillingVerdict = 'billable' | 'above_verified_cap' | 'already_settled_pre_permit';
+export interface SubBillingClaim {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly assignmentId: string;
+  readonly taskKey: string;
+  readonly vendorTenantId: string;
+  readonly claimedPct: number;
+  readonly billablePct: number;
+  readonly verdict: BillingVerdict;
+  readonly lineKey: string | null;
+  readonly claimedBy: string;        // the named human who claimed
+  readonly claimedAt: string;
+}
+// A payment to the sub (27 ledger side, recorded here as the sub-slice
+// projection source). Every payment names its source document — no dollar
+// without one — and the paid total can never pass the billable cap.
+export interface SubPayment {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly assignmentId: string;
+  readonly taskKey: string;
+  readonly vendorTenantId: string;
+  readonly amountCents: number;
+  readonly sourceDocument: string;
+  readonly drawLabel: string | null;
+  readonly recordedBy: string;
+  readonly recordedAt: string;
+}
+// The sub's slice of a draw (39-lend, §2.7): their amount and the draw's
+// state — never the draw total, never other trades' slices. While Gate 1
+// stands (lender channel OFF), a lender_review state is DISPLAYED as
+// builder_review: the window never pretends a lender saw what it didn't.
+export type DrawSliceState = 'submitted' | 'evidence_check' | 'inspection' | 'lender_review' | 'approved' | 'funded';
+export interface SubDrawSlice {
+  readonly assignmentId: string;
+  readonly taskKey: string;
+  readonly vendorTenantId: string;
+  readonly drawLabel: string;
+  readonly amountCents: number;
+  readonly state: DrawSliceState;
+  readonly updatedBy: string;
+  readonly updatedAt: string;
+}
+
+// A builder-reported (claimed) % for a stage (design §3.3). It is NEVER the
+// headline and never moves money or dates — verification (23) is what
+// releases payment. The homeowner window shows it second, labeled, next to
+// the verified % so the gap is visible, never smoothed.
+export interface BuilderProgressClaim {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly taskKey: string;
+  readonly claimedPct: number;       // 0-100, builder-reported only
+  readonly claimedBy: string;        // the named human who reported it
+  readonly claimedAt: string;
+}
+// The completion estimate the homeowner plans around (§3.2). It changes ONLY
+// through a recorded change (from → to + plain-words reason) on the event
+// chain — no silent date changes, ever.
+export interface CompletionEstimate {
+  readonly currentDate: string;      // YYYY-MM-DD
+  readonly updatedAt: string;
+}
+
 export interface LotRecord {
   readonly id: LotId;
   readonly tenantId: string;
@@ -175,6 +307,14 @@ export interface LotRecord {
   assignments?: SubAssignment[];     // the other side of the fence: per-lot sub assignments (design, Dec 1 2026)
   pin?: LotPin | null;               // the lot's GPS pin (Smart Land, module 01) — sub evidence checks against it
   evidence?: SubEvidence[];          // sub-submitted evidence (§2.4) — stored on this record, never a second store
+  waivers?: SubWaiver[];             // per-payment lien waivers (§2.5) — on this record, gating the draw they unlock
+  contracts?: SubContract[];         // the sub's own PO per assignment (§2.3/§2.6) — their money only
+  vpos?: SubVpo[];                   // change orders issued TO a sub (§2.3) — count only once the sub accepts
+  billingClaims?: SubBillingClaim[]; // billing claims against the verified % (§2.6) — above the cap = unbillable
+  subPayments?: SubPayment[];        // payments to a sub (§2.6) — each names its source document, total capped at billable
+  drawSlices?: SubDrawSlice[];       // the sub's slice of a draw (§2.7) — own amount + state only, Gate 1 honest
+  progressClaims?: BuilderProgressClaim[]; // builder-reported % per stage (§3.3) — labeled second, never the headline, never pays
+  completionEstimate?: CompletionEstimate | null; // the homeowner's completion date (§3.2) — changes only as recorded events
   stall?: StallStatus;
   stage: Stage;
   flags: string[];
@@ -209,6 +349,10 @@ export type ChainEvent =
   // The anchor-freeze pair (ruling 2): the freeze fires when both exist.
   | { type: 'loan_approved'; lotId: LotId; applicationId: string; approvedLoanCents: number }
   | { type: 'lot_purchased'; lotId: LotId; sourceDocument: string }
+  // Back-end wiring (Dec 2 2026): a project opened for the customer whose
+  // Welcome Hub intake already borned a lot record adopts THAT record (see
+  // ensureLotForProject in store.ts) — one lot record, one ledger.
+  | { type: 'lot_adopted'; lotId: LotId; projectId: string }
   | { type: 'anchor_frozen'; lotId: LotId; frozenAt: string; approvedLoanCents: number | null }
   // SOV draw check (ruling 3) + stall watch (ruling 4).
   | { type: 'draw_line_rejected'; lotId: LotId; lineId: string; reason: string }
@@ -223,4 +367,21 @@ export type ChainEvent =
   // evidence, then the ONE verified % writer. A bridge run is verified
   // activity (it writes a 'verified' event too); a QC step alone is not.
   | { type: 'sub_evidence_qc'; lotId: LotId; evidenceId: string; taskKey: string; outcome: EvidenceOutcome; by: string }
+  // Lien waivers (§2.5): a request is NOT verified activity and filing one
+  // writes no verified % — a waiver only unblocks the draw it gates.
+  | { type: 'waiver_requested'; lotId: LotId; waiverId: string; assignmentId: string; paymentLabel: string; drawLabel: string | null }
+  | { type: 'waiver_filed'; lotId: LotId; waiverId: string; assignmentId: string; paymentLabel: string; by: string }
+  // Payment view (§2.6/§2.7): contract/VPO/billing/payment/draw-slice events.
+  // None of these is verified activity; none writes a verified %.
+  | { type: 'sub_contract_set'; lotId: LotId; assignmentId: string; poNumber: string; amountCents: number }
+  | { type: 'sub_vpo_issued'; lotId: LotId; vpoId: string; assignmentId: string; label: string; amountCents: number }
+  | { type: 'sub_vpo_receipt'; lotId: LotId; vpoId: string; assignmentId: string; state: VpoState; by: string }
+  | { type: 'sub_billing_claimed'; lotId: LotId; assignmentId: string; claimedPct: number; billablePct: number; verdict: BillingVerdict }
+  | { type: 'sub_payment_recorded'; lotId: LotId; assignmentId: string; paymentId: string; amountCents: number; drawLabel: string | null }
+  | { type: 'sub_draw_slice_set'; lotId: LotId; assignmentId: string; drawLabel: string; amountCents: number; state: DrawSliceState }
+  // Homeowner progress (§3.2/§3.3): a builder claim is NOT verified activity
+  // and writes no verified %; an estimate change is a timeline fact the
+  // homeowner sees in plain words — it moves no schedule task by itself.
+  | { type: 'builder_progress_claimed'; lotId: LotId; taskKey: string; claimedPct: number; by: string }
+  | { type: 'completion_estimate_changed'; lotId: LotId; fromDate: string | null; toDate: string; reason: string | null }
   | { type: 'stall_flagged'; lotId: LotId; daysSinceVerified: number; state: StallState };

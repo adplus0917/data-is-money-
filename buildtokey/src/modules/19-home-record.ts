@@ -47,7 +47,15 @@ export function mount(app: App) {
   app.post('/homes/:id/owner', BUILDER_ROLES, (c) => {
     const { home, isBuilder } = homeAccess(c.db, c.auth, c.params[0]);
     if (!isBuilder) throw forbidden();
-    const acct = need(one(c.db, "SELECT id FROM accounts WHERE id = ? AND tenant_id = ? AND role = 'homeowner'", c.body.accountId, home.tenant_id), 'Homeowner account');
+    // One homeowner entry carries through every plug (Miguel, Dec 2 2026):
+    // the buyer may be an account in the builder's tenant OR a front-door
+    // household account — a homeowner who entered at the sign-in page's New
+    // customer door, in their own household tenant. Either binds; any other
+    // tenant's account does not.
+    const found = one(c.db, "SELECT id, tenant_id FROM accounts WHERE id = ? AND role = 'homeowner'", c.body.accountId);
+    const inHouse = !!found && found.tenant_id === home.tenant_id;
+    const frontDoor = !!found && !!one(c.db, "SELECT 1 FROM tenants WHERE id = ? AND kind = 'household'", found.tenant_id);
+    const acct = need(inHouse || frontDoor ? found : undefined, 'Homeowner account');
     run(c.db, 'UPDATE home_records SET owner_account_id = ? WHERE id = ?', acct.id, home.id);
     appendHomeEvent(c.db, home.id, 'owner_assigned', { accountId: acct.id }, c.auth.accountId, true);
     return { id: home.id, ownerAccountId: acct.id };

@@ -20,6 +20,8 @@ import { TIERS } from '../core/gates.ts';
 import { lookup } from './01-land.ts';
 import { censusByAddress, pickSource, type LandIntel } from './land-providers/registry.ts';
 import { evaluateForParcel, loadRulePacks, type EvalResult } from './smartland/engine.ts';
+import { LENDER_JOURNEY, LOAN_PROGRAMS, PLATFORM_RULES } from './43-lender-access.ts';
+import { channelEnabled } from './39-lend.ts';
 
 export function siteConfig(db: any) {
   const r = one(db, "SELECT json FROM platform_settings WHERE key = 'site'");
@@ -48,7 +50,7 @@ function parcelRateLimit(ip: string) {
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const TIER_LABEL: Record<string, string> = { free: 'Free', builder: 'Builder', pro: 'Pro', full: 'Full' };
 
-export type SitePage = 'home' | 'pricing' | 'land' | 'design' | 'build' | 'accounting' | 'permitting' | 'warranty' | 'contact' | 'mission' | 'locations';
+export type SitePage = 'home' | 'pricing' | 'land' | 'design' | 'build' | 'accounting' | 'permitting' | 'warranty' | 'contact' | 'mission' | 'locations' | 'smartland' | 'lending';
 
 // The six areas, in Miguel's confirmed order. Copy rule: only capabilities the
 // platform actually has (modules 01–36) — no invented features, no prices.
@@ -446,6 +448,41 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
   }catch(_){out.textContent='';out.appendChild(el('p','The check could not run just now — try again.','pc-msg'));}});
 }
 </script>`;
+  // Standalone pages (Miguel, Dec 2 2026): Smart Land (/smart-land) and
+  // Lending (/lending) are full company-pattern pages at their own routes —
+  // own sub-navigation, own hero, own doors — not tabs off the /app shell.
+  // Their styles/scripts ride ONLY on those pages (injected at the end of
+  // renderSite), so the shared stylesheet and the locked home page do not
+  // move. Patterns follow the category leaders (LandTech for land data,
+  // the top construction lenders for lending); every word and every number
+  // is this platform's own — loan programs and rules render from module
+  // 43's catalog, never from invented copy, and no rate is ever quoted.
+  const standaloneStyle = `<style>.sa-subnav{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:12px max(5vw,16px);background:var(--surface);border-bottom:1px solid var(--line)}
+.sa-brand{font-weight:800;font-size:19px;color:var(--ink)}.sa-brand small{display:block;font-size:12px;color:var(--teal);font-weight:600}
+.sa-links{display:flex;gap:16px;flex-wrap:wrap}.sa-links a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}.sa-links a:hover{color:var(--teal)}
+.sa-doors{display:flex;gap:8px;flex-wrap:wrap}
+.ld-programs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.ld-prog{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}.ld-prog h3{margin:0 0 4px;color:var(--teal);font-size:19px}.ld-prog .ld-short{font-weight:600;margin:0 0 8px}.ld-prog p{color:var(--mute);margin:0 0 8px}.ld-prog ul{margin:0;padding-left:20px;color:var(--mute)}
+.ld-steps{max-width:760px}.ld-steps li{margin:6px 0}
+.ld-rules{max-width:860px}.ld-rules li{margin:8px 0}
+.ld-note{background:#fdf6e0;border:1px solid #e8d48a;border-radius:12px;padding:14px 18px;max-width:860px;color:var(--ink)}
+.ld-key{background:#eef7f2;border:1.5px dashed var(--teal);border-radius:12px;padding:14px 18px;font-family:ui-monospace,monospace;font-size:15px;word-break:break-all;max-width:640px}
+.ld-form{display:grid;gap:10px;max-width:520px}.ld-form input{font:16px system-ui;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}</style>`;
+  const lendingScript = `<script>
+{const f=document.getElementById('ldForm');
+f.addEventListener('submit',async(e)=>{e.preventDefault();
+const g=(id)=>document.getElementById(id).value.trim();
+const msg=document.getElementById('ldMsg');const keyBox=document.getElementById('ldKey');
+msg.textContent='Creating your account…';keyBox.hidden=true;
+const states=g('ldStates').split(',').map((s)=>s.trim()).filter(Boolean);
+try{const r=await fetch('/api/v1/lender/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({legalName:g('ldLegal'),contactName:g('ldContact'),email:g('ldEmail'),phone:g('ldPhone'),states})});
+const j=await r.json();
+if(!r.ok){msg.textContent=j.error||'Something went wrong — try again.';return;}
+msg.textContent='Your lender account is created. Store this account key now — it is shown once:';
+keyBox.hidden=false;keyBox.textContent=j.apiKey;
+}catch(_){msg.textContent='The registration could not run just now — try again.';}});
+}
+</script>`;
 
   let body: string;
   let pageTitle: string;
@@ -499,6 +536,50 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
          <section class="band doors"><div><h2>Homeowners</h2><p>Know what you can build before you buy, see every price before you pick it, and keep your home’s full history.</p></div><div><h2>Builders</h2><p>Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin.</p></div><div><h2>Lenders</h2><p>Draws released against verified work, with the schedule and the reasons in plain view.</p></div></section>
          <section class="band brain-band"><h2 class="band-h">Meet the Brain — the AI that works the whole platform</h2><p class="lede">Every BuildToKey project carries the Brain: it learns from every photo, upload and outcome, proposes changes together with their price effect — and never sets a price. Ask it anything about the platform, right here on this page.</p><p><button class="btn pri" type="button" data-brain-open>Ask the Brain</button> <a class="btn" href="/mission">Our mission</a></p></section>
          <section class="band cta"><h2>Start with the land.</h2><p>Every home in BuildToKey starts with a parcel check — what the lot is, what the rules allow, what can really be built.</p><p><a class="btn pri" href="/land">See how Land works</a></p></section>`;
+  } else if (page === 'smartland') {
+    // Smart Land standalone (Miguel, Dec 2 2026): a full company-pattern
+    // page at its own route — own sub-navigation (Platform / Solutions /
+    // Resources / Company), own hero, Login + Request-a-demo doors — and
+    // the live parcel check with its map experience right in the hero, the
+    // same check the /land tab runs. The existing /land page is untouched.
+    const la = AREAS.find((x) => x.key === 'land')!;
+    pageTitle = `Smart Land — ${cfg.brand}`;
+    pageDesc = la.desc;
+    pageUrl = 'https://buildtokey.com/smart-land';
+    body = `<div class="sa-subnav"><span class="sa-brand">Smart Land<small>by BuildToKey</small></span><span class="sa-links"><a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#resources">Resources</a><a href="#company">Company</a></span><span class="sa-doors"><a class="btn" href="/app">Login</a> <a class="btn pri" href="#demo">Request a demo</a></span></div>
+         <section class="hero area-hero" style="background:${la.grad}"><span class="hero-icon">${iconSvg(la.icon)}</span><h1>Smart Land</h1><p>${esc(la.desc)}</p><p><a class="btn light" href="/app">Login</a> <a class="btn light-ghost" href="#demo">Request a demo</a></p>${parcelCheck}</section>
+         <section class="band" id="platform"><h2 class="band-h">Why Smart Land?</h2><div class="points">${la.points.map(([h, p]) => `<div class="point"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
+         <section class="band"><h2 class="band-h">How it works</h2><div class="points"><div class="point"><h3>1. Check the parcel</h3><p>One box — an address or a folio number — runs the check against the county’s own records, live, the same way it runs above.</p></div><div class="point"><h3>2. Read the sourced report</h3><p>Zoning, flood, lot size and the buildable picture, every fact naming its source. Where no source is loaded, the report says “no source” — never a guess.</p></div><div class="point"><h3>3. Test what fits</h3><p>Setbacks, coverage and the buildable envelope decide which plans the lot can legally hold — before design money is spent.</p></div><div class="point"><h3>4. Carry it into the build</h3><p>The checked lot becomes the project’s one lot record: design, lending, build, accounting and warranty all read the same parcel, the same rules, the same numbers.</p></div></div></section>
+         <section class="band" id="solutions"><h2 class="band-h">Solutions</h2><p class="lede catalog-lede">The real checks and tools in Smart Land — for a homeowner checking one lot, a builder screening a pipeline of lots, or a lender reading the land behind a loan.</p><div class="catalog">${la.items.map(([h, p]) => `<div class="cat-item"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
+         <section class="band" id="resources"><h2 class="band-h">Resources</h2><div class="points"><div class="point"><h3><a href="/land">The full parcel check</a></h3><p>The Smart Land tab page — the same live check, on the platform’s main site.</p></div><div class="point"><h3><a href="/locations">Locations &amp; coverage</a></h3><p>Where the check runs today, and how coverage expands — municipality by municipality, as each city’s rules are loaded with their sources.</p></div><div class="point"><h3><a href="/mission">Our mission</a></h3><p>Why every rule on this platform carries its source, and what happens when it doesn’t have one.</p></div><div class="point"><h3><a href="/contact">Talk to the team</a></h3><p>Questions about a parcel, a market, or coverage for your city — straight to the team.</p></div></div></section>
+         <section class="band" id="company"><h2 class="band-h">Company</h2><p class="lede">Smart Land is the land-intelligence plug of BuildToKey, the platform built by Coastal Pointe Homes — a working Florida builder checking its own lots on the same records it offers here. One homeowner entry at the front door carries this parcel through design, lending, the build, and the home’s lifetime warranty record.</p><p class="lede">Coastal Pointe Homes<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p><p><a class="btn pri" href="/app">Login</a> <a class="btn" href="#demo">Request a demo</a></p></section>
+         <section class="band" id="demo"><h2 class="band-h">Request a demo</h2><p class="lede">See Smart Land run on your own lots — tell us where to reach you.</p>${leadForm('demo', false, 'Tell us about the lots you are looking at…')}</section>
+         <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
+  } else if (page === 'lending') {
+    // Lending standalone (Miguel, Dec 2 2026): the full lender-company
+    // flow at its own route — program-led hero, Loan Types / Why / About /
+    // Partnerships / Reviews / Resources, Login + Get Started doors, and a
+    // working application entry (lender registration, module 43) on the
+    // page. Programs and platform rules render from module 43's own
+    // catalog — module 39's mechanics only. No rates, no points, no
+    // leverage figures anywhere: each lender prices its own products.
+    // The lender channel stays OFF (module 39's gate is untouched).
+    const chanNote = channelEnabled()
+      ? 'The lender channel is open.'
+      : 'Registration, sign-in and account recovery are open now. The lending channel itself — lender workspaces, products and loan pipelines — opens only after counsel clears the channel design and Miguel approves a pilot lender. Registering today puts your account first in line; it does not activate lending.';
+    pageTitle = `Lending — ${cfg.brand}`;
+    pageDesc = 'BuildToKey Lending: ground-up construction, fix & flip, bridge, build-to-rent and DSCR rental programs, run on the project’s verified record — draws against verified work, never beyond it.';
+    pageUrl = 'https://buildtokey.com/lending';
+    body = `<div class="sa-subnav"><span class="sa-brand">BuildToKey Lending<small>by BuildToKey</small></span><span class="sa-links"><a href="#loan-types">Loan Types</a><a href="#why">Why BuildToKey</a><a href="#about">About</a><a href="#partnerships">Partnerships</a><a href="#reviews">Reviews</a><a href="#resources">Resources</a></span><span class="sa-doors"><a class="btn" href="/app">Login</a> <a class="btn pri" href="#get-started">Get Started</a></span></div>
+         <section class="hero"><p class="kicker">BuildToKey Lending</p><h1>Loans for builders, run on a verified record.</h1><p>Construction and rental lending where the application is assembled from the project’s own verified record — the land and its sourced rules, the design, the sealed permit package, the priced takeoff — and draws release against independently verified work, never beyond it.</p><p class="hero-actions"><a class="btn pri" href="#get-started">Get Started</a> <a class="btn" href="/app">Login</a> <a class="btn" href="#loan-types">See the loan types</a></p><p class="ld-note">${esc(chanNote)}</p></section>
+         <section class="band" id="loan-types"><h2 class="band-h">Loan Types</h2><p class="lede catalog-lede">Five programs, all running on the same platform mechanics. Pricing is each lender’s own — the platform never quotes a rate, a point, or a leverage figure.</p><div class="ld-programs">${LOAN_PROGRAMS.map((p) => `<div class="ld-prog"><h3>${esc(p.name)}</h3><p class="ld-short">${esc(p.short)}</p><p>${esc(p.what)}</p><ul>${p.howHere.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`).join('')}</div></section>
+         <section class="band" id="how"><h2 class="band-h">How it works</h2><ol class="ld-steps">${LENDER_JOURNEY.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><p class="lede">Lost your key? Recovery is built in: a one-time code to the email or the phone on your account issues a new key, and the old key stops working the moment the new one is issued.</p></section>
+         <section class="band" id="why"><h2 class="band-h">Why BuildToKey</h2><p class="lede">The platform rules every lender reads before registering — each one is code or a recorded ruling, not marketing copy:</p><ul class="ld-rules">${PLATFORM_RULES.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></section>
+         <section class="band" id="about"><h2 class="band-h">About</h2><p class="lede">BuildToKey is the platform, never the lender. Lenders on BuildToKey lend their own money, under their own licenses, on their own paper. What the platform adds is the record: one lot record and one ledger per project, proof locked to the lot and the permit, price changes kept as append-only history, and a verified-completion number that builders, homeowners and lenders all read from the same page.</p><p class="lede">BuildToKey Lending is one plug of the BuildToKey platform — the same entry a homeowner makes at the front door carries through Smart Land, Studio Design, the build, personal accounting, the permit path, and warranty &amp; service.</p></section>
+         <section class="band" id="partnerships"><h2 class="band-h">Partnerships</h2><p class="lede">Lending partners join by registering below. When the channel opens — after counsel clears the channel design and a pilot lender is approved — partners publish their own products with their own pricing, fee schedules and required-document lists, and run their pipelines on verified project records. Borrower experience on the platform counts toward your experience tiers automatically.</p><p><a class="btn pri" href="#get-started">Register your lending company</a></p></section>
+         <section class="band" id="reviews"><h2 class="band-h">Reviews</h2><p class="lede">No lender reviews yet — honestly. The channel opens with a pilot lender, and no loan has closed on the platform yet, so there is nothing truthful to quote. When the first loans close here, the reviews published on this page will come from the builders and lenders on those projects, named with the projects they funded.</p></section>
+         <section class="band" id="resources"><h2 class="band-h">Resources</h2><div class="points"><div class="point"><h3><a href="/app">The Lending Hub</a></h3><p>Sign in with your account key, complete your lender profile, and recover a lost key by email or text.</p></div><div class="point"><h3><a href="#loan-types">Loan programs</a></h3><p>The five programs and how each one runs on this platform’s mechanics.</p></div><div class="point"><h3><a href="/land">Smart Land</a></h3><p>The land record behind every loan here — parcel, zoning, flood and buildable area, each fact with its source.</p></div><div class="point"><h3><a href="/contact">Contact the team</a></h3><p>Partnership and onboarding questions go straight to the team.</p></div></div></section>
+         <section class="band" id="get-started"><h2 class="band-h">Get Started — register your lending company</h2><p class="lede">Registration creates your lender account and issues your account key, shown once. It does not activate lending — the channel opens after counsel review and a pilot approval, and registered lenders are first in line.</p><form id="ldForm" class="ld-form"><input id="ldLegal" placeholder="Legal name of the lending company" required><input id="ldContact" placeholder="Your name (account contact)" required><input id="ldEmail" type="email" placeholder="Work email — your recovery address" required><input id="ldPhone" placeholder="Mobile phone — for text-message recovery" required><input id="ldStates" placeholder="States you lend in (e.g. FL, TX)"><button class="btn pri" type="submit">Register &amp; get my account key</button><p id="ldMsg" role="status"></p><p id="ldKey" class="ld-key" hidden></p></form><p class="lede">Already registered? <a href="/app">Login at the Lending Hub</a> with your account key.</p></section>`;
   } else {
     const a = AREAS.find((x) => x.key === page)!;
     pageTitle = `${a.tab} — ${cfg.brand}`;
@@ -655,7 +736,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 </style></head>
 <body><header class="site"><div class="brandrow"><a class="brand" href="/">${esc(cfg.brand)}<small>From land to key. One transparency platform.</small></a>${util}</div>${nav}</header>${body}
 <footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to key. One transparency platform.</footer>
-${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? landMapStyle + parcelScript : ''}${priv ? '' : chatWidget}</body></html>`;
+${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? landMapStyle + parcelScript : ''}${!priv && page === 'smartland' ? standaloneStyle + landMapStyle + parcelScript + leadScript('demo', 'Thanks — your demo request is with the team.') : ''}${!priv && page === 'lending' ? standaloneStyle + lendingScript : ''}${priv ? '' : chatWidget}</body></html>`;
 }
 
 // ---------- Public parcel check: the Land front door ----------

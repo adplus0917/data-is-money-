@@ -1,0 +1,115 @@
+// Standalone pages (Miguel, Dec 2 2026): every BuildToKey page is built as
+// its own standalone, fully-coded, active page — not a tab off one shell.
+// Smart Land (/smart-land) follows the land-data company pattern (own
+// sub-navigation: Platform / Solutions / Resources / Company; hero; Login +
+// Request-a-demo doors; the live parcel check with its map experience in
+// the page). Lending (/lending) follows the top-lender pattern (program-led
+// hero; Loan Types / Why / About / Partnerships / Reviews / Resources;
+// Login + Get Started; a working lender-registration entry). The existing
+// /land page and the locked public home page do not move.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Script } from 'node:vm';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../src/app.ts';
+import { renderSite } from '../src/modules/28-site.ts';
+
+const ADMIN = 'test-admin-key-0123456789';
+const V = '2026-11-29';
+
+async function bootPublic(t: any) {
+  process.env.CP_SITE_MODE = 'public';
+  t.after(() => { delete process.env.CP_SITE_MODE; });
+  const dir = mkdtempSync(join(tmpdir(), 'cph-standalone-'));
+  const a = createApp({ dbPath: join(dir, 'cph.db'), blobDir: join(dir, 'blobs'), adminKey: ADMIN });
+  await new Promise<void>((r) => a.server.listen(0, r));
+  t.after(() => { a.server.closeAllConnections?.(); a.server.close(); });
+  const origin = `http://127.0.0.1:${(a.server.address() as AddressInfo).port}`;
+  const page = async (path: string) => { const res = await fetch(origin + path); return { status: res.status, html: await res.text() }; };
+  const call = async (key: string | null, method: string, path: string, body?: unknown) => {
+    const headers: Record<string, string> = {};
+    if (key) headers.authorization = `Bearer ${key}`;
+    let payload: any;
+    if (body !== undefined) { headers['content-type'] = 'application/json'; payload = JSON.stringify(body); }
+    const res = await fetch(origin + '/api/v1' + path, { method, headers, body: payload });
+    const text = await res.text();
+    let json: any = text; try { json = JSON.parse(text); } catch { /* raw */ }
+    return { status: res.status, json };
+  };
+  return { a, origin, page, call };
+}
+
+const scriptsOf = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+const assertScriptsParse = (html: string) => {
+  const scripts = scriptsOf(html);
+  assert.ok(scripts.length >= 1, 'page carries at least one script');
+  for (const s of scripts) new Script(s); // throws on any parse error — the Dec 2 blank-page failure mode
+};
+
+test('Smart Land standalone: own route, company sub-nav, both doors, live check in the hero', async (t) => {
+  const s = await bootPublic(t);
+  const { status, html } = await s.page('/smart-land');
+  assert.equal(status, 200);
+  assert.equal(html, renderSite(s.a.db, 'public', 'smartland'), 'the route serves the standalone renderer');
+  for (const needle of ['sa-subnav', 'Smart Land', 'href="#platform"', 'href="#solutions"', 'href="#resources"', 'href="#company"',
+    'Why Smart Land?', 'How it works', 'id="demo"', 'Request a demo', 'href="/app"', 'Login',
+    'id="pcForm"', 'id="pcOut"', 'Check a parcel', 'Buildable envelope', '4211 W Waters Ave']) {
+    assert.ok(html.includes(needle), `Smart Land standalone is missing: ${needle}`);
+  }
+  assertScriptsParse(html);
+});
+
+test('the /land tab page and the public home page are unchanged by the standalone pages', async (t) => {
+  const s = await bootPublic(t);
+  const land = await s.page('/land');
+  assert.equal(land.status, 200);
+  assert.equal(land.html, renderSite(s.a.db, 'public', 'land'));
+  assert.ok(!land.html.includes('sa-subnav'), 'the tab page did not grow the standalone sub-nav');
+  const home = await s.page('/');
+  assert.equal(home.status, 200);
+  assert.equal(home.html, renderSite(s.a.db, 'public', 'home'));
+  assert.ok(!home.html.includes('sa-subnav') && !home.html.includes('ldForm'), 'home carries no standalone-page furniture');
+  const sitemap = await s.page('/sitemap.xml');
+  assert.ok(sitemap.html.includes('https://buildtokey.com/smart-land'), 'sitemap lists Smart Land standalone');
+  assert.ok(sitemap.html.includes('https://buildtokey.com/lending'), 'sitemap lists Lending standalone');
+});
+
+test('Lending standalone: program-led, all sections, honest reviews, no invented rates', async (t) => {
+  const s = await bootPublic(t);
+  const { status, html } = await s.page('/lending');
+  assert.equal(status, 200);
+  assert.equal(html, renderSite(s.a.db, 'public', 'lending'), 'the route serves the standalone renderer');
+  for (const needle of ['sa-subnav', 'BuildToKey Lending', 'href="#loan-types"', 'Loan Types', 'Why BuildToKey', 'About', 'Partnerships', 'Reviews', 'Resources',
+    'Get Started', 'id="ldForm"', 'href="/app"', 'Login',
+    'Ground-Up Construction', 'Fix &amp; Flip', 'Bridge', 'Build-to-Rent', 'DSCR Rental',
+    'opens only after counsel clears the channel design', 'No lender reviews yet']) {
+    assert.ok(html.includes(needle), `Lending standalone is missing: ${needle}`);
+  }
+  // No invented pricing: the loan-types section quotes no rate or leverage
+  // figure (the two mechanism percentages in module 43's own catalog copy —
+  // the final-5%-at-CO rule — are mechanics, not pricing).
+  const section = html.split('id="loan-types"')[1]?.split('id="how"')[0] ?? '';
+  assert.ok(section.length > 500, 'loan-types section found');
+  const scrubbed = section.replace(/final 5%/gi, '').replace(/5% of/gi, '');
+  assert.ok(!/\b\d+(\.\d+)?\s?%/.test(scrubbed), 'no rate or leverage percentages are quoted');
+  assert.ok(!/LTC|APR/.test(section), 'no LTC or APR figures are presented');
+  assertScriptsParse(html);
+});
+
+test('Lending standalone doors are real: registration issues a key, and the channel stays OFF', async (t) => {
+  const s = await bootPublic(t);
+  const reg = await s.call(null, 'POST', '/lender/register', { legalName: 'Standalone Capital LLC', contactName: 'Lee Lender', email: 'lee@standalone.demo', phone: '+18135550100', states: ['FL'] });
+  assert.ok(reg.status < 300, JSON.stringify(reg.json));
+  assert.match(reg.json.apiKey, /^cpk_[0-9a-f]{48}$/, 'registration on the standalone flow issues the account key');
+  assert.equal(reg.json.channelEnabled, false);
+  await s.call(reg.json.apiKey, 'POST', '/consents', { consentKey: 'platform_terms', version: V });
+  const apply = await s.call(reg.json.apiKey, 'POST', '/lend/lender/apply', {});
+  assert.equal(apply.status, 403, 'the lender channel stays OFF');
+  assert.equal(apply.json.error, 'channel_disabled');
+  const programs = await s.call(null, 'GET', '/lend/programs');
+  assert.equal(programs.json.channelEnabled, false);
+  assert.equal(programs.json.programs.length, 5, 'the page and the API serve the same five-program catalog');
+});

@@ -8,7 +8,7 @@
 
 import { App, BUILDER_ROLES, HttpError, bad, need, requireFields } from '../core/http.ts';
 import { loadProject } from '../core/repo.ts';
-import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, ensureLotForProject, evaluateStall, eventsFor, getLot, homeownerHeadlineView, ledgerFor, lotByAssignment, lotByEvidence, lotsByVendor, postLedger, recordLotPurchased, respondAssignment, reviewSubEvidence, revokeAssignment, saveLot, setLotPin, subJobView, submitSubEvidence } from '../spine/store.ts';
+import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, ensureLotForProject, evaluateStall, eventsFor, fileWaiver, getLot, homeownerHeadlineView, homeownerProgressView, issueSubVpo, ledgerFor, lotByAssignment, lotByEvidence, lotByVpo, lotByWaiver, lotsByVendor, postLedger, recordBuilderProgressClaim, recordCompletionEstimate, recordLotPurchased, recordSubBilling, recordSubPayment, requestWaiver, respondAssignment, respondSubVpo, reviewSubEvidence, revokeAssignment, saveLot, setLotPin, setSubContract, setSubDrawSlice, subJobView, submitSubEvidence } from '../spine/store.ts';
 import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyFromSubEvidence, verifyMovePay } from '../spine/chains.ts';
 
 const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
@@ -16,6 +16,15 @@ const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
 const ownLot = (c: any, id: string) => {
   const lot = need(getLot(c.db, id), 'Lot record');
   if (!c.auth.isAdmin && lot.tenantId !== c.auth.tenantId && lot.accountId !== c.auth.accountId) throw new HttpError(404, 'Lot record not found');
+  return lot;
+};
+
+// Homeowner windows (§1.3/§4): a homeowner's connection is born in intake and
+// binds to THEIR account — sharing the builder's tenant is not a window into
+// a lot. Builders/admin keep the tenant rule above.
+const ownLotForHomeownerWindow = (c: any, id: string) => {
+  const lot = ownLot(c, id);
+  if (!c.auth.isAdmin && c.auth.role === 'homeowner' && lot.accountId !== c.auth.accountId) throw new HttpError(404, 'Lot record not found');
   return lot;
 };
 
@@ -141,6 +150,72 @@ export function mount(app: App) {
     return { evidence: submitSubEvidence(c.db, lot, c.params[0], { kind: c.body.kind, ref: String(c.body.ref), gps: c.body.gps ?? null }, c.auth.accountId, String(c.body.submittedBy)) };
   });
 
+  // ---------- Lien waivers (other side §2.5) ----------
+  // The builder requests a per-payment waiver on an accepted assignment,
+  // naming the draw it unlocks. The request lands in the sub's My Jobs
+  // strip with its blocked consequence in plain words.
+  app.post('/spine/assignments/:id/waivers', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['paymentLabel', 'paymentCents']);
+    const lot = lotByAssignment(c.db, c.params[0]);
+    if (!lot || (!c.auth.isAdmin && lot.tenantId !== c.auth.tenantId)) throw new HttpError(404, 'Assignment not found');
+    return { waiver: requestWaiver(c.db, lot, c.params[0], { paymentLabel: String(c.body.paymentLabel), paymentCents: c.body.paymentCents, period: c.body.period ?? null, drawLabel: c.body.drawLabel ?? null }, c.auth.accountId) };
+  });
+
+  // The assigned sub files the waiver (its signed source-document ref).
+  // Only the vendor tenant on the request can file it — another sub gets 404.
+  app.post('/spine/waivers/:id/file', ['sub', 'vendor', 'supplier'], (c) => {
+    requireFields(c.body, ['ref', 'filedBy']);
+    const lot = lotByWaiver(c.db, c.params[0]);
+    if (!lot) throw new HttpError(404, 'Waiver request not found');
+    const w = (lot.waivers ?? []).find((x) => x.id === c.params[0]);
+    if (!w || w.vendorTenantId !== c.auth.tenantId) throw new HttpError(404, 'Waiver request not found');
+    return { waiver: fileWaiver(c.db, lot, c.params[0], { ref: String(c.body.ref) }, c.auth.accountId, String(c.body.filedBy)) };
+  });
+
+  // ---------- Payment view against verified % (other side §2.6/§2.7) ----------
+  // The builder sets the sub's own PO on an accepted assignment; VPOs ride
+  // it and count only once the sub accepts in the portal; billing claims are
+  // capped at the verified %; payments name a source document and can never
+  // pass the billable cap; the draw slice is the sub's own amount + state.
+  const builderAssignmentLot = (c: any) => {
+    const lot = lotByAssignment(c.db, c.params[0]);
+    if (!lot || (!c.auth.isAdmin && lot.tenantId !== c.auth.tenantId)) throw new HttpError(404, 'Assignment not found');
+    return lot;
+  };
+  app.post('/spine/assignments/:id/contract', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['poNumber', 'scope', 'amountCents']);
+    return { contract: setSubContract(c.db, builderAssignmentLot(c), c.params[0], { poNumber: String(c.body.poNumber), scope: String(c.body.scope), costCodeName: c.body.costCodeName ?? null, amountCents: c.body.amountCents }, c.auth.accountId) };
+  });
+  app.post('/spine/assignments/:id/vpos', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['label', 'amountCents']);
+    return { vpo: issueSubVpo(c.db, builderAssignmentLot(c), c.params[0], { label: String(c.body.label), amountCents: c.body.amountCents }, c.auth.accountId) };
+  });
+  app.post('/spine/vpos/:id/receipt', ['sub', 'vendor', 'supplier'], (c) => {
+    requireFields(c.body, ['action', 'confirmedBy']);
+    const lot = lotByVpo(c.db, c.params[0]);
+    const v = lot?.vpos?.find((x) => x.id === c.params[0]);
+    if (!lot || !v || v.vendorTenantId !== c.auth.tenantId) throw new HttpError(404, 'VPO not found');
+    return { vpo: respondSubVpo(c.db, lot, c.params[0], { action: String(c.body.action), channel: c.body.channel }, c.auth.accountId, String(c.body.confirmedBy)) };
+  });
+  app.post('/spine/assignments/:id/billing', [...BUILDER_ROLES, 'sub', 'vendor', 'supplier'], (c) => {
+    requireFields(c.body, ['claimedPct', 'claimedBy']);
+    let lot: any;
+    if (BUILDER_ROLES.includes(c.auth.role as any) || c.auth.isAdmin) lot = builderAssignmentLot(c);
+    else {
+      lot = lotsByVendor(c.db, c.auth.tenantId).find((l) => (l.assignments ?? []).some((a) => a.id === c.params[0]));
+      if (!lot) throw new HttpError(404, 'Assignment not found');
+    }
+    return { claim: recordSubBilling(c.db, lot, c.params[0], { claimedPct: c.body.claimedPct, lineKey: c.body.lineKey ?? null }, c.auth.accountId, String(c.body.claimedBy)) };
+  });
+  app.post('/spine/assignments/:id/payments', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['amountCents', 'sourceDocument']);
+    return { payment: recordSubPayment(c.db, builderAssignmentLot(c), c.params[0], { amountCents: c.body.amountCents, sourceDocument: String(c.body.sourceDocument), drawLabel: c.body.drawLabel ?? null }, c.auth.accountId) };
+  });
+  app.post('/spine/assignments/:id/draw-slice', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['drawLabel', 'amountCents', 'state']);
+    return { slice: setSubDrawSlice(c.db, builderAssignmentLot(c), c.params[0], { drawLabel: String(c.body.drawLabel), amountCents: c.body.amountCents, state: String(c.body.state) }, c.auth.accountId) };
+  });
+
   // ---------- The verification bridge (other side §2.4: 31→13→23) ----------
   // QC start + the reference-set match on a pinned sub submission. Builder
   // side only, second person only (enforced in the store). QC writes no %.
@@ -167,9 +242,37 @@ export function mount(app: App) {
 
   // The homeowner headline (§3.1/§3.3): verified % only, per stage + flags.
   app.get('/spine/lots/:id/home-headline', [...BUILDER_ROLES, 'homeowner'], (c) => {
-    const lot = ownLot(c, c.params[0]);
+    const lot = ownLotForHomeownerWindow(c, c.params[0]);
     evaluateStall(c.db, lot); saveLot(c.db, lot);
     return homeownerHeadlineView(lot);
+  });
+
+  // Builder-reported % for a stage (§3.3): the builder's own claim, recorded
+  // by name. It writes NO verified % — the homeowner window shows it second,
+  // labeled, and verification remains what releases payment.
+  app.post('/spine/lots/:id/progress-claims', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['taskKey', 'claimedPct', 'claimedBy']);
+    return { claim: recordBuilderProgressClaim(c.db, lot, { taskKey: String(c.body.taskKey), claimedPct: c.body.claimedPct }, c.auth.accountId, String(c.body.claimedBy)) };
+  });
+
+  // The completion estimate (§3.2): first set records the starting date;
+  // every change names its reason in plain words on the chain — no silent
+  // date changes reach the homeowner's timeline.
+  app.post('/spine/lots/:id/completion-estimate', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['date']);
+    return { estimate: recordCompletionEstimate(c.db, lot, { date: String(c.body.date), reason: c.body.reason ?? null }, c.auth.accountId) };
+  });
+
+  // The homeowner progress window (§3.1/§3.2/§3.3): then vs now per stage
+  // (locked reference vs latest reviewed evidence), verified % as the only
+  // headline with the claimed % labeled second, and the timeline with its
+  // plain-words change log. Same lot record the builder and sub windows read.
+  app.get('/spine/lots/:id/home-progress', [...BUILDER_ROLES, 'homeowner'], (c) => {
+    const lot = ownLotForHomeownerWindow(c, c.params[0]);
+    evaluateStall(c.db, lot); saveLot(c.db, lot);
+    return homeownerProgressView(lot, eventsFor(c.db, lot.id));
   });
 
   // Reference-set lock (also fired automatically by module 09 at issuance;

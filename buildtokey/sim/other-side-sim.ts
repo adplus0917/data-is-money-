@@ -143,6 +143,64 @@ try {
     assert(head.headlinePct === 100 && head.stages[0].pct === 100, 'homeowner headline is not the same verified %');
     return 'pinned evidence → QC (2nd person) → matched vs locked reference set → bridge writes 100%; sub My Jobs and homeowner headline read the same number off the one lot record';
   });
+  await stage('waiver_strip_blocks_then_clears', async () => {
+    const w = ok(await call(O, 'POST', `/spine/assignments/${asgId}/waivers`, { paymentLabel: 'Payment #1', paymentCents: 1_840_000, period: 'December 2026', drawLabel: 'Draw #2' }), 'waiver-request').waiver;
+    assert(w.status === 'requested' && w.kind === 'unconditional', 'waiver request wrong');
+    const blocked = ok(await call(framer.apiKey, 'GET', '/spine/my-jobs'), 'my-jobs').jobs.find((j: any) => j.assignmentId === asgId);
+    assert(blocked.waivers.length === 1 && blocked.waivers[0].blockedMessage === "Draw #2 can't be released until your waiver for Payment #1 is on file.", 'sub does not see the blocked consequence in plain words');
+    const other = await call(plumber.apiKey, 'POST', `/spine/waivers/${w.id}/file`, { ref: 'sha:sim-waiver-1', filedBy: 'Paula Plumber' });
+    assert(other.status === 404, 'another vendor filed the waiver');
+    ok(await call(framer.apiKey, 'POST', `/spine/waivers/${w.id}/file`, { ref: 'sha:sim-waiver-1', filedBy: 'Frank Framer' }), 'waiver-file');
+    const cleared = ok(await call(framer.apiKey, 'GET', '/spine/my-jobs'), 'my-jobs').jobs.find((j: any) => j.assignmentId === asgId);
+    assert(cleared.waivers[0].status === 'filed' && cleared.waivers[0].blockedMessage === null, 'filed waiver did not clear the block');
+    const spine = ok(await call(O, 'GET', `/projects/${pid}/spine`), 'spine');
+    assert(spine.lot.waivers.length === 1 && spine.events.some((e: any) => e.type === 'waiver_filed'), 'waiver not on the one lot record / chain');
+    return 'waiver requested for Payment #1 naming Draw #2 → sub sees the block in plain words → files the signed waiver → block clears on the same lot record both sides read';
+  });
+  await stage('payment_view_against_verified_pct', async () => {
+    ok(await call(O, 'POST', `/spine/assignments/${asgId}/contract`, { poNumber: 'PO-SIM-1', scope: 'Framing labor', costCodeName: 'Framing — Labor', amountCents: 2_000_000 }), 'contract');
+    const vpo = ok(await call(O, 'POST', `/spine/assignments/${asgId}/vpos`, { label: 'Extra blocking', amountCents: 200_000 }), 'vpo').vpo;
+    const pending = ok(await call(framer.apiKey, 'GET', '/spine/my-jobs'), 'my-jobs').jobs.find((j: any) => j.assignmentId === asgId);
+    assert(pending.payment.contractTotalCents === 2_000_000, 'a pending VPO counted before the sub accepted it');
+    ok(await call(framer.apiKey, 'POST', `/spine/vpos/${vpo.id}/receipt`, { action: 'accept', confirmedBy: 'Frank Framer' }), 'vpo-accept');
+    const claim = ok(await call(framer.apiKey, 'POST', `/spine/assignments/${asgId}/billing`, { claimedPct: 100, claimedBy: 'Frank Framer' }), 'billing').claim;
+    assert(claim.verdict === 'billable' && claim.billablePct === 100, 'claim at the verified % (100%) was not fully billable');
+    ok(await call(O, 'POST', `/spine/assignments/${asgId}/payments`, { amountCents: 1_840_000, sourceDocument: 'sha:sim-pay-1', drawLabel: 'Draw #2' }), 'payment');
+    const over = await call(O, 'POST', `/spine/assignments/${asgId}/payments`, { amountCents: 500_000, sourceDocument: 'sha:sim-pay-2' });
+    assert(over.status === 409 && JSON.stringify(over.json).includes('above_verified_cap'), 'a payment past the verified-% cap was recorded');
+    ok(await call(O, 'POST', `/spine/assignments/${asgId}/draw-slice`, { drawLabel: 'Draw #3', amountCents: 360_000, state: 'lender_review' }), 'draw-slice');
+    ok(await call(O, 'POST', `/spine/assignments/${asgId}/waivers`, { paymentLabel: 'Payment #2', paymentCents: 360_000, drawLabel: 'Draw #3' }), 'waiver2');
+    const mine = ok(await call(framer.apiKey, 'GET', '/spine/my-jobs'), 'my-jobs').jobs.find((j: any) => j.assignmentId === asgId);
+    assert(mine.payment.contractTotalCents === 2_200_000 && mine.payment.verifiedPct === 100 && mine.payment.paidToDateCents === 1_840_000, 'payment view totals wrong');
+    assert(mine.payment.inDraw.displayState === 'builder_review' && mine.payment.inDraw.lenderChannel === 'channel_disabled', 'draw slice pretended lender review while Gate 1 is OFF');
+    assert(mine.payment.blocked.some((b: any) => b.reason === 'waiver_missing'), 'payment view does not name the waiver block');
+    assert(!('cap' in mine.payment) && !('anchor' in mine.payment) && !('drawTotal' in mine.payment), 'payment view leaked job money');
+    assert(ok(await call(plumber.apiKey, 'GET', '/spine/my-jobs'), 'my-jobs').jobs.every((j: any) => j.assignmentId !== asgId), 'another sub saw the payment view');
+    return 'own PO $20,000 + accepted VPO $2,000 = $22,000 at 100% verified; paid $18,400 with source doc; a payment past the cap refused above_verified_cap; Draw #3 slice shows builder_review (channel OFF, Gate 1 honest); the unfiled Payment #2 waiver names itself in blocked-and-why';
+  });
+  await stage('homeowner_progress_verified_headline_claimed_second', async () => {
+    const spine0 = ok(await call(O, 'GET', `/projects/${pid}/spine`), 'spine');
+    const lotId = spine0.lot.id;
+    ok(await call(O, 'POST', `/spine/lots/${lotId}/progress-claims`, { taskKey: 'structure', claimedPct: 90, claimedBy: 'Builder Bob' }), 'claim');
+    const afterClaim = ok(await call(O, 'GET', `/projects/${pid}/spine`), 'spine');
+    assert(afterClaim.lot.verified.structure.pct === 100, 'a builder claim rewrote the verified % — only 23 may verify');
+    ok(await call(O, 'POST', `/spine/lots/${lotId}/completion-estimate`, { date: '2027-03-12' }), 'estimate-set');
+    const silent = await call(O, 'POST', `/spine/lots/${lotId}/completion-estimate`, { date: '2027-03-19' });
+    assert(silent.status === 400, 'an estimate change with no reason was recorded — silent date change');
+    ok(await call(O, 'POST', `/spine/lots/${lotId}/completion-estimate`, { date: '2027-03-19', reason: 'Framing verification took 2 extra days' }), 'estimate-change');
+    const ho = ok(await call(O, 'POST', '/accounts', { email: 'sim-progress@home.demo', role: 'homeowner', name: 'Harriet Homeowner' }), 'homeowner');
+    await agree(ho.apiKey);
+    const lot = getLot(a.db, lotId)!; (lot as any).accountId = ho.id; saveLot(a.db, lot);
+    const prog = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-progress`), 'home-progress');
+    assert(prog.headlinePct === 100 && prog.headlineLabel === 'Verified % complete', 'homeowner headline is not the verified %');
+    const st = prog.stages.find((x: any) => x.stage === 'structure');
+    assert(st.claimedPct === 90 && st.claimedLabel === 'Builder reports' && st.gapPct === -10, 'claimed % not shown second/labeled with its gap');
+    assert(st.reference.locked === true && st.reference.renderingsRef === 'renderings:on-file', 'then (reference) missing from the stage view');
+    assert(st.latestEvidence.outcome === 'matched' && st.verdict.startsWith('Built the same way it was designed'), 'now (latest verified evidence) missing or verdict wrong');
+    assert(prog.timeline.changes.length === 2 && prog.timeline.changes[1].message.includes('moved from Mar 12, 2027 to Mar 19, 2027'), 'timeline change log not in plain words');
+    assert(!('cap' in prog) && !('ledger' in prog), 'progress view leaked money internals');
+    return 'builder claims 90 (writes no verified %); homeowner headline stays the verified 100 with the claim labeled second (gap shown); then-vs-now carries the locked reference + matched evidence; the estimate change Mar 12 → Mar 19 lands on the timeline with its reason — a reason-less change was refused';
+  });
   await stage('decline_returns_to_builder', async () => {
     const a2 = ok(await call(O, 'POST', `/projects/${pid}/spine/assignments`, { taskKey: 'plumbing', vendorTenantId: 'plumb-co' }), 'assign2').assignment;
     const dec = ok(await call(plumber.apiKey, 'POST', `/spine/assignments/${a2.id}/receipt`, { action: 'decline', confirmedBy: 'Paula Plumber', reason: 'Booked through January' }), 'decline');
@@ -156,5 +214,5 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 const pass = stages.every((s) => s.pass);
-console.log(JSON.stringify({ sim: 'other-side-piece3-bridge', pass, stages }));
+console.log(JSON.stringify({ sim: 'other-side-piece6-homeowner-progress', pass, stages }));
 process.exit(pass ? 0 : 1);

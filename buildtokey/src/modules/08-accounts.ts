@@ -5,6 +5,16 @@ import { all, one, run, tx } from '../core/db.ts';
 import { App, HttpError, bad, forbidden, need, newApiKey, newId, now, requireFields, sha256, type Role } from '../core/http.ts';
 import { CONSENT_KEYS, TERMS_VERSION, TIERS, tierOf, type ConsentKey } from '../core/gates.ts';
 import { templateLibrary, templateSchedules } from '../core/templates.ts';
+import { sendSms } from '../core/sms.ts';
+
+// Phone numbers are stored in E.164 form (+1XXXXXXXXXX for US numbers) so
+// the sign-in recovery lookup matches however the number was typed.
+export function normalizePhone(raw: unknown): string | null {
+  const d = String(raw ?? '').replace(/\D/g, '');
+  if (d.length === 10) return '+1' + d;
+  if (d.length >= 11 && d.length <= 15) return '+' + d;
+  return null;
+}
 
 // Every new builder starts with the catalog STRUCTURE and four schedules — no prices, no durations.
 export function installTemplates(db: any, tenantId: string) {
@@ -27,15 +37,97 @@ const ROLES_BY_KIND: Record<string, Role[]> = {
 };
 export const OWNER_ROLE: Record<string, Role> = { builder: 'builder_owner', sub: 'sub', supplier: 'supplier', manufacturer: 'manufacturer', lender: 'lender', vendor: 'vendor', household: 'homeowner' };
 
-export function createAccount(db: any, tenantId: string, email: string, name: string, role: Role) {
+export function createAccount(db: any, tenantId: string, email: string, name: string, role: Role, phone?: string | null) {
   const key = newApiKey();
   const id = newId('acct');
   if (one(db, 'SELECT 1 FROM accounts WHERE email = ?', email.toLowerCase())) throw bad('Email already has an account');
-  run(db, 'INSERT INTO accounts (id, tenant_id, email, name, role, api_key_hash, created_at) VALUES (?,?,?,?,?,?,?)', id, tenantId, email.toLowerCase(), name, role, sha256(key), now());
+  run(db, 'INSERT INTO accounts (id, tenant_id, email, phone, name, role, api_key_hash, created_at) VALUES (?,?,?,?,?,?,?,?)', id, tenantId, email.toLowerCase(), normalizePhone(phone), name, role, sha256(key), now());
   return { id, email: email.toLowerCase(), role, apiKey: key, note: 'Store this key now — it is not shown again.' };
 }
 
 export function mount(app: App) {
+  // ---- Sign-in doors (Dec 2 2026, Miguel's order) ----
+  // The sign-in screen has TWO doors — "New customer" and "Sign in" — plus a
+  // "Forgot your login?" link. Registration used to be admin-only; a new
+  // customer now opens their own account here (builder or household — the
+  // trade and lender kinds still start through Coastal Pointe). Forgot-login
+  // emails a one-time recovery link to the address already on the account
+  // (accounts.email is NOT NULL UNIQUE, so every account has one); using it
+  // issues a NEW account key and kills the old one in the same step. The mail
+  // rides the platform's existing outbox (module 31's queueMessage, loaded
+  // lazily to avoid an import cycle): with no email provider connected the
+  // message waits in the outbox, exactly like every other platform notice.
+  app.post('/auth/register', 'public', (c) => {
+    requireFields(c.body, ['name', 'email', 'tenantName', 'kind']);
+    if (!['builder', 'household'].includes(c.body.kind)) throw bad('kind must be builder or household — other account types start through Coastal Pointe');
+    return tx(c.db, () => {
+      const id = newId('ten');
+      run(c.db, 'INSERT INTO tenants (id, name, kind, settings_json, created_at) VALUES (?,?,?,?,?)', id, String(c.body.tenantName).slice(0, 120), c.body.kind, JSON.stringify(c.body.kind === 'builder' ? { tier: 'builder' } : {}), now());
+      if (c.body.kind === 'builder') installTemplates(c.db, id);
+      return { tenantId: id, owner: createAccount(c.db, id, c.body.email, c.body.name, OWNER_ROLE[c.body.kind], c.body.phone) };
+    });
+  });
+
+  app.post('/auth/forgot-login', 'public', async (c) => {
+    // Text-message door (Miguel, Dec 2 2026 — both ways back in, same as he
+    // specified for Data Patrimonio): the recovery link also goes by SMS to
+    // the phone on the account. The attempt is recorded in the outbox and
+    // marked 'sent' ONLY when a provider actually accepted the text — with
+    // no SMS provider configured (core/sms.ts) it lands as 'failed' with
+    // the reason, and the generic answer below never claims otherwise.
+    if (c.body.phone && !c.body.email) {
+      const phone = normalizePhone(c.body.phone);
+      const acct = phone ? one(c.db, 'SELECT id, tenant_id FROM accounts WHERE phone = ?', phone) : undefined;
+      if (acct && phone) {
+        const token = newApiKey();
+        const tokenId = newId('lrt');
+        const base = process.env.CP_PUBLIC_URL ?? 'https://buildtokey.com';
+        run(c.db, 'DELETE FROM login_recovery_tokens WHERE account_id = ? AND used_at IS NULL', acct.id);
+        run(c.db, 'INSERT INTO login_recovery_tokens (id, account_id, token_hash, expires_at, created_at) VALUES (?,?,?,?,?)', tokenId, acct.id, sha256(token), new Date(Date.now() + 60 * 60 * 1000).toISOString(), now());
+        const text = `CPH Platform sign-in recovery: open this link within 60 minutes to get a new account key: ${base}/app#recover=${token} The link works once and your old key stops working.`;
+        const { queueMessage } = await import('./31-field.ts');
+        queueMessage(c.db, acct.tenant_id, null, 'login_recovery_sms', phone, 'Sign-in recovery text', text, `login-recovery-sms:${tokenId}`);
+        const r = await sendSms(phone, text);
+        if (r.sent) run(c.db, "UPDATE outbox SET status = 'sent', provider_ref = ?, sent_at = ? WHERE dedupe_key = ?", `sms:${r.reference ?? ''}`, now(), `login-recovery-sms:${tokenId}`);
+        else run(c.db, "UPDATE outbox SET status = 'failed', error = ? WHERE dedupe_key = ?", r.reason ?? 'SMS send failed', `login-recovery-sms:${tokenId}`);
+      }
+      // Same generic answer whether or not the number has an account.
+      return { ok: true, note: 'If that number has an account, a recovery text is on its way to it.' };
+    }
+    requireFields(c.body, ['email']);
+    const email = String(c.body.email).toLowerCase();
+    const acct = one(c.db, 'SELECT id, tenant_id FROM accounts WHERE email = ?', email);
+    if (acct) {
+      const token = newApiKey();
+      const tokenId = newId('lrt');
+      const base = process.env.CP_PUBLIC_URL ?? 'https://buildtokey.com';
+      run(c.db, 'DELETE FROM login_recovery_tokens WHERE account_id = ? AND used_at IS NULL', acct.id);
+      run(c.db, 'INSERT INTO login_recovery_tokens (id, account_id, token_hash, expires_at, created_at) VALUES (?,?,?,?,?)', tokenId, acct.id, sha256(token), new Date(Date.now() + 60 * 60 * 1000).toISOString(), now());
+      const { queueMessage } = await import('./31-field.ts');
+      queueMessage(c.db, acct.tenant_id, null, 'login_recovery', email,
+        'Your CPH Platform sign-in recovery link',
+        `You asked to recover your CPH Platform sign-in.\n\nOpen this link within 60 minutes to get a new account key:\n${base}/app#recover=${token}\n\nThe link works once. When you use it, your old account key stops working and a new one is shown — store it somewhere safe.\n\nIf you did not ask for this, ignore this email; your sign-in does not change.`,
+        `login-recovery:${tokenId}`);
+    }
+    // The same answer whether or not the email has an account — the response
+    // never confirms which addresses are registered.
+    return { ok: true, note: 'If that email has an account, a recovery link is on its way to it.' };
+  });
+
+  app.post('/auth/recover', 'public', (c) => {
+    requireFields(c.body, ['token']);
+    return tx(c.db, () => {
+      const row = need(one(c.db, 'SELECT id, account_id, expires_at, used_at FROM login_recovery_tokens WHERE token_hash = ?', sha256(String(c.body.token))), 'Recovery link');
+      if (row.used_at) throw bad('This recovery link was already used — request a new one from the sign-in screen.');
+      if (row.expires_at < now()) throw bad('This recovery link has expired — request a new one from the sign-in screen.');
+      const key = newApiKey();
+      run(c.db, 'UPDATE accounts SET api_key_hash = ? WHERE id = ?', sha256(key), row.account_id);
+      run(c.db, 'UPDATE login_recovery_tokens SET used_at = ? WHERE id = ?', now(), row.id);
+      const acct = one(c.db, 'SELECT email FROM accounts WHERE id = ?', row.account_id);
+      return { apiKey: key, email: acct?.email, note: 'Store this key now — it is not shown again. Your old key no longer works.' };
+    });
+  });
+
   app.post('/admin/tenants', 'admin', (c) => {
     requireFields(c.body, ['name', 'kind', 'ownerEmail']);
     if (!(c.body.kind in OWNER_ROLE)) throw bad('kind must be builder, sub, supplier, manufacturer, lender or vendor');
@@ -44,7 +136,7 @@ export function mount(app: App) {
       const settings = { ...(c.body.settings ?? {}), ...(c.body.kind === 'builder' ? { tier: TIERS.includes(c.body.tier) ? c.body.tier : 'builder' } : {}) };
       run(c.db, 'INSERT INTO tenants (id, name, kind, settings_json, created_at) VALUES (?,?,?,?,?)', id, c.body.name, c.body.kind, JSON.stringify(settings), now());
       if (c.body.kind === 'builder') installTemplates(c.db, id);
-      return { tenantId: id, owner: createAccount(c.db, id, c.body.ownerEmail, c.body.ownerName ?? '', OWNER_ROLE[c.body.kind]) };
+      return { tenantId: id, owner: createAccount(c.db, id, c.body.ownerEmail, c.body.ownerName ?? '', OWNER_ROLE[c.body.kind], c.body.ownerPhone) };
     });
   });
 
@@ -54,7 +146,7 @@ export function mount(app: App) {
     const kind = c.auth.tenantKind;
     if (!ROLES_BY_KIND[kind]?.includes(c.body.role)) throw bad(`A ${kind} tenant cannot create ${c.body.role} accounts`);
     if (c.body.role === 'builder_owner' && c.auth.role !== 'builder_owner') throw forbidden();
-    return createAccount(c.db, c.auth.tenantId, c.body.email, c.body.name ?? '', c.body.role);
+    return createAccount(c.db, c.auth.tenantId, c.body.email, c.body.name ?? '', c.body.role, c.body.phone);
   });
 
   // Subscription tier (Builder / Pro / Full). Prices for tiers are Miguel's; checkout connects on his go.
@@ -102,6 +194,17 @@ export function mount(app: App) {
   });
 
   app.get('/accounts', ['builder_owner'], (c) => all(c.db, 'SELECT id, email, name, role, created_at FROM accounts WHERE tenant_id = ?', c.auth.tenantId));
+
+  // The phone on the account is where the sign-in recovery text goes.
+  // Accounts created before the phone field existed have none until the
+  // owner adds one here (or re-registers) — the SMS door cannot reach them.
+  app.put('/me/phone', 'any', (c) => {
+    if (c.auth.isAdmin) throw bad('The platform admin key has no account phone');
+    const phone = normalizePhone(c.body.phone);
+    if (!phone) throw bad('Enter a valid phone number');
+    run(c.db, 'UPDATE accounts SET phone = ? WHERE id = ?', phone, c.auth.accountId);
+    return { phone };
+  });
 
   app.get('/me', 'any', (c) => {
     // Issues Box visibility (Miguel, Dec 1 2026): off for the public — platform admin and
