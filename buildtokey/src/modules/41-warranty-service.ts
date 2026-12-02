@@ -170,7 +170,7 @@ export function mount(app: App) {
   app.post('/homes/:id/service-program/preload', BUILDER_ROLES, (c) => {
     requireFields(c.body, ['closingDate']);
     const { home, isBuilder } = homeAccess(c.db, c.auth, c.params[0]);
-    if (!isBuilder || home.tenant_id !== c.auth.tenantId) throw forbidden();
+    if (!isBuilder || (!c.auth.isAdmin && home.tenant_id !== c.auth.tenantId)) throw forbidden();
     if (!isDate(c.body.closingDate)) throw bad('closingDate must be YYYY-MM-DD');
     const installedOn = isDate(c.body.installedOn) ? c.body.installedOn : c.body.closingDate;
 
@@ -249,7 +249,7 @@ export function mount(app: App) {
   app.post('/warranty-tickets/:id/decision', BUILDER_ROLES, (c) => {
     requireFields(c.body, ['decision']);
     const t = ticket(c);
-    if (t.tenant_id !== c.auth.tenantId) throw forbidden();
+    if (!c.auth.isAdmin && t.tenant_id !== c.auth.tenantId) throw forbidden();
     if (!['open', 'routed'].includes(t.status)) throw new HttpError(409, `Ticket is ${t.status}`);
     if (!t.data.coverage) throw new HttpError(409, 'Run the coverage check first');
     if (!['approved', 'denied'].includes(c.body.decision)) throw bad('decision must be approved or denied');
@@ -265,7 +265,7 @@ export function mount(app: App) {
   app.post('/warranty-tickets/:id/dispatch', BUILDER_ROLES, async (c) => {
     requireFields(c.body, ['vendorTenantId']);
     const t = ticket(c);
-    if (t.tenant_id !== c.auth.tenantId) throw forbidden();
+    if (!c.auth.isAdmin && t.tenant_id !== c.auth.tenantId) throw forbidden();
     if (t.status !== 'approved') throw new HttpError(409, 'Approve the claim before dispatching it');
     const prof = one(c.db, 'SELECT json FROM vendor_profiles WHERE tenant_id = ?', c.body.vendorTenantId);
     if (!prof) throw new HttpError(404, 'Vendor not found');

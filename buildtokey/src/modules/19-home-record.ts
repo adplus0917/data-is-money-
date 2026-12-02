@@ -11,7 +11,7 @@ export const OWNER_EVENT_TYPES = ['remodel', 'repaint', 'repair', 'roof', 'flood
 
 export function homeAccess(db: any, auth: Auth, homeId: string) {
   const h = need(one(db, 'SELECT id, tenant_id, parcel_id, project_id, owner_account_id, created_at FROM home_records WHERE id = ?', homeId), 'Home Record');
-  const isBuilder = !auth.isAdmin && h.tenant_id === auth.tenantId && ['builder_owner', 'builder_staff'].includes(auth.role);
+  const isBuilder = auth.isAdmin || (h.tenant_id === auth.tenantId && ['builder_owner', 'builder_staff'].includes(auth.role));
   const isOwner = h.owner_account_id && h.owner_account_id === auth.accountId;
   if (!auth.isAdmin && !isBuilder && !isOwner) throw forbidden();
   return { home: h, isBuilder, isOwner: !!isOwner };
@@ -34,7 +34,9 @@ const events = (db: any, homeId: string) =>
 
 export function mount(app: App) {
   app.get('/homes', 'any', (c) =>
-    all(c.db, 'SELECT id, parcel_id, project_id, owner_account_id, created_at FROM home_records WHERE (tenant_id = ? AND ? IN (\'builder_owner\',\'builder_staff\')) OR owner_account_id = ?', c.auth.tenantId, c.auth.role, c.auth.accountId));
+    c.auth.isAdmin
+      ? all(c.db, 'SELECT id, parcel_id, project_id, owner_account_id, created_at FROM home_records ORDER BY created_at DESC LIMIT 200')
+      : all(c.db, 'SELECT id, parcel_id, project_id, owner_account_id, created_at FROM home_records WHERE (tenant_id = ? AND ? IN (\'builder_owner\',\'builder_staff\')) OR owner_account_id = ?', c.auth.tenantId, c.auth.role, c.auth.accountId));
 
   app.get('/homes/:id', 'any', (c) => {
     const { home } = homeAccess(c.db, c.auth, c.params[0]);

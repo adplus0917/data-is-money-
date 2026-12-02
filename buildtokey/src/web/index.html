@@ -108,7 +108,7 @@ const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); retur
 
 let key = '';
 try { key = sessionStorage.getItem('cph_key') || ''; } catch {}
-const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '', lenders: null };
+const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, ws: null, cfo: { id: null, jc: null, bills: null, tb: null }, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '', lenders: null };
 
 async function api(method, path, body) {
   const res = await fetch('/api/v1' + path, { method, headers: { authorization: 'Bearer ' + key, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -118,6 +118,11 @@ async function api(method, path, body) {
   return json;
 }
 const fail = (e) => { S.msg = e.status === 402 ? `${e.message}. Ask Coastal Pointe to upgrade your package.` : (e.data?.problems ? e.data.problems.join(' · ') : e.data?.details ? `${e.message}: ${[].concat(e.data.details).join(' ')}` : e.message); render(); };
+// The platform owner signs in with the admin key (role platform_admin) and
+// must see and use EVERYTHING — every builder gate below passes for him.
+// (Dec 1 2026, 9:49 PM: as shipped, platform_admin failed every isB check,
+// so Miguel got the homeowner tab strip and no working controls at all.)
+const isBRole = (r) => ['builder_owner', 'builder_staff', 'platform_admin'].includes(r || '');
 
 // ---------- Login + consent ----------
 function loginView(err) {
@@ -140,7 +145,7 @@ async function boot() {
     try { const h = await api('GET', '/history'); S.tier = h.tier; }
     catch (e) { if (e.data?.error === 'consent_required') { $('root').innerHTML = consentView(e.data.details); return; } throw e; }
     if (S.me.role === 'homeowner') { S.tab = 'homes'; S.homes = await api('GET', '/homes').catch(() => []); S.claims = await api('GET', '/claims').catch(() => []); S.homeIntake = await api('GET', '/home-intake').catch(() => ({ intake: null, carried: null, match: null })); }
-    if (['builder_owner', 'builder_staff'].includes(S.me.role)) { S.homeIntake = await api('GET', '/home-intake').catch(() => ({ intake: null, carried: null, match: null })); }
+    if (isBRole(S.me.role)) { S.homeIntake = await api('GET', '/home-intake').catch(() => ({ intake: null, carried: null, match: null })); }
     if (['homeowner', 'builder_owner', 'builder_staff'].includes(S.me.role)) { try { S.lenders = (await api('GET', '/home-intake/preferred-lenders')).lenders; } catch { S.lenders = null; } }
     if (['vendor', 'manufacturer'].includes(S.me.role)) { S.tab = 'vendor'; S.desk = await api('GET', '/vendor/dashboard'); }
     try { S.lendStatus = await api('GET', '/lend/status'); } catch { S.lendStatus = { channelEnabled: false, channel_enabled: false, note: '' }; }
@@ -156,7 +161,7 @@ async function boot() {
 
 // ---------- Shell ----------
 function render() {
-  const builder = ['builder_owner', 'builder_staff'].includes(S.me?.role);
+  const builder = isBRole(S.me?.role);
   const lender = S.me?.role === 'lender';
   const vendor = ['vendor', 'manufacturer'].includes(S.me?.role);
   // Tab order follows the platform areas (Miguel, Dec 1 2026, final names
@@ -165,11 +170,17 @@ function render() {
   // Land, Studio Design, Lending Hub, Build, Your Personal CFO, Smart Path,
   // Warranty & Service — Lending sits BEFORE Build, so the Lending Hub tab
   // precedes the build/back-office group here. The Lending Hub tab is a
-  // PLAIN LABEL only (no logo/icon until Miguel approves a design). No
-  // separate Smart Path tab exists in /app yet — permit tools live in Back
-  // office; Smart Path is live in the public tab strip.
-  const tabs = builder ? [['design', 'Design + price'], ['lender', 'Lending Hub'], ['prices', 'My prices'], ['office', 'Back office'], ['loans', 'Loans'], ['homes', 'Home Records']] : lender ? (S.lendOn ? [['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
-  const body = { welcome: welcomeView, design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView, intake: intakeView }[S.tab]();
+  // PLAIN LABEL only (no logo/icon until Miguel approves a design).
+  // Your Personal CFO and Warranty & Service ARE tabs of their own in /app
+  // (added Dec 1 2026, 9:47 PM, on Miguel's report that neither was
+  // reachable): the CFO tab renders module 27's job cost / bills / trial
+  // balance per project, and the Warranty tab renders module 41's panel —
+  // home picker, closing date, Preload button, service calendar — without
+  // burying it inside Home Records. No separate Smart Path tab exists in
+  // /app yet — permit tools live in Back office; Smart Path is live in the
+  // public tab strip.
+  const tabs = builder ? [['design', 'Design + price'], ['lender', 'Lending Hub'], ['build', 'Build'], ['prices', 'My prices'], ['office', 'Back office'], ['cfo', 'Your Personal CFO'], ['loans', 'Loans'], ['homes', 'Home Records'], ['warranty', 'Warranty & Service']] : lender ? (S.lendOn ? [['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['homes', 'My home'], ['warranty', 'Warranty & Service']];
+  const body = { welcome: welcomeView, design: designView, prices: pricesView, office: officeView, build: buildView, cfo: cfoView, homes: homesView, warranty: warrantyView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView, intake: intakeView }[S.tab]();
   $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
     <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><button type="button" data-tab="welcome" ${S.tab === 'welcome' ? 'aria-current="page"' : ''}><img class="tabthumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</button>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'lender' ? '<img class="tabthumb" src="/assets/tab-lending.jpg" alt="">' : ''}${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}`;
@@ -193,7 +204,7 @@ function render() {
 // no pricing anywhere, lender channel untouched, no new features claimed.
 function welcomeView() {
   const role = S.me?.role || '';
-  const start = ['builder_owner', 'builder_staff'].includes(role)
+  const start = isBRole(role)
     ? '<button type="button" class="pri" data-tab="design">Start a design — begin with the land</button>'
     : role === 'homeowner' ? '<button type="button" class="pri" data-tab="homes">See my home</button>'
     : ['vendor', 'manufacturer'].includes(role) ? '<button type="button" class="pri" data-tab="vendor">Open my desk</button>'
@@ -225,7 +236,7 @@ function welcomeView() {
   <p class="cap">Everybody works on the same project, through their own door. Each door opens that role’s view of the one record — and you can see here what every other door sees, because nothing is hidden.</p>
   <div class="cards">
     <div class="offer"><b>Homeowners / Owners</b><span class="cap" style="margin:0">Know what you can build before you buy, see every price before you pick it, and keep your home’s full history. This door is the home itself: your numbers, your documents, your record for life.</span>${role === 'homeowner' ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="homes">Enter — see my home</button></p>' : '<p class="cap" style="margin:8px 0 0">The owner’s door — this is what the homeowner sees when they sign in.</p>'}</div>
-    <div class="offer"><b>Builders</b><span class="cap" style="margin:0">Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin. This door is the working view — the job binder, live.</span>${['builder_owner', 'builder_staff'].includes(role) ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="design">Enter — start a design</button> <button type="button" data-tab="intake">Start with land &amp; budget — the front-entry steps</button></p>' : '<p class="cap" style="margin:8px 0 0">The builder’s door — this is what the builder sees when they sign in.</p>'}</div>
+    <div class="offer"><b>Builders</b><span class="cap" style="margin:0">Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin. This door is the working view — the job binder, live.</span>${isBRole(role) ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="design">Enter — start a design</button> <button type="button" data-tab="intake">Start with land &amp; budget — the front-entry steps</button></p>' : '<p class="cap" style="margin:8px 0 0">The builder’s door — this is what the builder sees when they sign in.</p>'}</div>
     <div class="offer"><b>Lenders</b><span class="cap" style="margin:0">Draws released against verified work, with the schedule and the reasons in plain view. This door is the proof view — the same true costs the builder and the homeowner see.</span>${role === 'lender' ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="loans">Enter — open my loans</button></p>' : '<p class="cap" style="margin:8px 0 0">The lender’s door — this is what the lender sees when they sign in.</p>'}</div>
   </div></section>
   ${role === 'homeowner' ? `<section class="panel"><h2>Start your home — two tabs</h2>
@@ -266,7 +277,7 @@ function intakeView() {
     ${i.ownsLand === false && i.side2?.zip ? `<div class="offer"><b>Desired area</b><span class="cap" style="margin:0">Zip ${esc(i.side2.zip)}</span></div>` : ''}
     ${i.ownsLand === false && i.side2?.pickedParcelId ? `<div class="offer"><b>Lot picked</b><span class="cap" style="margin:0">${esc((i.side2.results.find((r) => r.parcelId === i.side2.pickedParcelId) || {}).address || i.side2.pickedParcelId)}</span></div>` : ''}
   </div>` : '';
-  const isBuilder = ['builder_owner', 'builder_staff'].includes(S.me?.role || '');
+  const isBuilder = isBRole(S.me?.role || '');
   const tabs = `<div class="row" role="tablist" aria-label="Do you have a lot?" style="margin:10px 0 4px">
     <button type="button" role="tab" aria-selected="${i?.ownsLand === true}" class="${i?.ownsLand === true ? 'pri' : ''}" data-hi="lot-yes">Yes, I already have a lot</button>
     <button type="button" role="tab" aria-selected="${i?.ownsLand === false}" class="${i?.ownsLand === false ? 'pri' : ''}" data-hi="lot-no">No, I’m looking for a lot</button></div>`;
@@ -625,18 +636,39 @@ function pricesView() {
 }
 
 // ---------- Back office ----------
-function officeView() {
-  const list = (S.projects || []).filter((x) => x.status === 'approved');
+// The build-stage blocks (model, takeoff, permit, schedule, QC, makers) —
+// shared by Back office and the Build tab; both read S.office state and the
+// same data-run machinery.
+function officeBlocks() {
   const o = S.office, out = o.out;
   const block = (title, k, btns) => `<section class="panel"><div class="row" style="justify-content:space-between"><h2>${title}</h2><div class="row">${btns}</div></div>${out[k] ? render_(out[k]) : '<p class="cap">—</p>'}</section>`;
-  return `<div class="wrap"><main class="full"><h2>Back office</h2><p class="cap">Everything here reads from the approved, frozen price sheet. Nothing is re-entered.</p>
-  <label for="officeProject">Approved project</label><select id="officeProject"><option value="">Choose…</option>${list.map((x) => `<option value="${esc(x.id)}" ${o.id === x.id ? 'selected' : ''}>${esc(x.buyer || x.id)} — ${esc(money(x.approvedTotalCents))}</option>`).join('')}</select>
-  ${o.id ? `${block('3D model + code check', 'model', `<button type="button" data-run="model">Build model</button><button type="button" data-run="systems">Compare systems</button>`)}
+  return `${block('3D model + code check', 'model', `<button type="button" data-run="model">Build model</button><button type="button" data-run="systems">Compare systems</button>`)}
   ${block('Takeoff + margin', 'takeoff', `<button type="button" data-run="takeoff">Run takeoff</button>`)}
   ${block('Permit package', 'permit', `<button type="button" data-run="permitNew">Assemble</button><button type="button" data-run="permit">Refresh</button>`)}
   ${block('Schedule', 'schedule', `<input id="startDate" type="date" aria-label="Start date" style="width:auto"><button type="button" data-run="schedNew">Create from pre-loaded</button><input id="shiftN" type="number" aria-label="Workdays" value="5" style="width:90px"><button type="button" data-run="shift">Shift</button>`)}
   ${block('Helmet QC', 'qc', `<button type="button" data-run="qcList">Generate checklist</button><button type="button" data-run="qcNext">Next-day list</button>`)}
-  ${block('Manufacturer', 'handoff', `<button type="button" data-run="makers">Certified partners</button>`)}` : ''}
+  ${block('Manufacturer', 'handoff', `<button type="button" data-run="makers">Certified partners</button>`)}`;
+}
+function officeView() {
+  const list = (S.projects || []).filter((x) => x.status === 'approved');
+  const o = S.office;
+  return `<div class="wrap"><main class="full"><h2>Back office</h2><p class="cap">Everything here reads from the approved, frozen price sheet. Nothing is re-entered.</p>
+  <label for="officeProject">Approved project</label><select id="officeProject"><option value="">Choose…</option>${list.map((x) => `<option value="${esc(x.id)}" ${o.id === x.id ? 'selected' : ''}>${esc(x.buyer || x.id)} — ${esc(money(x.approvedTotalCents))}</option>`).join('')}</select>
+  ${o.id ? officeBlocks() : `<section class="panel" style="margin-top:14px"><p class="cap" style="margin:0">${list.length ? 'Pick the approved project above — its model, takeoff, permit package, schedule and QC open right here (and on the Build tab).' : 'No approved projects yet — approve a project in Design + price and the back office fills with its build tools. Nothing is hidden; there is simply no approved job to run them on yet.'}</p></section>`}
+  </main></div>`;
+}
+
+// ---------- Build tab (surfaced Dec 1 2026) ----------
+// The Build stage's tools used to live ONLY inside Back office, behind an
+// approved-project picker that rendered nothing until used — no tab carried
+// the name Build. This tab is the stage's front door: pick the job, see its
+// schedule, run the build tools.
+function buildView() {
+  const list = (S.projects || []).filter((x) => x.status === 'approved');
+  const o = S.office;
+  return `<div class="wrap"><main class="full"><h2>Build</h2><p class="cap">The build itself, on the approved job: the schedule that moves when verified work moves, the permit package, the model and code check, takeoff and Helmet QC — checked against the model and the photos as it goes.</p>
+  <label for="buildProject">Approved project</label><select id="buildProject"><option value="">Choose…</option>${list.map((x) => `<option value="${esc(x.id)}" ${o.id === x.id ? 'selected' : ''}>${esc(x.buyer || x.id)} — ${esc(money(x.approvedTotalCents))}</option>`).join('')}</select>
+  ${!list.length ? `<section class="panel" style="margin-top:14px"><h3>No approved projects yet — that's why Build is empty</h3><p class="cap">Build runs on an approved job. Start in Design + price: budget, land, house, design, approve — the moment a project is approved it appears here with its schedule and build tools.</p><p class="row"><button type="button" class="pri" data-tab="design">Start a design — begin with the land</button></p></section>` : !o.id ? `<section class="panel" style="margin-top:14px"><p class="cap" style="margin:0">Pick the project above — its current schedule loads immediately, with the permit package, model, takeoff and QC tools under it.</p></section>` : officeBlocks()}
   </main></div>`;
 }
 function render_(v) {
@@ -790,7 +822,7 @@ function productsView() {
 // screens a lender will work in; the live status line is read from
 // /api/v1/lend/status.
 function lenderView() {
-  if (['builder_owner', 'builder_staff'].includes(S.me.role) && S.lendOn) return financeView();
+  if (isBRole(S.me.role) && S.lendOn) return financeView();
   const dlr = (n) => '$' + Number(n).toLocaleString('en-US');
   const st = S.lendStatus;
   const on = !!(st && (st.channelEnabled ?? st.channel_enabled));
@@ -851,11 +883,11 @@ function lenderView() {
 function homesView() {
   const h = S.home;
   return `<div class="wrap"><main class="full"><h2>Home Records</h2><p class="cap">Born at approval, hash-chained, and it transfers with the house.</p>
-  ${S.homes ? `<div class="cards">${S.homes.map((x) => `<button type="button" class="card" data-home="${esc(x.id)}" aria-pressed="${h?.home.id === x.id}"><b>${esc(x.parcel_id)}</b><span class="cap" style="margin:0">Started ${esc(x.created_at.slice(0, 10))}</span></button>`).join('') || '<p class="cap">No homes yet.</p>'}</div>` : '<p class="cap">Loading…</p>'}
+  ${S.homes ? `<div class="cards">${S.homes.map((x) => `<button type="button" class="card" data-home="${esc(x.id)}" aria-pressed="${h?.home.id === x.id}"><b>${esc(x.parcel_id)}</b><span class="cap" style="margin:0">Started ${esc(x.created_at.slice(0, 10))}</span></button>`).join('') || '<p class="cap">No homes yet — a home record is born when a project is approved. Its Warranty &amp; Service panel (closing date, Preload, service calendar) lives on the Warranty &amp; Service tab and opens here with the home.</p>'}</div>${S.homes.length && !h ? '<p class="cap">Pick a home above to open its record — the Warranty &amp; Service panel opens with it, and it has its own tab too.</p>' : ''}` : '<p class="cap">Loading…</p>'}
   ${h ? `<section class="panel"><h2>Record</h2><p class="${h.chain.valid ? 'okm' : 'err'}">${h.chain.valid ? `Chain intact — ${h.chain.events} events` : 'Chain broken at event ' + esc(h.chain.brokenAt)}</p>
     <div class="scroll"><table><thead><tr><th>When</th><th>Event</th><th>Verified</th></tr></thead><tbody>${h.events.map((e) => `<tr><td>${esc(e.at.slice(0, 16).replace('T', ' '))}</td><td>${esc(nice(e.type))}${e.data?.summary ? ' — ' + esc(e.data.summary) : ''}</td><td>${e.verified ? '<span class="tag good">verified</span>' : '<span class="tag">owner-logged</span>'}</td></tr>`).join('')}</tbody></table></div>
     <h3 style="margin-top:14px">Add to the record</h3><div class="grid2"><div><label for="evType">Type</label><select id="evType">${['remodel', 'repaint', 'repair', 'roof', 'flood', 'insurance_claim', 'inspection', 'appliance', 'note'].map((t) => `<option value="${t}">${nice(t)}</option>`).join('')}</select></div><div><label for="evSum">What happened</label><input id="evSum"></div></div>
-    <p class="row" style="margin-top:10px"><button class="pri" type="button" id="addEvent">Add</button>${['builder_owner', 'builder_staff'].includes(S.me.role) ? '<button type="button" id="handover">Warranty handover run</button>' : ''}</p>
+    <p class="row" style="margin-top:10px"><button class="pri" type="button" id="addEvent">Add</button>${isBRole(S.me.role) ? '<button type="button" id="handover">Warranty handover run</button>' : ''}</p>
     ${S.me.role === 'homeowner' && S.tier === 'full' ? `<div class="agent" style="margin-top:12px"><h3>Need help?</h3><form id="homeAgent" class="row"><input id="homeAgentText" aria-label="Describe the problem" placeholder="e.g. the AC is not cooling upstairs"><button class="pri" type="submit">Send</button></form><p class="okm" id="homeAgentOut"></p></div>` : ''}</section>` : ''}
   ${h ? wsPanel() : ''}
   ${S.me.role === 'homeowner' ? claimPanel() : ''}</main></div>`;
@@ -863,13 +895,47 @@ function homesView() {
 
 // ---------- Warranty & Service (preloaded back end, module 41) ----------
 function wsPanel() {
-  const w = S.ws, isB = ['builder_owner', 'builder_staff'].includes(S.me.role);
+  const w = S.ws, isB = isBRole(S.me.role);
   const items = w?.items ?? [];
   return `<section class="panel"><h2>Warranty &amp; Service</h2>
   <p class="cap">Preloaded the way maintenance and warranty companies run it: recurring visits with checklists, the 1-2-10 warranty, the final walk at 11.5 months — all on one service calendar. Trades plug in; the platform's third splits at the click. Prices are each company's own.</p>
   ${isB ? `<div class="grid2"><div><label for="wsClose">Closing date</label><input id="wsClose" type="date"></div><div><label>&nbsp;</label><p class="row" style="margin:0"><button class="pri" type="button" id="wsPreload">Preload service program</button></p></div></div>` : ''}
   ${w ? (items.length ? `<div class="scroll"><table><thead><tr><th>Date</th><th>What</th><th>Detail</th></tr></thead><tbody>${items.map((i) => `<tr><td>${esc(i.date)}</td><td>${esc(i.title)}</td><td>${esc(i.kind === 'maintenance' ? `${i.product} — ${nice(i.service)}${i.checklist?.length ? ` · checklist: ${i.checklist.join('; ')}` : ''}` : i.kind === 'coverage_expiry' ? esc(i.program) : i.kind === 'warranty_walk' ? esc(i.status) : '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="cap">Nothing on the calendar yet — preload the service program to fill it.</p>') : '<p class="cap">Loading…</p>'}
   </section>`;
+}
+
+// ---------- Warranty & Service tab (module 41, surfaced Dec 1 2026) ----------
+// The panel used to live only inside Home Records, under a selected home —
+// with no home there was nothing, and no tab carried its name. This tab is
+// the front door to it: pick the home here, or read plainly why none exists.
+function warrantyView() {
+  const h = S.home;
+  const isB = isBRole(S.me.role);
+  return `<div class="wrap"><main class="full"><h2>Warranty &amp; Service</h2><p class="cap">The preloaded back end: maintenance calendars for 9 systems, the standard 1-2-10 warranty, the final walk at 11.5 months, claims and dispatch — all living on the home's record.</p>
+  ${S.homes ? (S.homes.length ? `<div class="cards">${S.homes.map((x) => `<button type="button" class="card" data-home="${esc(x.id)}" aria-pressed="${h?.home.id === x.id}"><b>${esc(x.parcel_id)}</b><span class="cap" style="margin:0">Started ${esc(x.created_at.slice(0, 10))}</span></button>`).join('')}</div>` : `<section class="panel"><h3>No homes yet — that's why there's nothing to preload</h3><p class="cap">Warranty &amp; Service lives on a home's record, and a home record is born the moment a project is approved. ${isB ? 'Start in Design + price: pick the land and the plan, price it, approve the project — the home appears here, and this tab fills with its closing-date picker, the Preload button and its service calendar.' : 'Once your builder approves your project, your home appears here with its warranty cover and maintenance calendar.'}</p>${isB ? '<p class="row"><button type="button" class="pri" data-tab="design">Start a design — begin with the land</button></p>' : ''}</section>`) : '<p class="cap">Loading…</p>'}
+  ${S.homes?.length ? (h ? wsPanel() : '<section class="panel"><p class="cap" style="margin:0">Pick your home above — its Warranty &amp; Service panel opens right here: ${isB ? 'the closing-date picker, the <b>Preload service program</b> button, and ' : ''}the full service calendar.</p></section>') : ''}
+  </main></div>`;
+}
+
+// ---------- Your Personal CFO tab (module 27, surfaced Dec 1 2026) ----------
+// The accounting back end (job costing on the double-entry journal, bills,
+// invoices, trial balance) had NO screen in /app at all. This tab is that
+// screen: pick the project, see its money — budget, committed, billed, paid,
+// revenue and margin — read straight from the same ledger the lender sees.
+function cfoView() {
+  const list = (S.projects || []).filter((x) => x.status === 'approved');
+  const c = S.cfo, jc = c.jc;
+  return `<div class="wrap"><main class="full"><h2>Your Personal CFO</h2><p class="cap">The money of the project in one place — budget, bills, draws and margin, always current, on the same ledger the lender verifies.</p>
+  <label for="cfoProject">Project</label><select id="cfoProject"><option value="">Choose…</option>${list.map((x) => `<option value="${esc(x.id)}" ${c.id === x.id ? 'selected' : ''}>${esc(x.buyer || x.id)} — ${esc(money(x.approvedTotalCents))}</option>`).join('')}</select>
+  ${!list.length ? '<section class="panel" style="margin-top:14px"><h3>No approved projects yet</h3><p class="cap" style="margin:0">The CFO reads approved projects. Approve a project in Design + price and its budget, bills and margin land here automatically — nothing is re-entered.</p></section>' : !c.id ? '<section class="panel" style="margin-top:14px"><p class="cap" style="margin:0">Pick the project above — its job cost, bills and trial balance open right here.</p></section>' : !jc ? '<p class="cap">Loading…</p>' : `
+  <div class="cards" style="margin-top:14px"><div class="card"><b>${money(jc.totals.budgetCents)}</b><span class="cap" style="margin:0">budget</span></div><div class="card"><b>${money(jc.totals.committedCents)}</b><span class="cap" style="margin:0">committed (POs)</span></div><div class="card"><b>${money(jc.totals.billedCents)}</b><span class="cap" style="margin:0">billed</span></div><div class="card"><b>${money(jc.totals.paidCents)}</b><span class="cap" style="margin:0">paid</span></div></div>
+  <section class="panel"><h3>Job cost by code</h3>${jc.lines.length ? `<div class="scroll"><table><thead><tr><th>Code</th><th>Budget</th><th>Committed</th><th>Billed</th><th>Paid</th><th>Variance</th></tr></thead><tbody>${jc.lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${l.budgetCents === null ? '—' : money(l.budgetCents)}</td><td class="num">${money(l.committedCents)}</td><td class="num">${money(l.billedCents)}</td><td class="num">${money(l.paidCents)}</td><td class="num">${l.varianceCents === null ? '—' : money(l.varianceCents)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="cap">No cost lines yet — the takeoff budget and the first POs and bills land here as the job runs.</p>'}
+  <div class="ln"><span>Contract</span><span>${jc.revenue.contractCents === null ? '—' : money(jc.revenue.contractCents)}</span></div>
+  <div class="ln"><span>Invoiced · received · left to invoice</span><span>${money(jc.revenue.invoicedCents)} · ${money(jc.revenue.receivedCents)} · ${jc.revenue.leftToInvoiceCents === null ? '—' : money(jc.revenue.leftToInvoiceCents)}</span></div>
+  <div class="ln"><span>Gross profit to date</span><span><b>${money(jc.grossProfitToDateCents)}</b></span></div></section>
+  <section class="panel"><h3>Bills</h3>${c.bills?.length ? `<div class="scroll"><table><thead><tr><th>Vendor</th><th>Invoice</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody>${c.bills.map((b) => `<tr><td>${esc(b.vendor)}</td><td>${esc(b.invoiceNo)}</td><td class="num">${money(b.amountCents)}</td><td>${esc(nice(b.status))}</td><td>${b.status === 'open' && ['builder_owner', 'platform_admin'].includes(S.me.role) ? `<button type="button" data-cfo-approve="${esc(b.id)}">Approve</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="cap">No bills on this project yet — bills attach to purchase orders or are entered against the project, and they post to this ledger.</p>'}</section>
+  <section class="panel"><h3>Trial balance</h3>${c.tb ? `<div class="scroll"><table><thead><tr><th>Account</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>${c.tb.accounts.map((r) => `<tr><td>${esc(r.account)}</td><td class="num">${money(r.debitCents)}</td><td class="num">${money(r.creditCents)}</td><td class="num">${money(r.balanceCents)}</td></tr>`).join('')}</tbody></table></div><p class="${c.tb.balanced ? 'okm' : 'err'}">${c.tb.balanced ? 'Balanced — debits equal credits.' : 'OUT OF BALANCE'}</p>` : '<p class="cap">Loading…</p>'}</section>`}
+  </main></div>`;
 }
 
 // ---------- Vendor desk ----------
@@ -928,6 +994,8 @@ document.addEventListener('change', async (ev) => {
   try {
     if (ev.target.id === 'ack') { S.ack = ev.target.checked; return; }
     if (ev.target.id === 'officeProject') { S.office = { id: ev.target.value || null, out: {} }; return render(); }
+    if (ev.target.id === 'cfoProject') { const id = ev.target.value || null; S.cfo = { id, jc: null, bills: null, tb: null }; if (id) { const [jc, bills, tb] = await Promise.all([api('GET', `/projects/${id}/job-cost`), api('GET', `/projects/${id}/bills`), api('GET', `/ledger/trial-balance?projectId=${id}`)]); S.cfo = { id, jc, bills, tb }; } return render(); }
+    if (ev.target.id === 'buildProject') { const id = ev.target.value || null; S.office = { id, out: {} }; if (id) { try { const s = await api('GET', `/projects/${id}/schedule`); S.office.out.schedule = { finish: s.finish ?? `pending — set durations for: ${(s.pending || []).join(', ')}`, varianceWorkdays: s.varianceWorkdays, tasks: s.tasks.map((t) => ({ task: t.name, start: t.start, finish: t.finish, workdays: t.durationDays, critical: t.critical ? 'yes' : '' })) }; } catch { /* no schedule yet — the Create button below makes one */ } } return render(); }
   } catch (e) { fail(e); }
 });
 
@@ -946,10 +1014,12 @@ document.addEventListener('click', async (ev) => {
       S.tab = b.dataset.tab;
       if (S.tab === 'prices') { S.prices = null; render(); const [plans, lib] = await Promise.all([api('GET', '/plans'), api('GET', '/library')]); S.prices = { plans, lib }; }
       if (S.tab === 'office' || S.tab === 'design') S.projects = await api('GET', '/projects');
+      if (S.tab === 'build' || S.tab === 'cfo') S.projects = await api('GET', '/projects');
       if (S.tab === 'homes') { S.homes = await api('GET', '/homes'); S.home = null; }
+      if (S.tab === 'warranty') { S.homes = await api('GET', '/homes'); }
       if (S.tab === 'loans') S.loans = await api('GET', '/loans');
       if (S.tab === 'lender' && !S.lendStatus) { try { S.lendStatus = await api('GET', '/lend/status'); S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled)); } catch { S.lendStatus = { channel_enabled: false, channelEnabled: false, note: '' }; } }
-      if (S.tab === 'lender' && S.lendOn && ['builder_owner', 'builder_staff'].includes(S.me.role)) { try { await loadLend('finance'); } catch (e) { fail(e); } }
+      if (S.tab === 'lender' && S.lendOn && isBRole(S.me.role)) { try { await loadLend('finance'); } catch (e) { fail(e); } }
       if (['pipeline', 'draws', 'portfolio', 'products'].includes(S.tab)) { try { await loadLend(S.tab); } catch (e) { fail(e); } }
       return render();
     }
@@ -1162,6 +1232,7 @@ if (b.id === 'getQuote' || b.id === 'printSheet') {
     if (b.dataset.issue) { const [id, n] = b.dataset.issue.split('|'); const r = await api('POST', `/loans/${id}/draws/${n}/issue`, {}); S.loans = await api('GET', '/loans'); S.msg = `Package issued and sealed (${r.sha256.slice(0, 12)}…).`; return render(); }
     if (b.dataset.decide) { const [id, n, d] = b.dataset.decide.split('|'); await api('POST', `/loans/${id}/draws/${n}/decision`, { decision: d }); S.loans = await api('GET', '/loans'); return render(); }
     if (b.dataset.home) { S.home = await api('GET', '/homes/' + b.dataset.home); S.ws = await api('GET', `/homes/${b.dataset.home}/service-calendar`).catch(() => null); return render(); }
+    if (b.dataset.cfoApprove) { await api('POST', `/bills/${b.dataset.cfoApprove}/approve`); const id = S.cfo.id; const [jc, bills, tb] = await Promise.all([api('GET', `/projects/${id}/job-cost`), api('GET', `/projects/${id}/bills`), api('GET', `/ledger/trial-balance?projectId=${id}`)]); S.cfo = { id, jc, bills, tb }; S.msg = 'Bill approved.'; return render(); }
     if (b.id === 'wsPreload') { const cd = $('wsClose').value; if (!cd) { S.msg = 'Pick the closing date first.'; return render(); } const r = await api('POST', `/homes/${S.home.home.id}/service-program/preload`, { closingDate: cd }); S.ws = await api('GET', `/homes/${S.home.home.id}/service-calendar?from=${cd}`); S.home = await api('GET', '/homes/' + S.home.home.id); S.msg = `Service program preloaded: ${r.productsAdded.length} system(s) added, final warranty walk ${r.walks.find((x) => x.kind === 'final_warranty')?.dueOn ?? 'scheduled'}.`; return render(); }
     if (b.dataset.quote) {
       const id = b.dataset.quote, amt = cents($(`q-amt-${id}`).value); if (!amt) { S.msg = 'Enter your price.'; return render(); }
@@ -1187,7 +1258,7 @@ if (b.id === 'getQuote' || b.id === 'printSheet') {
 
 const ro = new ResizeObserver(() => drawSite());
 new MutationObserver(() => { const f = document.querySelector('.fig'); if (f && !f.dataset.obs) { f.dataset.obs = '1'; ro.observe(f); } }).observe(document.body, { childList: true, subtree: true });
-boot().then(async () => { if ((S.tab === 'design' || S.tab === 'welcome') && S.me && ['builder_owner', 'builder_staff'].includes(S.me.role)) { try { S.projects = await api('GET', '/projects'); if (S.tab === 'design') render(); } catch {} } });
+boot().then(async () => { if ((S.tab === 'design' || S.tab === 'welcome') && S.me && isBRole(S.me.role)) { try { S.projects = await api('GET', '/projects'); if (S.tab === 'design') render(); } catch {} } });
 }
 </script>
 </body>

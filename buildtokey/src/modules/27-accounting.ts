@@ -59,7 +59,7 @@ function createBill(c: any, projectId: string, poId: string | null, costCode: st
 
 export function jobCost(c: any, projectId: string) {
   const p = loadProject(c.db, c.auth, projectId);
-  const tk = one(c.db, 'SELECT json FROM takeoffs WHERE project_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 1', p.id, c.auth.tenantId);
+  const tk = one(c.db, 'SELECT json FROM takeoffs WHERE project_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 1', p.id, c.auth.isAdmin ? ((p as any).builderId ?? c.auth.tenantId) : c.auth.tenantId);
   const budget = new Map<string, { name: string; cents: number | null }>();
   for (const l of tk ? JSON.parse(tk.json).lines : []) budget.set(l.code, { name: l.name, cents: l.totalCents });
   const pos = all(c.db, "SELECT json FROM purchase_orders WHERE project_id = ? AND status <> 'cancelled'", p.id).map((r) => JSON.parse(r.json).line);
@@ -162,7 +162,7 @@ export function mount(app: App) {
   app.get('/ledger/trial-balance', BUILDER_ROLES, (c) => {
     const pid = c.url.searchParams.get('projectId');
     if (pid) loadProject(c.db, c.auth, pid);
-    const rows = all(c.db, `SELECT account, SUM(debit_cents) AS d, SUM(credit_cents) AS c FROM journal WHERE tenant_id = ? ${pid ? 'AND project_id = ?' : ''} GROUP BY account ORDER BY account`, ...(pid ? [c.auth.tenantId, pid] : [c.auth.tenantId]))
+    const rows = all(c.db, `SELECT account, SUM(debit_cents) AS d, SUM(credit_cents) AS c FROM journal WHERE ${c.auth.isAdmin ? '1=1' : 'tenant_id = ?'} ${pid ? 'AND project_id = ?' : ''} GROUP BY account ORDER BY account`, ...(c.auth.isAdmin ? (pid ? [pid] : []) : (pid ? [c.auth.tenantId, pid] : [c.auth.tenantId])))
       .map((r) => ({ account: r.account, debitCents: Number(r.d), creditCents: Number(r.c), balanceCents: Number(r.d) - Number(r.c) }));
     const d = rows.reduce((s, r) => s + r.debitCents, 0), cr = rows.reduce((s, r) => s + r.creditCents, 0);
     return { accounts: rows, debitsCents: d, creditsCents: cr, balanced: d === cr };
@@ -170,6 +170,6 @@ export function mount(app: App) {
   app.get('/ledger/journal', BUILDER_ROLES, (c) => {
     const pid = c.url.searchParams.get('projectId');
     if (pid) loadProject(c.db, c.auth, pid);
-    return all(c.db, `SELECT entry_id, account, cost_code, debit_cents, credit_cents, memo, ref_kind, ref_id, at FROM journal WHERE tenant_id = ? ${pid ? 'AND project_id = ?' : ''} ORDER BY id`, ...(pid ? [c.auth.tenantId, pid] : [c.auth.tenantId]));
+    return all(c.db, `SELECT entry_id, account, cost_code, debit_cents, credit_cents, memo, ref_kind, ref_id, at FROM journal WHERE ${c.auth.isAdmin ? '1=1' : 'tenant_id = ?'} ${pid ? 'AND project_id = ?' : ''} ORDER BY id`, ...(c.auth.isAdmin ? (pid ? [pid] : []) : (pid ? [c.auth.tenantId, pid] : [c.auth.tenantId])));
   });
 }

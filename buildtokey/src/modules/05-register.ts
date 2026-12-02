@@ -135,7 +135,7 @@ export function mount(app: App) {
   });
 
   app.get('/projects', BUILDER_ROLES, (c) =>
-    c.db.prepare('SELECT id, status, parent_id, json, updated_at FROM projects WHERE tenant_id = ? ORDER BY updated_at DESC LIMIT 200').all(c.auth.tenantId).map((r: any) => {
+    c.db.prepare(`SELECT id, status, parent_id, json, updated_at FROM projects ${c.auth.isAdmin ? '' : 'WHERE tenant_id = ?'} ORDER BY updated_at DESC LIMIT 200`).all(...(c.auth.isAdmin ? [] : [c.auth.tenantId])).map((r: any) => {
       const p = JSON.parse(r.json);
       return { id: r.id, status: r.status, parentId: r.parent_id, updatedAt: r.updated_at, buyer: p.intake?.contact?.name ?? '', budgetCents: p.intake?.budgetCents, parcelId: p.parcelId, planId: p.planId, approvedTotalCents: p.approvedRegister?.totalCents ?? null };
     }));
