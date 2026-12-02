@@ -14,6 +14,9 @@
 
 import { all, one, run, type DB } from '../../core/db.ts';
 import { now } from '../../core/http.ts';
+import { NATIONAL_SOURCES, ensureJurisdictionAliasesTable, regridByPoint, regridToken, setNationalFetch, whoZones, type CensusPlace, type WhoZones } from './national.ts';
+
+export { censusByAddress, censusByPoint, type CensusPlace, type WhoZones } from './national.ts';
 
 export const LAYERS = ['parcel', 'jurisdiction', 'zoning', 'future_land_use', 'flood', 'water_service', 'sewer_service', 'code_enforcement'] as const;
 export type Layer = (typeof LAYERS)[number];
@@ -36,7 +39,7 @@ export interface SourceRow {
   label: string; config: SourceConfig; verifiedAt: string | null; addedAt?: string;
 }
 
-export interface LayerResult { layer: Layer; status: 'found' | 'none_at_point' | 'no_source' | 'error'; value: Record<string, any> | null; source: string | null; sourceVerified: boolean; error?: string }
+export interface LayerResult { layer: Layer; status: 'found' | 'none_at_point' | 'no_source' | 'error'; value: Record<string, any> | null; source: string | null; sourceVerified: boolean; error?: string; screening?: boolean }
 
 export interface UtilityLineHit { distanceFt: number; diameterIn: number | null; material: string | null; kind: string; source: string }
 export interface UtilityLines { waterMain: UtilityLineHit | null; sewerMain: UtilityLineHit | null; searchedRadiusFt: number }
@@ -52,6 +55,8 @@ export interface LandIntel {
   water: 'public' | 'unknown'; sewer: 'public' | 'unknown';
   utilityLines?: UtilityLines | null;     // nearest city water/sewer main (Tampa network); null = not searched / sources errored
   codeEnforcementOpenCases: number | null;
+  governs?: WhoZones | null;            // who writes the zoning here (Census + who-zones rule), when no jurisdiction layer answered
+  matchedAddress?: string | null;       // the address the Census Geocoder matched, when the query was resolved by address
   layers: LayerResult[];
   completeness: { found: number; of: number; missing: Layer[] }; // found = layers that answered
   fetchedAt: string;
@@ -64,7 +69,7 @@ type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Pro
 // check that spins forever with no answer.
 const fetchWithTimeout = (url: string) => (globalThis as any).fetch(url, typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).timeout === 'function' ? { signal: (AbortSignal as any).timeout(20000) } : undefined);
 let doFetch: Fetch = fetchWithTimeout;
-export const setLandFetch = (f: Fetch | null) => { doFetch = f ?? fetchWithTimeout; };
+export const setLandFetch = (f: Fetch | null) => { doFetch = f ?? fetchWithTimeout; setNationalFetch(f); };
 
 async function arcgis(url: string, params: Record<string, string>) {
   const res = await doFetch(`${url}?${new URLSearchParams({ ...params, f: 'json' })}`);
@@ -242,38 +247,80 @@ export async function nearestUtilityLines(pt: { lon: number; lat: number }): Pro
 }
 
 // ---------- The engine ----------
-export async function landIntel(db: DB, q: { state: string; county: string; parcelId?: string; address?: string; municipality?: string | null }): Promise<LandIntel | null> {
+// A query names state + county (the admin/lookup path), and may ALSO carry
+// a Census resolution (the public address path): the geocoded point lets
+// the engine ask the parcel layer "what parcel is AT this point" — the
+// robust match when a county writes site addresses in its own format —
+// and the Census place drives the who-zones fallback for jurisdiction
+// when no boundary layer is seeded for the county.
+export async function landIntel(db: DB, q: { state: string; county: string; parcelId?: string; address?: string; municipality?: string | null; point?: { lon: number; lat: number } | null; census?: CensusPlace | null }): Promise<LandIntel | null> {
   const ps = pickSource(db, 'parcel', q.state, q.county, null);
-  if (!ps) throw new NoSourceError(`No parcel source for ${q.county} County, ${q.state} yet — add one to expand here`);
-  const c = ps.config;
-  if (!c.idField || !c.addressField) throw new NoSourceError(`Parcel source ${ps.label} is missing idField/addressField`);
-  let where: string;
-  if (q.parcelId) {
-    if (!/^[0-9A-Za-z.-]{3,40}$/.test(q.parcelId.trim())) throw new Error('parcel id format not recognized');
-    where = `${c.idField}='${esc(q.parcelId.trim())}'`;
-  } else if (q.address) where = addressWhere(c.addressField, q.address);
-  else throw new Error('parcel id or address is required');
-  let body: any;
-  try {
-    body = await arcgis(c.url, { where, outFields: [c.idField, c.addressField, c.cityField, c.areaField].filter(Boolean).join(','), returnGeometry: 'true', outSR: '4326' });
-  } catch (e: any) { throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); }
-  const f = body?.features?.[0];
-  if (!f) return null;
+  let f: any = null;
+  let parcelLabel: string | null = ps?.label ?? null;
+  let parcelVerified = !!ps?.verifiedAt;
+  let idF = ps?.config.idField, addrF = ps?.config.addressField, cityF = ps?.config.cityField, areaF = ps?.config.areaField;
+  let regridZoning: { code: string | null; description: string | null } | null = null;
+  if (ps) {
+    const c = ps.config;
+    if (!c.idField || !c.addressField) throw new NoSourceError(`Parcel source ${ps.label} is missing idField/addressField`);
+    const outFields = [c.idField, c.addressField, c.cityField, c.areaField].filter(Boolean).join(',');
+    let body: any = null;
+    if (q.parcelId) {
+      if (!/^[0-9A-Za-z.-]{3,40}$/.test(q.parcelId.trim())) throw new Error('parcel id format not recognized');
+      try {
+        body = await arcgis(c.url, { where: `${c.idField}='${esc(q.parcelId.trim())}'`, outFields, returnGeometry: 'true', outSR: '4326' });
+      } catch (e: any) { throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); }
+    } else if (q.point || q.address) {
+      if (q.point) {
+        try {
+          body = await arcgis(c.url, {
+            geometry: JSON.stringify({ x: q.point.lon, y: q.point.lat, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPoint', inSR: '4326',
+            spatialRel: 'esriSpatialRelIntersects', outFields, returnGeometry: 'true', outSR: '4326',
+          });
+        } catch (e: any) { if (!q.address) throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); body = null; }
+      }
+      if (!body?.features?.length && q.address) {
+        try {
+          body = await arcgis(c.url, { where: addressWhere(c.addressField, q.address), outFields, returnGeometry: 'true', outSR: '4326' });
+        } catch (e: any) { throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); }
+      }
+    } else throw new Error('parcel id or address is required');
+    f = body?.features?.[0] ?? null;
+    if (!f) return null;
+  } else if (q.point && regridToken()) {
+    // No county/state parcel source: the national Regrid fallback (only
+    // when a REGRID_TOKEN is configured — without one this stays the
+    // honest NoSourceError below).
+    parcelLabel = 'Regrid nationwide parcels';
+    parcelVerified = false;
+    let r: Awaited<ReturnType<typeof regridByPoint>> = null;
+    try { r = await regridByPoint(q.point.lon, q.point.lat); } catch (e: any) { throw new SourceDownError(`Regrid: ${e?.message ?? e}`); }
+    if (!r) return null;
+    idF = '__id'; addrF = '__addr'; cityF = '__city'; areaF = '__area';
+    f = { attributes: { __id: r.parcelId, __addr: r.address, __city: r.city, __area: r.lotAreaSqFt }, geometry: r.ring ? { rings: [r.ring] } : undefined };
+    regridZoning = { code: r.zoningCode, description: r.zoningDescription };
+  } else {
+    throw new NoSourceError(`No parcel source for ${q.county} County, ${q.state} yet — add one to expand here`);
+  }
   const a = f.attributes ?? {};
   const ring: number[][] | undefined = f.geometry?.rings?.[0];
-  const pt = ring?.length ? centroid(ring) : null;
+  const pt = ring?.length ? centroid(ring) : (q.point ?? null);
   const dims = ring?.length ? bboxFt(ring) : null;
-  const results: LayerResult[] = [{ layer: 'parcel', status: 'found', value: { id: a[c.idField] }, source: ps.label, sourceVerified: !!ps.verifiedAt }];
+  const results: LayerResult[] = [{ layer: 'parcel', status: 'found', value: { id: a[idF!] }, source: parcelLabel, sourceVerified: parcelVerified }];
 
   const ask = async (layer: Layer, muni: string | null): Promise<LayerResult> => {
     const s = pickSource(db, layer, q.state, q.county, muni);
     if (!s) return { layer, status: 'no_source', value: null, source: null, sourceVerified: false };
     if (!pt) return { layer, status: 'error', value: null, source: s.label, sourceVerified: !!s.verifiedAt, error: 'parcel has no geometry' };
-    return queryPoint(s, pt);
+    const r = await queryPoint(s, pt);
+    // National map layers can raise a flag; they are never the authority.
+    if ((layer === 'water_service' || layer === 'sewer_service') && s.state === 'US') r.screening = true;
+    return r;
   };
 
   // Jurisdiction first: it decides which municipality's zoning/plan sources apply.
   let municipality = q.municipality ?? null;
+  let governs: WhoZones | null = null;
   const jr = await ask('jurisdiction', null);
   results.push(jr);
   if (!municipality) {
@@ -281,10 +328,27 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
     if (jr.status === 'found') municipality = js?.config.municipalityMap?.[String(jr.value?.name ?? '').toUpperCase()] ?? null;
     else if (jr.status === 'none_at_point') municipality = js?.config.outsideMunicipality ?? null;
   }
+  if (!municipality && q.census) {
+    // No boundary layer for this county: Census + the who-zones rule names
+    // the governing jurisdiction (a stated default, never a hidden guess),
+    // so county-level zoning sources keyed to it can still apply.
+    governs = whoZones(db, q.census);
+    municipality = governs.municipalityId;
+    const ji = results.findIndex((r) => r.layer === 'jurisdiction');
+    if (ji >= 0 && results[ji].status === 'no_source') {
+      results[ji] = { layer: 'jurisdiction', status: 'found', value: { name: governs.name, level: governs.level, basis: governs.basis, note: governs.note }, source: 'U.S. Census Geocoder + who-zones rule', sourceVerified: governs.basis === 'override' };
+    }
+  }
   const layerResults = await Promise.all((['zoning', 'future_land_use', 'flood', 'water_service', 'sewer_service', 'code_enforcement'] as Layer[]).map((l) => ask(l, municipality)));
   results.push(...layerResults);
   const get = (l: Layer) => results.find((r) => r.layer === l)!;
-  const zoning = get('zoning');
+  let zoning = get('zoning');
+  // No local zoning layer answered: use the code Regrid copied from the
+  // county, marked data-only (source named, never presented as verified).
+  if (zoning.status === 'no_source' && regridZoning?.code) {
+    zoning = { layer: 'zoning', status: 'found', value: { code: regridZoning.code, description: regridZoning.description }, source: 'Regrid (zoning code as published by the county)', sourceVerified: false };
+    results[results.findIndex((r) => r.layer === 'zoning')] = zoning;
+  }
   const zoningSrc = pickSource(db, 'zoning', q.state, q.county, municipality);
   // A county zoning layer only speaks for the place it covers.
   const zoningApplies = zoning.status === 'found' && (!zoningSrc?.municipality || zoningSrc.municipality === municipality);
@@ -305,8 +369,8 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
 
   return {
     state: q.state.toUpperCase(), county: q.county.toLowerCase(),
-    parcelId: String(a[c.idField] ?? ''), address: String(a[c.addressField] ?? ''), mailingCity: c.cityField ? (a[c.cityField] ?? null) : null,
-    lotAreaSqFt: ring?.length ? Math.round(polygonAreaSqFt(ring)) : (c.areaField && typeof a[c.areaField] === 'number' ? a[c.areaField] : null),
+    parcelId: String(a[idF!] ?? ''), address: String(a[addrF!] ?? ''), mailingCity: cityF ? (a[cityF] ?? null) : null,
+    lotAreaSqFt: ring?.length ? Math.round(polygonAreaSqFt(ring)) : (areaF && typeof a[areaF] === 'number' ? a[areaF] : null),
     lotWidthFt: dims ? Math.round(dims.w) : null, lotDepthFt: dims ? Math.round(dims.d) : null, centroid: pt,
     municipalityId: municipality,
     zoningCode, zoningSourceMunicipality: zoningSrc?.municipality ?? null,
@@ -318,6 +382,7 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
     sewer: get('sewer_service').status === 'found' ? 'public' : 'unknown',
     utilityLines,
     codeEnforcementOpenCases: get('code_enforcement').status === 'found' ? (get('code_enforcement').value?.count ?? null) : get('code_enforcement').status === 'none_at_point' ? 0 : null,
+    governs, matchedAddress: q.census?.matchedAddress ?? null,
     layers: results,
     completeness: { found, of: LAYERS.length, missing: results.filter((r) => r.status === 'no_source' || r.status === 'error').map((r) => r.layer) },
     fetchedAt: now(),
@@ -366,10 +431,89 @@ export function ensureTampaJurisdictionSources(db: DB) {
   }
 }
 
+// National layers from Miguel's Land Hub v1 (national.ts): the EPA public
+// water system service areas cover the whole country as a SCREENING
+// water_service source — a county or city source always wins over it
+// (pickSource specificity), and a hit only ever says whose system covers
+// the point, never that a tap exists at the parcel. The USFWS wetlands
+// entry in NATIONAL_SOURCES is NOT seeded: the live layer set has no
+// wetlands layer (the SmartLand packs carry the cited wetland rules and
+// parcel-level presence stays "no source" until a layer is added).
+export function ensureNationalLayerSources(db: DB) {
+  ensureJurisdictionAliasesTable(db);
+  const by = 'platform-seed';
+  // Local ids that already exist win over the Census-derived ids.
+  for (const [cid, mid, note] of [['fl-tampa', 'city-of-tampa', 'City of Tampa writes the zoning inside city limits'], ['fl-hillsborough-unincorporated', 'hillsborough-unincorporated', 'Hillsborough County writes the zoning outside city limits'], ['fl-pasco-unincorporated', 'pasco-unincorporated', 'Pasco County writes the zoning outside city limits']]) {
+    if (!one(db, 'SELECT 1 FROM land_jurisdiction_aliases WHERE census_id = ?', cid)) {
+      run(db, 'INSERT INTO land_jurisdiction_aliases (census_id, municipality_id, note, added_by, added_at) VALUES (?,?,?,?,?)', cid, mid, note, by, now());
+    }
+  }
+  const epa = NATIONAL_SOURCES.find((n) => n.id === 'us-epa-water-service-areas')!;
+  if (!one(db, 'SELECT 1 FROM land_sources WHERE id = ?', epa.id)) {
+    addSource(db, { id: epa.id, layer: 'water_service', state: 'US', county: null, municipality: null, label: epa.label, config: epa.config as unknown as SourceConfig }, by);
+  }
+}
+
+// Florida, statewide (Miguel, Dec 1, 2026: "extend this to the entire
+// state of Florida"): the Florida Department of Revenue's statewide
+// cadastral — parcel polygons + tax-roll site addresses for ALL 67
+// Florida counties, compiled from every county property appraiser and
+// refreshed by the Department each August (this export: August 2025).
+// Seeded as a STATE-level parcel source: a county appraiser's own source
+// (Hillsborough, Pasco) is more specific and wins; this one is the floor
+// that gives every other Florida county a real parcel answer — folio,
+// site address, and lot size computed from the parcel's own polygon —
+// instead of "not covered yet." Verified live Dec 1, 2026 (point query
+// in Wesley Chapel returned the same parcel id as the Pasco PA source).
+export function ensureFloridaStatewideSources(db: DB) {
+  const by = 'platform-seed';
+  const defs: Array<Omit<SourceRow, 'verifiedAt'>> = [
+    { id: 'fl-statewide-fdor-cadastral', layer: 'parcel', state: 'FL', county: null, municipality: null, label: 'Florida Department of Revenue statewide cadastral (all 67 counties, from the county property appraisers)',
+      config: { kind: 'arcgis', url: 'https://services9.arcgis.com/Gh9awoU677aKree0/ArcGIS/rest/services/Florida_Statewide_Cadastral/FeatureServer/0/query', fields: {}, idField: 'PARCEL_ID', addressField: 'PHY_ADDR1', cityField: 'PHY_CITY' } },
+  ];
+  for (const d of defs) {
+    if (!one(db, 'SELECT 1 FROM land_sources WHERE id = ?', d.id)) { addSource(db, d, by); markVerified(db, d.id); }
+  }
+}
+
+// Pasco County, FL (Miguel's Dec 1, 2026 test: a Pasco address got "the
+// live parcel check covers Hillsborough County today" — Pasco is the
+// first expansion county). All four services are the Pasco County
+// Property Appraiser's / BOCC's own published ArcGIS services, verified
+// live Dec 1, 2026 on 5715 Shelley Lane, Wesley Chapel (parcel
+// 08-26-20-0010-00000-3030, BOCC zoning R1MH, future land use RES-6,
+// outside every municipal boundary → unincorporated county zoning).
+// Lot size is computed from the parcel polygon (the engine never reads
+// an area attribute as sq ft). The BOCC zoning and future-land-use layers
+// speak for unincorporated Pasco; inside a city (Dade City, Zephyrhills,
+// New Port Richey, Port Richey, San Antonio, St. Leo) the boundary layer
+// names the city and zoning stays "no source" until that city's layer
+// is loaded — never a guess.
+export function ensurePascoSources(db: DB) {
+  const by = 'platform-seed';
+  const defs: Array<Omit<SourceRow, 'verifiedAt'>> = [
+    { id: 'fl-pasco-pa-parcels', layer: 'parcel', state: 'FL', county: 'pasco', municipality: null, label: 'Pasco County Property Appraiser',
+      config: { kind: 'arcgis', url: 'https://maps.pascopa.com/arcgis/rest/services/Parcels/MapServer/3/query', fields: {}, idField: 'ParcelID', addressField: 'PHYS_STREET', cityField: 'PHYS_CITY' } },
+    { id: 'fl-pasco-municipal-boundaries', layer: 'jurisdiction', state: 'FL', county: 'pasco', municipality: null, label: 'Pasco County municipal boundaries — Pasco County Property Appraiser (Boundaries)',
+      config: { kind: 'arcgis', url: 'https://maps.pascopa.com/arcgis/rest/services/Boundaries/MapServer/1/query', fields: { name: 'CITYNAME' },
+        municipalityMap: { 'DADE CITY': 'city-of-dade-city', 'ZEPHYRHILLS': 'city-of-zephyrhills', 'NEW PORT RICHEY': 'city-of-new-port-richey', 'PORT RICHEY': 'city-of-port-richey', 'SAN ANTONIO': 'city-of-san-antonio', 'ST. LEO': 'town-of-st-leo' }, outsideMunicipality: 'pasco-unincorporated' } },
+    { id: 'fl-pasco-bocc-zoning', layer: 'zoning', state: 'FL', county: 'pasco', municipality: 'pasco-unincorporated', label: 'Pasco County BOCC zoning (unincorporated)',
+      config: { kind: 'arcgis', url: 'https://maps.pascopa.com/arcgis/rest/services/Land_Use/MapServer/1/query', fields: { code: 'ZN_TYPE' }, singleFamilyPrefixes: ['R', 'ER', 'AR', 'RSF'] } },
+    { id: 'fl-pasco-bocc-future-land-use', layer: 'future_land_use', state: 'FL', county: 'pasco', municipality: 'pasco-unincorporated', label: 'Pasco County BOCC future land use (unincorporated)',
+      config: { kind: 'arcgis', url: 'https://maps.pascopa.com/arcgis/rest/services/Land_Use/MapServer/0/query', fields: { category: 'FLU_CODE', description: 'DESCRIPTION' } } },
+  ];
+  for (const d of defs) {
+    if (!one(db, 'SELECT 1 FROM land_sources WHERE id = ?', d.id)) { addSource(db, d, by); markVerified(db, d.id); }
+  }
+}
+
 // ---------- Starting sources (public services). Everything else is an empty slot until added. ----------
 export function seedSources(db: DB) {
   ensureUtilityServiceSources(db);
   ensureTampaJurisdictionSources(db);
+  ensureNationalLayerSources(db);
+  ensureFloridaStatewideSources(db);
+  ensurePascoSources(db);
   if (one(db, "SELECT 1 FROM land_sources WHERE id = 'us-fema-nfhl-flood'")) return;
   const by = 'platform-seed';
   // National: FEMA National Flood Hazard Layer — Flood Hazard Zones (28). Covers every state.
