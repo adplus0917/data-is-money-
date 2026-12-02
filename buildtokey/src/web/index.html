@@ -179,7 +179,14 @@ function render() {
 // was an anchor that landed each role on its default tab — there was no
 // welcome view at all, so the entry hub read as empty. This view is the front
 // door inside the platform: what BuildToKey is, the ten-stage journey with a
-// line per stage, the three role views, the Brain, and the start-here actions.
+// line per stage, the THREE front role doors (Homeowners/Owners, Builders,
+// Lenders — Miguel, Dec 1 2026, 8:13 PM, superseding the four-door update of
+// 8:12 PM), the Brain, and the start-here actions. The professionals and
+// partners (engineers, architects, manufacturers, title, insurance, trades)
+// get NO front entry: they belong in the back end, reached through the admin
+// / plug-in login — so there is no front panel for them here, and their own
+// sections are untouched, per the standing hard gate. The Lender door is a
+// door only (channel stays OFF).
 // Copy is drawn only from the approved platform spec and the public pages —
 // no pricing anywhere, lender channel untouched, no new features claimed.
 function welcomeView() {
@@ -212,12 +219,12 @@ function welcomeView() {
   <section class="panel"><h2>The journey — ten stages, one record</h2>
   <p class="cap">Every project walks the same path, in this order. Each stage adds its documents and numbers to the one record.</p>
   <div class="cards">${stages.map(([n, d], i) => `<div class="offer"><b>${i + 1}. ${esc(n)}</b><span class="cap" style="margin:0">${esc(d)}</span></div>`).join('')}</div></section>
-  <section class="panel"><h2>One job, three views</h2>
-  <p class="cap">Everybody looks at the same project. Each role sees the view made for its work.</p>
+  <section class="panel"><h2>Three doors — one project</h2>
+  <p class="cap">Everybody works on the same project, through their own door. Each door opens that role’s view of the one record — and you can see here what every other door sees, because nothing is hidden.</p>
   <div class="cards">
-    <div class="offer"><b>Homeowners</b><span class="cap" style="margin:0">Know what you can build before you buy, see every price before you pick it, and keep your home’s full history. Your view is your home, your numbers and your record.</span></div>
-    <div class="offer"><b>Builders</b><span class="cap" style="margin:0">Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin. Your view is the working view — the job binder, live.</span></div>
-    <div class="offer"><b>Lenders</b><span class="cap" style="margin:0">Draws released against verified work, with the schedule and the reasons in plain view. Your view is the proof view — the same true costs the builder and the homeowner see.</span></div>
+    <div class="offer"><b>Homeowners / Owners</b><span class="cap" style="margin:0">Know what you can build before you buy, see every price before you pick it, and keep your home’s full history. This door is the home itself: your numbers, your documents, your record for life.</span>${role === 'homeowner' ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="homes">Enter — see my home</button></p>' : '<p class="cap" style="margin:8px 0 0">The owner’s door — this is what the homeowner sees when they sign in.</p>'}</div>
+    <div class="offer"><b>Builders</b><span class="cap" style="margin:0">Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin. This door is the working view — the job binder, live.</span>${['builder_owner', 'builder_staff'].includes(role) ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="design">Enter — start a design</button></p>' : '<p class="cap" style="margin:8px 0 0">The builder’s door — this is what the builder sees when they sign in.</p>'}</div>
+    <div class="offer"><b>Lenders</b><span class="cap" style="margin:0">Draws released against verified work, with the schedule and the reasons in plain view. This door is the proof view — the same true costs the builder and the homeowner see.</span>${role === 'lender' ? '<p style="margin:8px 0 0"><button type="button" class="pri" data-tab="loans">Enter — open my loans</button></p>' : '<p class="cap" style="margin:8px 0 0">The lender’s door — this is what the lender sees when they sign in.</p>'}</div>
   </div></section>
   <section class="panel"><h2>Meet the Brain</h2>
   <p class="cap">Every BuildToKey project carries the Brain — the AI that works the whole platform. It learns from every photo, upload and outcome, proposes changes together with their price effect — and never sets a price. You will find it beside your project in the design view, ready to answer questions about the job.</p></section>
