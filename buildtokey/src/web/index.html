@@ -144,6 +144,10 @@ async function boot() {
     try { S.lendStatus = await api('GET', '/lend/status'); } catch { S.lendStatus = { channelEnabled: false, channel_enabled: false, note: '' }; }
     S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled));
     if (S.me.role === 'lender') { if (S.lendOn) { S.tab = 'pipeline'; await loadLend('pipeline'); } else { S.tab = 'loans'; S.loans = await api('GET', '/loans'); } }
+    // The Welcome Hub is the entry hub for every role (Miguel, Dec 1 2026):
+    // sign-in lands here; the role views are one tap away in the tab strip.
+    // Role data loaded above stays loaded, so the switch is instant.
+    S.tab = 'welcome';
     render();
   } catch (e) { key = ''; try { sessionStorage.removeItem('cph_key'); } catch {} $('root').innerHTML = loginView(e.message); }
 }
@@ -154,7 +158,8 @@ function render() {
   const lender = S.me?.role === 'lender';
   const vendor = ['vendor', 'manufacturer'].includes(S.me?.role);
   // Tab order follows the platform areas (Miguel, Dec 1 2026, final names
-  // ~9:25 AM): Welcome Hub first (the /app home anchor above), then Smart
+  // ~9:25 AM): Welcome Hub first (the welcome tab in the strip — the /app
+  // home and the sign-in landing view), then Smart
   // Land, Studio Design, Lending Hub, Build, Your Personal CFO, Smart Path,
   // Warranty & Service — Lending sits BEFORE Build, so the Lending Hub tab
   // precedes the build/back-office group here. The Lending Hub tab is a
@@ -162,11 +167,61 @@ function render() {
   // separate Smart Path tab exists in /app yet — permit tools live in Back
   // office; Smart Path is live in the public tab strip.
   const tabs = builder ? [['design', 'Design + price'], ['lender', 'Lending Hub'], ['prices', 'My prices'], ['office', 'Back office'], ['loans', 'Loans'], ['homes', 'Home Records']] : lender ? (S.lendOn ? [['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['homes', 'My home']];
-  const body = { design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView }[S.tab]();
+  const body = { welcome: welcomeView, design: designView, prices: pricesView, office: officeView, homes: homesView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView }[S.tab]();
   $('root').innerHTML = `<header><div><h1>${esc(S.me?.tenant_name || 'CPH Platform')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
-    <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><a class="home" href="/app"><img class="tabthumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</a>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'lender' ? '<img class="tabthumb" src="/assets/tab-lending.jpg" alt="">' : ''}${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
+    <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><button type="button" data-tab="welcome" ${S.tab === 'welcome' ? 'aria-current="page"' : ''}><img class="tabthumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</button>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'lender' ? '<img class="tabthumb" src="/assets/tab-lending.jpg" alt="">' : ''}${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}`;
   if (S.tab === 'design') drawSite();
+}
+
+// ---------- Welcome Hub: the /app home — orientation, the journey, start here ----------
+// Filled preliminarily on Miguel's order (Dec 1 2026 evening): the Welcome Hub
+// was an anchor that landed each role on its default tab — there was no
+// welcome view at all, so the entry hub read as empty. This view is the front
+// door inside the platform: what BuildToKey is, the ten-stage journey with a
+// line per stage, the three role views, the Brain, and the start-here actions.
+// Copy is drawn only from the approved platform spec and the public pages —
+// no pricing anywhere, lender channel untouched, no new features claimed.
+function welcomeView() {
+  const role = S.me?.role || '';
+  const start = ['builder_owner', 'builder_staff'].includes(role)
+    ? '<button type="button" class="pri" data-tab="design">Start a design — begin with the land</button>'
+    : role === 'homeowner' ? '<button type="button" class="pri" data-tab="homes">See my home</button>'
+    : ['vendor', 'manufacturer'].includes(role) ? '<button type="button" class="pri" data-tab="vendor">Open my desk</button>'
+    : role === 'lender' ? '<button type="button" class="pri" data-tab="loans">Open my loans</button>' : '';
+  const stages = [
+    ['Welcome Hub', 'You are here — the front door. Everything on your project starts here, and stays visible from here.'],
+    ['Smart Land', 'Check any lot before you buy: what it is, what the rules allow, what can really be built — every fact with its source named, and an honest “no source” where none exists yet.'],
+    ['Studio Design', 'Design the whole house on the real lot. Every choice shows its price effect before it lands.'],
+    ['Permitting', 'The permit package is its own full stage — assembled, sealed and filed before any build path opens.'],
+    ['Build', 'The build itself, checked against the model and the photos as it goes — no progress claimed without proof.'],
+    ['Lending Hub', 'Draws released against verified work, with the schedule and the reasons in plain view.'],
+    ['Your Personal CFO', 'The money of the project in one place — budget, bills, draws and margin, always current.'],
+    ['Smart Path', 'The plan from start to finish: when the work moves, the schedule moves with it and shows the new finish.'],
+    ['Warranty & Service', 'After the keys: warranty cover, service and maintenance, all booked against the home.'],
+    ['Home Record', 'The record of the home for life — every document, photo and number kept, like a Carfax for the house. It transfers with the house.'],
+  ];
+  return `<div class="wrap"><main class="full">
+  <img src="/assets/tab-welcome.jpg" alt="The front door of a home, with a welcome mat" style="width:100%;max-height:300px;object-fit:cover;object-position:center;border-radius:12px">
+  <section class="panel"><h2>Welcome to BuildToKey</h2>
+  <p>From land to keys, one transparency platform. BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p>
+  <p class="cap">Everything is open: from the day you start all the way to the end, you can see everything — every step, every document, every number on your home. Lenders see the same real, true costs you see. Nothing is dressed up, and nothing is hidden, and everything is explained in plain words as it happens.</p></section>
+  <section class="panel"><h2>Start here</h2>
+  <p class="cap">Every home in BuildToKey starts with the land. Run a parcel check on any address or folio — lot, zoning, flood, water and sewer — or open your working view and start a project.</p>
+  <p class="row"><a class="home" href="/land">Check a lot — Smart Land</a>${start}</p></section>
+  <section class="panel"><h2>The journey — ten stages, one record</h2>
+  <p class="cap">Every project walks the same path, in this order. Each stage adds its documents and numbers to the one record.</p>
+  <div class="cards">${stages.map(([n, d], i) => `<div class="offer"><b>${i + 1}. ${esc(n)}</b><span class="cap" style="margin:0">${esc(d)}</span></div>`).join('')}</div></section>
+  <section class="panel"><h2>One job, three views</h2>
+  <p class="cap">Everybody looks at the same project. Each role sees the view made for its work.</p>
+  <div class="cards">
+    <div class="offer"><b>Homeowners</b><span class="cap" style="margin:0">Know what you can build before you buy, see every price before you pick it, and keep your home’s full history. Your view is your home, your numbers and your record.</span></div>
+    <div class="offer"><b>Builders</b><span class="cap" style="margin:0">Land, design, pricing, permits, purchasing, accounting and schedule in one place, with your prices and your margin. Your view is the working view — the job binder, live.</span></div>
+    <div class="offer"><b>Lenders</b><span class="cap" style="margin:0">Draws released against verified work, with the schedule and the reasons in plain view. Your view is the proof view — the same true costs the builder and the homeowner see.</span></div>
+  </div></section>
+  <section class="panel"><h2>Meet the Brain</h2>
+  <p class="cap">Every BuildToKey project carries the Brain — the AI that works the whole platform. It learns from every photo, upload and outcome, proposes changes together with their price effect — and never sets a price. You will find it beside your project in the design view, ready to answer questions about the job.</p></section>
+  </main></div>`;
 }
 
 // ---------- Design + price (buyer flow) ----------
@@ -799,7 +854,7 @@ if (b.id === 'getQuote' || b.id === 'printSheet') {
 
 const ro = new ResizeObserver(() => drawSite());
 new MutationObserver(() => { const f = document.querySelector('.fig'); if (f && !f.dataset.obs) { f.dataset.obs = '1'; ro.observe(f); } }).observe(document.body, { childList: true, subtree: true });
-boot().then(async () => { if (S.tab === 'design' && S.me) { try { S.projects = await api('GET', '/projects'); render(); } catch {} } });
+boot().then(async () => { if ((S.tab === 'design' || S.tab === 'welcome') && S.me && ['builder_owner', 'builder_staff'].includes(S.me.role)) { try { S.projects = await api('GET', '/projects'); if (S.tab === 'design') render(); } catch {} } });
 }
 </script>
 </body>
