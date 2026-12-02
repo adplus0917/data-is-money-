@@ -1,34 +1,46 @@
 // 40 — Homeowner intake: the Welcome Hub homeowner journey (Miguel, Dec 1 2026).
 //
-// The 30-day path, has-a-lot side, in Miguel's corrected order: the budget and
-// funding questions come BEFORE Smart Land, and everything the homeowner
-// answers is saved on the intake and CARRIES FORWARD to the land check —
-// "you have to keep that information; it goes with you to the land."
+// Has-a-lot side. Timing paths: next 30 / 60 / 90 days (the 120-day path was
+// cut by Miguel, Dec 1 2026, 8:43 PM — the set is 30/60/90 only). The 30-day
+// path starts at once; the 60- and 90-day paths open with Miguel's
+// no-pressure choice — start now or wait — and a WAIT saves the intake in a
+// waiting state and ends politely (no funding steps, no Smart Land).
+//
+// In Miguel's corrected order the budget and funding questions come BEFORE
+// Smart Land, and everything answered is saved on the intake and CARRIES
+// FORWARD to the land check — "you have to keep that information; it goes
+// with you to the land."
 //
 //   Q1  Do you already have the lot, or are you looking for a lot to build?
-//   Q2  When? — this build covers "next 30 days" only; the 90-day, 3-month
-//       and 6-month paths are separate designs and are NOT built here, and
-//       neither is Side 2 (looking for a lot).
+//   Q2  When? 30 / 60 / 90 days (60/90: start now, or wait?)
 //   Q-A Do you have a budget? → What is your budget? — a range picker
 //       (screening bands). The picked range is stored on the intake.
 //   Q-B How do you want to pay? — TWO choices only: Cash / Loan.
 //   Cash: upload proof of funds; the proven amount must cover the picked
 //       range's floor (a short proof is flagged in plain words, never a
-//       hard block on the record). Then Smart Land runs WITH the carried
-//       data attached, and the match applies the CASH CAP: the lot may hold
-//       more, but paying cash the build is capped at the proven amount.
-//   STOP GATE (Miguel, Dec 1 2026, 8:39 PM): when the desired build exceeds
-//       the proven cash, the flow STOPS — no builder matching — with exactly
-//       three ways forward: (1) raise more capital, (2) show another
-//       proof-of-funds letter (proofs add up), (3) ask for a loan (switches
-//       the intake to the loan path). The stop clears only when added proof
-//       covers the desired build, or the loan path is chosen.
-//   Loan: the choice is recorded and a continuation screen shows. The loan
-//       sub-flow is designed separately — NO pre-qualification, NO lender
-//       routing, and the lender channel stays OFF (hard gate).
+//       hard block on the record). The proven cash is the CAP that carries
+//       into Smart Land.
+//   Loan: "Do you have a lender, or do you need a lender?"
+//       Has a lender → upload the pre-approval letter and capture the
+//         PRE-APPROVED AMOUNT — coded exactly like cash: that amount is the
+//         cap that carries into Smart Land ("up to only whatever the
+//         pre-approved letter is"). Cash proven on top adds to the cap.
+//       Needs a lender → HARD STOP (Miguel's rule: "you cannot do nothing
+//         until they get the proof from the lender and get the pre-approved
+//         letter"). No Smart Land, no match, no builder. The intake waits,
+//         saved, and resumes at the letter upload when they return with
+//         one. The platform never routes them to a lender and the lender
+//         channel stays OFF (hard gate).
+//   STOP GATE at the match: when the desired build exceeds the cap, the
+//       flow STOPS — no builder matching — with three ways forward.
+//       Cash: (1) raise more capital, (2) show another proof-of-funds
+//       letter (proofs add up), (3) ask for a loan.
+//       Loan: (1) get the pre-approval increased with their lender,
+//       (2) add cash / proof of funds, (3) reduce the build.
 //
 // No platform pricing anywhere: every number compared here is the
-// homeowner's own (their picked range, their proof, their desired build).
+// homeowner's own (their picked range, their proof, their letter, their
+// desired build).
 
 import { one, run } from '../core/db.ts';
 import { App, bad, cents, newId, now } from '../core/http.ts';
@@ -49,24 +61,43 @@ export const BUDGET_RANGES: BudgetRange[] = [
 
 export const rangeById = (id: unknown): BudgetRange | null => BUDGET_RANGES.find((r) => r.id === id) ?? null;
 
+export const TIMINGS = ['30d', '60d', '90d'] as const;
+export type Timing = (typeof TIMINGS)[number];
+
 export interface Proof { sha256: string; fileName: string; amountCents: number; uploadedAt: string }
 
 export interface HomeIntake {
   id: string;
   ownsLand: boolean | null;
-  timeline: '30d' | null;
+  timeline: Timing | null;
+  startChoice: 'now' | 'wait' | null;
   budgetRangeId: string | null;
   payment: 'cash' | 'loan' | null;
+  lenderStatus: 'has_lender' | 'needs_lender' | null;
   proofs: Proof[];
+  preApprovals: Proof[];
   landQuery: string | null;
   landReport: any | null;
   desiredBuildCents: number | null;
-  status: 'in_progress' | 'loan_path' | 'stopped_shortfall' | 'ready_for_match';
+  status: 'in_progress' | 'waiting_to_start' | 'loan_path' | 'waiting_preapproval' | 'stopped_shortfall' | 'ready_for_match';
   createdAt: string;
   updatedAt: string;
 }
 
 export const proofTotalCents = (i: Pick<HomeIntake, 'proofs'>) => i.proofs.reduce((s, p) => s + p.amountCents, 0);
+export const preApprovalTotalCents = (i: Pick<HomeIntake, 'preApprovals'>) => i.preApprovals.reduce((s, p) => s + p.amountCents, 0);
+
+// The cap that carries into Smart Land, from the homeowner's own documents:
+// cash → proven cash. Loan → the pre-approved amount (plus any cash they
+// prove on top). Needs a lender with no letter yet → no cap: hard stop.
+export function capCents(i: Pick<HomeIntake, 'payment' | 'proofs' | 'preApprovals'>): number | null {
+  if (i.payment === 'cash') return proofTotalCents(i);
+  if (i.payment === 'loan') {
+    const letter = preApprovalTotalCents(i);
+    return letter > 0 ? letter + proofTotalCents(i) : null;
+  }
+  return null;
+}
 
 // Does the proven cash cover the floor of the range the homeowner picked?
 // A short proof is a plain flag on the record, never a hard block.
@@ -78,32 +109,44 @@ export function proofCoverage(i: Pick<HomeIntake, 'proofs' | 'budgetRangeId'>) {
   return { totalCents, range, floorCents: range.loCents, covered: shortByCents === 0, shortByCents };
 }
 
-// The STOP gate: desired build vs proven cash (all the homeowner's own
-// numbers). Fires only on the cash path with a desired build set.
-export function evaluateCashMatch(i: Pick<HomeIntake, 'payment' | 'proofs' | 'desiredBuildCents'>) {
-  const totalCents = proofTotalCents(i);
+// The STOP gate: desired build vs the cap (all the homeowner's own numbers).
+export function evaluateMatch(i: Pick<HomeIntake, 'payment' | 'lenderStatus' | 'proofs' | 'preApprovals' | 'desiredBuildCents'>) {
+  const cap = capCents(i);
   const desiredCents = i.desiredBuildCents ?? null;
-  const stopped = i.payment === 'cash' && desiredCents !== null && desiredCents > totalCents;
+  const stopped = cap !== null && desiredCents !== null && desiredCents > cap;
   return {
     stopped,
     desiredCents,
-    provenCashCents: totalCents,
-    shortfallCents: stopped ? desiredCents - totalCents : 0,
-    // Exactly Miguel's three ways forward when the stop fires.
-    options: stopped ? ['raise_capital', 'more_proof', 'loan'] : [],
+    capCents: cap,
+    provenCashCents: proofTotalCents(i),
+    preApprovedCents: preApprovalTotalCents(i),
+    shortfallCents: stopped && cap !== null && desiredCents !== null ? desiredCents - cap : 0,
+    // Miguel's three ways forward, per branch.
+    options: !stopped ? [] : i.payment === 'loan'
+      ? ['increase_preapproval', 'add_proof', 'reduce_build']
+      : ['raise_capital', 'more_proof', 'loan'],
   };
 }
 
+// Back-compat name for the cash-branch evaluation.
+export const evaluateCashMatch = (i: Pick<HomeIntake, 'payment' | 'proofs' | 'desiredBuildCents'>) =>
+  evaluateMatch({ ...i, lenderStatus: null, preApprovals: [] });
+
 export function intakeStatus(i: HomeIntake): HomeIntake['status'] {
-  if (i.payment === 'loan') return 'loan_path';
-  if (evaluateCashMatch(i).stopped) return 'stopped_shortfall';
-  if (i.payment === 'cash' && i.landReport && i.desiredBuildCents !== null) return 'ready_for_match';
+  if ((i.timeline === '60d' || i.timeline === '90d') && i.startChoice === 'wait') return 'waiting_to_start';
+  if (i.payment === 'loan' && preApprovalTotalCents(i) === 0) return i.lenderStatus === 'needs_lender' ? 'waiting_preapproval' : 'loan_path';
+  if (evaluateMatch(i).stopped) return 'stopped_shortfall';
+  if ((i.payment === 'cash' || i.payment === 'loan') && i.landReport && i.desiredBuildCents !== null && capCents(i) !== null) return 'ready_for_match';
   return 'in_progress';
 }
 
 function load(c: { db: any; auth: any }): HomeIntake | null {
   const row = one(c.db, 'SELECT json FROM home_intakes WHERE account_id = ?', c.auth.accountId);
-  return row ? JSON.parse(row.json) : null;
+  if (!row) return null;
+  const i = JSON.parse(row.json);
+  // Records saved before the loan branch existed lack the new fields.
+  i.lenderStatus ??= null; i.preApprovals ??= []; i.startChoice ??= null;
+  return i;
 }
 
 function save(c: { db: any; auth: any }, i: HomeIntake) {
@@ -114,18 +157,28 @@ function save(c: { db: any; auth: any }, i: HomeIntake) {
   return i;
 }
 
-function fresh(c: { db: any; auth: any }): HomeIntake {
+function fresh(): HomeIntake {
   return {
-    id: newId('intake'), ownsLand: null, timeline: null, budgetRangeId: null, payment: null,
-    proofs: [], landQuery: null, landReport: null, desiredBuildCents: null,
-    status: 'in_progress', createdAt: now(), updatedAt: now(),
+    id: newId('intake'), ownsLand: null, timeline: null, startChoice: null, budgetRangeId: null,
+    payment: null, lenderStatus: null, proofs: [], preApprovals: [], landQuery: null, landReport: null,
+    desiredBuildCents: null, status: 'in_progress', createdAt: now(), updatedAt: now(),
   };
 }
 
 // The carried record + the match evaluation, returned with every step so the
 // land check and the match always travel with the homeowner's own answers.
 function present(i: HomeIntake) {
-  return { intake: i, carried: { budgetRange: i.budgetRangeId ? rangeById(i.budgetRangeId) : null, payment: i.payment, proof: proofCoverage(i) }, match: evaluateCashMatch(i) };
+  return {
+    intake: i,
+    carried: {
+      budgetRange: i.budgetRangeId ? rangeById(i.budgetRangeId) : null,
+      payment: i.payment, lenderStatus: i.lenderStatus,
+      proof: proofCoverage(i),
+      preApproval: { totalCents: preApprovalTotalCents(i), count: i.preApprovals.length },
+      capCents: capCents(i),
+    },
+    match: evaluateMatch(i),
+  };
 }
 
 const HOMEOWNER = ['homeowner'] as const;
@@ -140,14 +193,19 @@ export function mount(app: App) {
   // record keeps everything answered so far (the carry-forward rule).
   app.post('/home-intake', [...HOMEOWNER], (c) => {
     const b = c.body ?? {};
-    const i = load(c) ?? fresh(c);
+    const i = load(c) ?? fresh();
     if (b.ownsLand !== undefined) {
       if (typeof b.ownsLand !== 'boolean') throw bad('ownsLand must be true or false');
       i.ownsLand = b.ownsLand;
     }
     if (b.timeline !== undefined) {
-      if (b.timeline !== '30d') throw bad('Only the 30-day path is open in this step');
+      if (!TIMINGS.includes(b.timeline)) throw bad('timeline must be 30d, 60d or 90d');
       i.timeline = b.timeline;
+      if (b.timeline === '30d') i.startChoice = 'now';
+    }
+    if (b.startChoice !== undefined) {
+      if (!['now', 'wait'].includes(b.startChoice)) throw bad('startChoice must be now or wait');
+      i.startChoice = b.startChoice;
     }
     if (b.budgetRangeId !== undefined) {
       if (!rangeById(b.budgetRangeId)) throw bad(`budgetRangeId must be one of: ${BUDGET_RANGES.map((r) => r.id).join(', ')}`);
@@ -157,24 +215,37 @@ export function mount(app: App) {
       if (!['cash', 'loan'].includes(b.payment)) throw bad('payment must be cash or loan');
       i.payment = b.payment;
     }
+    if (b.lenderStatus !== undefined) {
+      if (!['has_lender', 'needs_lender'].includes(b.lenderStatus)) throw bad('lenderStatus must be has_lender or needs_lender');
+      i.lenderStatus = b.lenderStatus;
+    }
     if (b.desiredBuildCents !== undefined) {
       i.desiredBuildCents = b.desiredBuildCents === null ? null : cents(b.desiredBuildCents, 'desiredBuildCents');
     }
     return present(save(c, i));
   });
 
-  // Proof of funds: the file itself goes through /files (storage, module 15);
-  // here the homeowner states the amount the letter shows. Proofs ADD UP —
-  // a second letter is one of the three ways past the stop gate.
+  // Proof of funds (cash branch — and cash added on top of a loan): the file
+  // itself goes through /files (storage, module 15); here the homeowner
+  // states the amount the letter shows. Letters ADD UP.
   app.post('/home-intake/proof', [...HOMEOWNER], (c) => {
     const b = c.body ?? {};
-    if (typeof b.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(b.sha256)) throw bad('Upload the proof-of-funds file first, then record it here');
-    assertOwnBlob(c, b.sha256);
-    const amountCents = cents(b.amountCents, 'amountCents');
-    if (amountCents <= 0) throw bad('Enter the amount the letter shows');
-    const i = load(c) ?? fresh(c);
-    if (i.payment !== 'cash') throw bad('Proof of funds belongs to the cash path — pick Cash first');
+    const amountCents = recordLetter(c, b, 'proof-of-funds');
+    const i = load(c) ?? fresh();
+    if (!i.payment) throw bad('Answer how you want to pay first');
     i.proofs = [...i.proofs.filter((p) => p.sha256 !== b.sha256), { sha256: b.sha256, fileName: String(b.fileName ?? 'proof-of-funds').slice(0, 200), amountCents, uploadedAt: now() }];
+    return present(save(c, i));
+  });
+
+  // Pre-approval letter (loan branch): coded exactly like proof of funds —
+  // the letter's amount is the cap that carries into Smart Land. Uploading a
+  // letter is also how a needs-a-lender intake resumes from its hard stop.
+  app.post('/home-intake/preapproval', [...HOMEOWNER], (c) => {
+    const b = c.body ?? {};
+    const amountCents = recordLetter(c, b, 'pre-approval letter');
+    const i = load(c) ?? fresh();
+    if (i.payment !== 'loan') throw bad('A pre-approval letter belongs to the loan path — pick Loan first');
+    i.preApprovals = [...i.preApprovals.filter((p) => p.sha256 !== b.sha256), { sha256: b.sha256, fileName: String(b.fileName ?? 'pre-approval').slice(0, 200), amountCents, uploadedAt: now() }];
     return present(save(c, i));
   });
 
@@ -184,8 +255,11 @@ export function mount(app: App) {
   app.post('/home-intake/land-check', [...HOMEOWNER], async (c) => {
     const i = load(c);
     if (!i?.ownsLand) throw bad('This path is for homeowners who already have their lot');
+    if ((i.timeline === '60d' || i.timeline === '90d') && i.startChoice !== 'now') throw bad('This intake is waiting — choose Start now to continue');
     if (!i.budgetRangeId) throw bad('Answer the budget question first — it goes with you to the land');
     if (!i.payment) throw bad('Answer how you want to pay first — it goes with you to the land');
+    // Miguel's hard stop: no letter, no land check. The platform waits.
+    if (i.payment === 'loan' && preApprovalTotalCents(i) === 0) throw bad('You cannot continue until you have the pre-approval letter from a lender — upload it and the path resumes here');
     const q = String(c.body?.query ?? c.body?.address ?? c.body?.folio ?? '').trim().slice(0, 120);
     if (!q) throw bad('Enter the lot address or the folio / parcel number');
     const state = String(c.body?.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
@@ -204,8 +278,13 @@ export function mount(app: App) {
   });
 }
 
-// The blob must belong to the homeowner's tenant (uploaded via /files).
-function assertOwnBlob(c: { db: any; auth: any }, sha256: string) {
-  const row = one(c.db, 'SELECT 1 AS ok FROM storage_objects WHERE sha256 = ? AND tenant_id = ?', sha256, c.auth.tenantId);
-  if (!row) throw bad('That file is not in your uploads — upload the proof-of-funds file first');
+// Shared letter recording: the blob must already be in the homeowner's own
+// uploads (via /files), and the stated amount must be a real number.
+function recordLetter(c: { db: any; auth: any }, b: any, what: string): number {
+  if (typeof b.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(b.sha256)) throw bad(`Upload the ${what} file first, then record it here`);
+  const row = one(c.db, 'SELECT 1 AS ok FROM storage_objects WHERE sha256 = ? AND tenant_id = ?', b.sha256, c.auth.tenantId);
+  if (!row) throw bad(`That file is not in your uploads — upload the ${what} file first`);
+  const amountCents = cents(b.amountCents, 'amountCents');
+  if (amountCents <= 0) throw bad('Enter the amount the letter shows');
+  return amountCents;
 }
