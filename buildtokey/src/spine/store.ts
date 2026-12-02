@@ -7,7 +7,9 @@
 
 import { all, one, run } from '../core/db.ts';
 import { HttpError, newId, now } from '../core/http.ts';
-import type { ChainEvent, LedgerEntry, LotId, LotRecord, ReferenceSet, StallStatus, VerifiedPct } from './types.ts';
+import type { AssignmentReceiptState, ChainEvent, LedgerEntry, LotId, LotRecord, ReferenceSet, StallStatus, SubAssignment, SubEvidence, VerifiedPct } from './types.ts';
+import { assertReceiptChannel } from './gates.ts';
+import { distanceMeters } from '../core/exif.ts';
 
 type DB = any;
 
@@ -34,6 +36,17 @@ export function getLot(db: DB, id: string): LotRecord | null {
 export function lotByProject(db: DB, projectId: string): LotRecord | null {
   const r = one(db, 'SELECT * FROM spine_lots WHERE project_id = ? ORDER BY created_at LIMIT 1', projectId);
   return r ? hydrate(r) : null;
+}
+export function lotByAssignment(db: DB, assignmentId: string): LotRecord | null {
+  return all(db, 'SELECT * FROM spine_lots ORDER BY created_at').map(hydrate)
+    .find((l) => (l.assignments ?? []).some((a) => a.id === assignmentId)) ?? null;
+}
+export function lotsByTenant(db: DB, tenantId: string): LotRecord[] {
+  return all(db, 'SELECT * FROM spine_lots WHERE tenant_id = ? ORDER BY created_at', tenantId).map(hydrate);
+}
+export function lotsByVendor(db: DB, vendorTenantId: string): LotRecord[] {
+  return all(db, 'SELECT * FROM spine_lots ORDER BY created_at').map(hydrate)
+    .filter((l) => (l.assignments ?? []).some((a) => a.vendorTenantId === vendorTenantId));
 }
 export function lotByAccount(db: DB, accountId: string): LotRecord | null {
   const r = one(db, 'SELECT * FROM spine_lots WHERE account_id = ? ORDER BY created_at LIMIT 1', accountId);
@@ -154,6 +167,172 @@ export function lockReferenceSet(db: DB, lot: LotRecord, ref: ReferenceSet): Lot
   if (lot.referenceSet) throw new HttpError(409, 'spine: the reference set is already locked for this lot — it never changes after permit issuance');
   lot.referenceSet = ref;
   return saveLot(db, lot);
+}
+
+// ---------- Sub assignments — the other side of the fence ----------
+// Design of record (other-side-design.md §1.2/§2.1/§2.2): the builder assigns
+// a stage to a vendor tenant ON the lot record; the assignment is the sub's
+// only window into the lot. Receipt actions are portal-only (ruling 3) and
+// must name the human acting. A stage counts as staffed only on 'accepted'.
+export function createAssignment(db: DB, lot: LotRecord, o: { taskKey: string; vendorTenantId: string; vendorAccountId?: string | null }, actor: string): SubAssignment {
+  if (!o.taskKey?.trim()) throw new HttpError(400, 'spine: an assignment needs its stage (taskKey)');
+  if (!o.vendorTenantId?.trim()) throw new HttpError(400, 'spine: an assignment needs the vendor (vendorTenantId)');
+  const vendor = one(db, "SELECT 1 FROM tenants WHERE id = ? AND kind IN ('sub','vendor','supplier')", o.vendorTenantId);
+  if (!vendor) throw new HttpError(400, 'spine: no vendor record for that tenant — a vendor with no record cannot be assigned (29-vendors first)');
+  const dup = (lot.assignments ?? []).find((a) => a.taskKey === o.taskKey && a.vendorTenantId === o.vendorTenantId && !['declined', 'revoked'].includes(a.receiptState));
+  if (dup) throw new HttpError(409, 'spine: that vendor already holds a live assignment for this stage on this lot');
+  const a: SubAssignment = {
+    id: newId('asg'), lotId: lot.id, taskKey: String(o.taskKey), vendorTenantId: String(o.vendorTenantId),
+    vendorAccountId: o.vendorAccountId ?? null, assignedBy: actor, assignedAt: now(), receiptState: 'sent',
+    receiptBy: null, receiptAt: null, declineReason: null,
+  };
+  lot.assignments = [...(lot.assignments ?? []), a];
+  saveLot(db, lot);
+  appendEvent(db, { type: 'assignment_created', lotId: lot.id, assignmentId: a.id, taskKey: a.taskKey, vendorTenantId: a.vendorTenantId }, actor);
+  return a;
+}
+
+const RECEIPT_ACTIONS: Record<string, AssignmentReceiptState> = { acknowledge: 'received', accept: 'accepted', decline: 'declined', counter: 'counter_proposed' };
+export function respondAssignment(db: DB, lot: LotRecord, assignmentId: string, o: { action: string; channel?: string; reason?: string }, actor: string, actorName: string): SubAssignment {
+  try { assertReceiptChannel(o.channel ?? 'portal'); } // ruling 3: portal only
+  catch (e: any) { throw new HttpError(400, e.message); } // GateError → HTTP surface, gate name preserved
+  const next = RECEIPT_ACTIONS[o.action];
+  if (!next) throw new HttpError(400, `spine: receipt action must be one of ${Object.keys(RECEIPT_ACTIONS).join(', ')}`);
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: a receipt must name the human confirming it');
+  const a = (lot.assignments ?? []).find((x) => x.id === assignmentId);
+  if (!a) throw new HttpError(404, 'spine: assignment not found on this lot');
+  if (a.receiptState === 'revoked') throw new HttpError(409, 'spine: this assignment was revoked — it can no longer be acted on');
+  if (['accepted', 'declined'].includes(a.receiptState)) throw new HttpError(409, `spine: this assignment is already ${a.receiptState} — the receipt state is final`);
+  if ((next === 'declined' || next === 'counter_proposed') && !o.reason?.trim()) throw new HttpError(400, 'spine: a decline / counter-proposal needs the stated reason — it returns to the builder queue');
+  a.receiptState = next; a.receiptBy = actorName; a.receiptAt = now();
+  if (o.reason?.trim()) a.declineReason = String(o.reason);
+  saveLot(db, lot);
+  appendEvent(db, { type: 'assignment_receipt', lotId: lot.id, assignmentId: a.id, state: next, by: actorName }, actor);
+  return a;
+}
+
+export function revokeAssignment(db: DB, lot: LotRecord, assignmentId: string, actor: string): SubAssignment {
+  const a = (lot.assignments ?? []).find((x) => x.id === assignmentId);
+  if (!a) throw new HttpError(404, 'spine: assignment not found on this lot');
+  if (a.receiptState === 'revoked') throw new HttpError(409, 'spine: this assignment is already revoked');
+  a.receiptState = 'revoked'; a.receiptAt = now();
+  saveLot(db, lot);
+  appendEvent(db, { type: 'assignment_receipt', lotId: lot.id, assignmentId: a.id, state: 'revoked', by: actor }, actor);
+  return a;
+}
+
+// The sub's own-slice projection (§4 permissions matrix): their assignments
+// only — stage, state, the lot's address/pin identity and their stage's
+// verified %. Never the CAP, the Anchor, the ledger, or other trades.
+export function subJobView(lot: LotRecord, vendorTenantId: string) {
+  return (lot.assignments ?? []).filter((a) => a.vendorTenantId === vendorTenantId).map((a) => ({
+    assignmentId: a.id, lotId: lot.id, projectId: lot.projectId, taskKey: a.taskKey,
+    receiptState: a.receiptState, assignedAt: a.assignedAt, receiptBy: a.receiptBy ?? null, receiptAt: a.receiptAt ?? null,
+    declineReason: a.declineReason ?? null, staffed: a.receiptState === 'accepted',
+    verifiedPct: lot.verified?.[a.taskKey]?.pct ?? null,
+    stallState: lot.stall?.state ?? 'ok',
+    evidence: (lot.evidence ?? []).filter((e) => e.assignmentId === a.id).map((e) => ({
+      evidenceId: e.id, kind: e.kind, ref: e.ref, pinStatus: e.pinStatus, outcome: e.outcome,
+      distanceM: e.distanceM, submittedBy: e.submittedBy, submittedAt: e.submittedAt,
+      qcBy: e.qcBy ?? null, qcNote: e.qcNote ?? null,
+    })),
+  }));
+}
+
+// ---------- Lot pin + sub evidence (design §2.4) ----------
+// The GPS pinpoint rule: every upload must carry GPS pinned to the lot.
+// No matching pin = not evidence — the upload is still stored on the record,
+// flagged no_pin / mismatch, and it can never feed verification. A sub can
+// submit evidence; a sub can NEVER write a verified % (writeVerified below
+// is the only writer, acting for 23-proof).
+export const EVIDENCE_PIN_RADIUS_M = 100; // same platform default as 23-proof's photo lock
+const EVIDENCE_KINDS = ['photo', '360_capture', 'walkthrough_video'] as const;
+
+const validGps = (g: any): g is { lat: number; lon: number } =>
+  !!g && Number.isFinite(g.lat) && Number.isFinite(g.lon) && g.lat >= -90 && g.lat <= 90 && g.lon >= -180 && g.lon <= 180;
+
+export function setLotPin(db: DB, lot: LotRecord, pin: { lat: number; lon: number }, actor: string): LotRecord {
+  if (!validGps(pin)) throw new HttpError(400, 'spine: a lot pin needs a valid lat/lon');
+  lot.pin = { lat: pin.lat, lon: pin.lon };
+  saveLot(db, lot);
+  appendEvent(db, { type: 'lot_pin_set', lotId: lot.id, lat: pin.lat, lon: pin.lon }, actor);
+  return lot;
+}
+
+export function submitSubEvidence(db: DB, lot: LotRecord, assignmentId: string, o: { kind?: string; ref?: string; gps?: { lat: number; lon: number } | null }, actor: string, actorName: string): SubEvidence {
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: an evidence submission must name the human submitting it');
+  if (!o.ref?.trim()) throw new HttpError(400, 'spine: an evidence submission needs its content ref (the uploaded file reference)');
+  const kind = (o.kind ?? 'photo') as SubEvidence['kind'];
+  if (!(EVIDENCE_KINDS as readonly string[]).includes(kind)) throw new HttpError(400, `spine: evidence kind must be one of ${EVIDENCE_KINDS.join(', ')}`);
+  const a = (lot.assignments ?? []).find((x) => x.id === assignmentId);
+  if (!a) throw new HttpError(404, 'spine: assignment not found on this lot');
+  if (a.receiptState !== 'accepted') throw new HttpError(409, `spine: evidence can be submitted only on an accepted assignment — this assignment is ${a.receiptState}. Accept it in the portal first.`);
+  const gps = validGps(o.gps) ? { lat: o.gps!.lat, lon: o.gps!.lon } : null;
+  let pinStatus: SubEvidence['pinStatus']; let outcome: SubEvidence['outcome']; let distanceM: number | null = null;
+  if (!gps) { pinStatus = 'no_pin'; outcome = 'no_pin'; }
+  else if (!lot.pin) { pinStatus = 'no_pin'; outcome = 'no_pin'; }
+  else {
+    distanceM = Math.round(distanceMeters(gps, lot.pin));
+    if (distanceM > EVIDENCE_PIN_RADIUS_M) { pinStatus = 'mismatch'; outcome = 'mismatch_flagged'; }
+    else { pinStatus = 'pinned'; outcome = 'received'; }
+  }
+  const ev: SubEvidence = {
+    id: newId('evd'), lotId: lot.id, assignmentId: a.id, taskKey: a.taskKey, vendorTenantId: a.vendorTenantId,
+    kind, ref: String(o.ref), gps, pinStatus, outcome, distanceM, submittedBy: actorName, submittedAt: now(),
+  };
+  lot.evidence = [...(lot.evidence ?? []), ev];
+  saveLot(db, lot);
+  appendEvent(db, { type: 'sub_evidence_submitted', lotId: lot.id, assignmentId: a.id, evidenceId: ev.id, pinStatus, outcome }, actor);
+  return ev;
+}
+
+export function lotByEvidence(db: DB, evidenceId: string): LotRecord | null {
+  return all(db, 'SELECT * FROM spine_lots ORDER BY created_at').map(hydrate)
+    .find((l) => (l.evidence ?? []).some((e) => e.id === evidenceId)) ?? null;
+}
+
+// ---------- The verification bridge: sub evidence → 13 QC → 23 verifies ----------
+// Design §2.4: after upload, 13-helmet runs QC and 23-proof matches the
+// submission against the reference set (locked by 09 at permit issuance).
+// Only PINNED evidence can enter QC. QC is a second-person act (module 13's
+// rule: the submitter never approves their own work). The QC outcome is
+// matched / mismatch_flagged — a mismatch surfaces BEFORE walls close.
+// QC alone still writes NO verified %: only verifyFromSubEvidence
+// (chains.ts, acting as 23) writes it, via writeVerified below.
+export function beginSubEvidenceQc(db: DB, lot: LotRecord, evidenceId: string, actor: string, reviewerName: string): SubEvidence {
+  if (!reviewerName?.trim()) throw new HttpError(400, 'spine: QC must name the human running it');
+  const ev = (lot.evidence ?? []).find((e) => e.id === evidenceId);
+  if (!ev) throw new HttpError(404, 'spine: evidence not found on this lot');
+  if (ev.pinStatus !== 'pinned') throw new HttpError(409, `spine: only pinned evidence can enter QC — this submission is ${ev.pinStatus} and can never count as proof`);
+  if (ev.outcome !== 'received') throw new HttpError(409, `spine: this submission is already ${ev.outcome} — QC starts from received`);
+  ev.outcome = 'in_qc'; ev.qcBy = reviewerName; ev.qcAt = now();
+  saveLot(db, lot);
+  appendEvent(db, { type: 'sub_evidence_qc', lotId: lot.id, evidenceId: ev.id, taskKey: ev.taskKey, outcome: 'in_qc', by: reviewerName }, actor);
+  return ev;
+}
+
+export function reviewSubEvidence(db: DB, lot: LotRecord, evidenceId: string, o: { verdict?: string; note?: string }, actor: string, reviewerName: string): SubEvidence {
+  if (!reviewerName?.trim()) throw new HttpError(400, 'spine: the QC / reference-set match must name the human deciding it');
+  if (o.verdict !== 'matched' && o.verdict !== 'mismatch') throw new HttpError(400, "spine: verdict must be 'matched' or 'mismatch'");
+  const ev = (lot.evidence ?? []).find((e) => e.id === evidenceId);
+  if (!ev) throw new HttpError(404, 'spine: evidence not found on this lot');
+  if (ev.pinStatus !== 'pinned') throw new HttpError(409, `spine: only pinned evidence can be matched — this submission is ${ev.pinStatus}`);
+  if (ev.outcome !== 'in_qc') throw new HttpError(409, `spine: this submission must be in QC before it can be matched — it is ${ev.outcome}. Start QC first.`);
+  if (reviewerName.trim() === ev.submittedBy.trim()) throw new HttpError(403, 'spine: a second person runs QC — the submitter cannot match their own evidence (module 13 rule)');
+  ev.outcome = o.verdict === 'matched' ? 'matched' : 'mismatch_flagged';
+  ev.qcBy = reviewerName; ev.qcAt = now(); ev.qcNote = o.note ? String(o.note).slice(0, 300) : null;
+  saveLot(db, lot);
+  appendEvent(db, { type: 'sub_evidence_qc', lotId: lot.id, evidenceId: ev.id, taskKey: ev.taskKey, outcome: ev.outcome, by: reviewerName }, actor);
+  return ev;
+}
+
+// The homeowner headline projection (design §3.1/§3.3): verified % is the
+// ONLY headline number. Per-stage verified %, the flags riding it, nothing
+// else — no claimed % headline, no ledger, no margin, no other lots.
+export function homeownerHeadlineView(lot: LotRecord) {
+  const stages = Object.values(lot.verified ?? {}).map((v) => ({ stage: v.stage, pct: v.pct, flags: [...v.flags], updatedAt: v.updatedAt }));
+  const headlinePct = stages.length ? Math.round(stages.reduce((s, x) => s + x.pct, 0) / stages.length) : null;
+  return { lotId: lot.id, projectId: lot.projectId, headlinePct, stages, stallState: lot.stall?.state ?? 'ok' };
 }
 
 // ---------- Verified % (single writer) ----------

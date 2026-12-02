@@ -8,8 +8,8 @@
 
 import { App, BUILDER_ROLES, HttpError, bad, need, requireFields } from '../core/http.ts';
 import { loadProject } from '../core/repo.ts';
-import { addSettledPrePermit, ensureLotForProject, evaluateStall, eventsFor, getLot, ledgerFor, postLedger, recordLotPurchased, saveLot } from '../spine/store.ts';
-import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyMovePay } from '../spine/chains.ts';
+import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, ensureLotForProject, evaluateStall, eventsFor, getLot, homeownerHeadlineView, ledgerFor, lotByAssignment, lotByEvidence, lotsByVendor, postLedger, recordLotPurchased, respondAssignment, reviewSubEvidence, revokeAssignment, saveLot, setLotPin, subJobView, submitSubEvidence } from '../spine/store.ts';
+import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyFromSubEvidence, verifyMovePay } from '../spine/chains.ts';
 
 const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
 
@@ -84,6 +84,92 @@ export function mount(app: App) {
     if (!Array.isArray(c.body?.lines) || !c.body.lines.length) throw bad('lines must be a non-empty array');
     const lot = ensureLotForProject(c.db, p.builderId, p.id);
     return { verdicts: checkDrawLines(c.db, lot, c.body.lines) };
+  });
+
+  // ---------- The other side of the fence: sub assignments (design §1.2/§2) ----------
+  // The builder assigns a stage to a vendor ON the project's lot record.
+  // No assignment = no window into the lot, at all.
+  app.post('/projects/:id/spine/assignments', BUILDER_ROLES, (c) => {
+    const p = loadProject(c.db, c.auth, c.params[0]);
+    requireFields(c.body, ['taskKey', 'vendorTenantId']);
+    const lot = ensureLotForProject(c.db, p.builderId, p.id);
+    return { assignment: createAssignment(c.db, lot, { taskKey: String(c.body.taskKey), vendorTenantId: String(c.body.vendorTenantId), vendorAccountId: c.body.vendorAccountId ?? null }, c.auth.accountId) };
+  });
+
+  // The sub's portal inbox action: acknowledge / accept / decline / counter —
+  // portal only (ruling 3), and the receipt names the human confirming it.
+  app.post('/spine/assignments/:id/receipt', ['sub', 'vendor', 'supplier'], (c) => {
+    requireFields(c.body, ['action', 'confirmedBy']);
+    const lots = lotsByVendor(c.db, c.auth.tenantId);
+    const lot = lots.find((l) => (l.assignments ?? []).some((a) => a.id === c.params[0]));
+    if (!lot) throw new HttpError(404, 'Assignment not found');
+    return { assignment: respondAssignment(c.db, lot, c.params[0], { action: String(c.body.action), channel: c.body.channel, reason: c.body.reason }, c.auth.accountId, String(c.body.confirmedBy)) };
+  });
+
+  // Builder revokes an assignment: the sub's write access to the lot closes
+  // immediately; their read access to their own history remains (my-jobs).
+  app.post('/spine/assignments/:id/revoke', BUILDER_ROLES, (c) => {
+    const lot = lotByAssignment(c.db, c.params[0]);
+    if (!lot || (!c.auth.isAdmin && lot.tenantId !== c.auth.tenantId)) throw new HttpError(404, 'Assignment not found');
+    return { assignment: revokeAssignment(c.db, lot, c.params[0], c.auth.accountId) };
+  });
+
+  // My Jobs — the sub's home (§2.1): their assignments across lots, own-slice
+  // projection only. No assignment on a lot = that lot does not exist here.
+  app.get('/spine/my-jobs', ['sub', 'vendor', 'supplier'], (c) => {
+    return { jobs: lotsByVendor(c.db, c.auth.tenantId).flatMap((l) => subJobView(l, c.auth.tenantId)) };
+  });
+
+  // The lot's GPS pin (Smart Land, module 01, writes it through the builder
+  // side): sub evidence is checked against this pin and no other (§2.4).
+  app.post('/projects/:id/spine/lot-pin', BUILDER_ROLES, (c) => {
+    const p = loadProject(c.db, c.auth, c.params[0]);
+    requireFields(c.body, ['lat', 'lon']);
+    const lot = ensureLotForProject(c.db, p.builderId, p.id);
+    return { lot: setLotPin(c.db, lot, { lat: Number(c.body.lat), lon: Number(c.body.lon) }, c.auth.accountId) };
+  });
+
+  // Sub evidence upload (§2.4): the assigned sub submits GPS-carrying
+  // evidence against their ACCEPTED assignment. The pin check runs on the
+  // spine at submission; the submission lands on the same lot record the
+  // builder reads. It never writes a verified % — only 23 verifies.
+  app.post('/spine/assignments/:id/evidence', ['sub', 'vendor', 'supplier'], (c) => {
+    requireFields(c.body, ['ref', 'submittedBy']);
+    const lots = lotsByVendor(c.db, c.auth.tenantId);
+    const lot = lots.find((l) => (l.assignments ?? []).some((a) => a.id === c.params[0]));
+    if (!lot) throw new HttpError(404, 'Assignment not found');
+    return { evidence: submitSubEvidence(c.db, lot, c.params[0], { kind: c.body.kind, ref: String(c.body.ref), gps: c.body.gps ?? null }, c.auth.accountId, String(c.body.submittedBy)) };
+  });
+
+  // ---------- The verification bridge (other side §2.4: 31→13→23) ----------
+  // QC start + the reference-set match on a pinned sub submission. Builder
+  // side only, second person only (enforced in the store). QC writes no %.
+  const bridgeLot = (c: any) => {
+    const lot = lotByEvidence(c.db, c.params[0]);
+    if (!lot || (!c.auth.isAdmin && lot.tenantId !== c.auth.tenantId)) throw new HttpError(404, 'Evidence not found');
+    return lot;
+  };
+  app.post('/spine/evidence/:id/qc-start', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['reviewedBy']);
+    return { evidence: beginSubEvidenceQc(c.db, bridgeLot(c), c.params[0], c.auth.accountId, String(c.body.reviewedBy)) };
+  });
+  app.post('/spine/evidence/:id/qc-review', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['verdict', 'reviewedBy']);
+    return { evidence: reviewSubEvidence(c.db, bridgeLot(c), c.params[0], { verdict: String(c.body.verdict), note: c.body.note }, c.auth.accountId, String(c.body.reviewedBy)) };
+  });
+
+  // 23 verifies from matched sub evidence: the verified % lands on the ONE
+  // lot record — the sub's My Jobs and the homeowner headline read it there.
+  app.post('/spine/lots/:id/verify-from-sub-evidence', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['taskKey']);
+    return verifyFromSubEvidence(c, c.params[0], { taskKey: String(c.body.taskKey) });
+  });
+
+  // The homeowner headline (§3.1/§3.3): verified % only, per stage + flags.
+  app.get('/spine/lots/:id/home-headline', [...BUILDER_ROLES, 'homeowner'], (c) => {
+    const lot = ownLot(c, c.params[0]);
+    evaluateStall(c.db, lot); saveLot(c.db, lot);
+    return homeownerHeadlineView(lot);
   });
 
   // Reference-set lock (also fired automatically by module 09 at issuance;
