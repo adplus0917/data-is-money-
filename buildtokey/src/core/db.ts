@@ -7,6 +7,7 @@
 //   20  the Brain table has no tenant column at all
 
 import { DatabaseSync } from 'node:sqlite';
+import { SCHEMA_V8 } from './schema-v8.ts';
 
 export type DB = DatabaseSync;
 
@@ -520,6 +521,7 @@ export function openDb(path: string): DB {
   const db = new DatabaseSync(path);
   db.exec(SCHEMA);
   if (migrate(db)) db.exec(SCHEMA); // re-create triggers and indexes on rebuilt tables
+  db.exec(SCHEMA_V8); // v8 merge: project members, invites, project event log + taps, intake, inbox, work orders, walks
   return db;
 }
 

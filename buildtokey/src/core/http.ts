@@ -67,6 +67,8 @@ export class App {
   db: DB;
   blobDir: string;
   adminKey: string;
+  /** Run after every successful request (v8: event fan-out to inboxes). Failures never fail the request. */
+  after: Array<(db: DB) => void> = [];
 
   constructor(db: DB, blobDir: string, adminKey: string) { this.db = db; this.blobDir = blobDir; this.adminKey = adminKey; }
 
@@ -123,6 +125,7 @@ export class App {
         res.writeHead(200, { 'content-type': out.contentType });
         res.end(out.body);
       } else send(res, req.method === 'POST' ? 201 : 200, out ?? { ok: true });
+      for (const f of this.after) { try { f(this.db); } catch (e) { if (process.env.CP_DEBUG) console.error(e); } }
     } catch (e: any) {
       if (e instanceof HttpError) send(res, e.status, { error: e.message, ...(e.extra ? { details: e.extra } : {}) });
       else if (typeof e?.message === 'string' && /^(R\d|Delete rule|Home Record|price history|consent history|Photo lock|Ledger|Inspection gate)/.test(e.message)) send(res, 409, { error: e.message });

@@ -132,7 +132,7 @@ const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); retur
 
 let key = '';
 try { key = localStorage.getItem('cph_key') || sessionStorage.getItem('cph_key') || ''; } catch {}
-const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, ws: null, cfo: { id: null, jc: null, bills: null, tb: null }, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '', lenders: null, authView: 'login', authMsg: '', newKey: null, programs: null, recoverStage: 'ask', recoverEmail: '', recoverChannel: 'email', recoverDelivery: null };
+const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, ws: null, cfo: { id: null, jc: null, bills: null, tb: null }, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '', lenders: null, authView: 'login', authMsg: '', newKey: null, programs: null, recoverStage: 'ask', recoverEmail: '', recoverChannel: 'email', recoverDelivery: null, portal: { projects: null, welcome: null, inbox: null, projectId: null, view: null, budget: null, events: null, members: null, workOrders: null, myWorkOrders: null, punch: null, walk: null, desk: null, deskErr: '', admin: null, adminErr: '', invite: null } };
 
 async function api(method, path, body) {
   const res = await fetch('/api/v1' + path, { method, headers: { authorization: 'Bearer ' + key, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -391,8 +391,8 @@ function render() {
   // burying it inside Home Records. No separate Smart Path tab exists in
   // /app yet — permit tools live in Back office; Smart Path is live in the
   // public tab strip.
-  const tabs = builder ? [['design', 'Design + price'], ['lender', 'Lending Hub'], ['build', 'Build'], ['prices', 'My prices'], ['office', 'Back office'], ['cfo', 'Your Personal CFO'], ['loans', 'Loans'], ['homes', 'Home Records'], ['warranty', 'Warranty & Service']] : lender ? (S.lendOn ? [['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['homes', 'My home'], ['warranty', 'Warranty & Service']];
-  const body = { welcome: welcomeView, design: designView, prices: pricesView, office: officeView, build: buildView, cfo: cfoView, homes: homesView, warranty: warrantyView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView, intake: intakeView }[S.tab]();
+  const tabs = builder ? [['portal', 'Project Portal'], ['design', 'Design + price'], ['lender', 'Lending Hub'], ['build', 'Build'], ['prices', 'My prices'], ['office', 'Back office'], ['cfo', 'Your Personal CFO'], ['loans', 'Loans'], ['homes', 'Home Records'], ['warranty', 'Warranty & Service']] : lender ? (S.lendOn ? [['portal', 'Project Portal'], ['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['portal', 'Project Portal'], ['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['portal', 'Project Portal'], ['homes', 'My home'], ['warranty', 'Warranty & Service']];
+  const body = { welcome: welcomeView, portal: portalView, design: designView, prices: pricesView, office: officeView, build: buildView, cfo: cfoView, homes: homesView, warranty: warrantyView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView, intake: intakeView }[S.tab]();
   $('root').innerHTML = `<header><div><img class="shell-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey emblem"><h1>${esc(S.me?.tenant_name || 'BuildToKey')}</h1><div class="cap" style="margin:0">${esc(S.me?.email)} · ${esc(nice(S.me?.role || ''))}${S.tier ? ' · ' + esc(nice(S.tier)) + ' package' : ''}</div></div>
     <nav class="tabs" aria-label="Sections"><a class="home" href="/">BuildToKey</a><button type="button" data-tab="welcome" ${S.tab === 'welcome' ? 'aria-current="page"' : ''}><img class="tabthumb" src="/assets/tab-welcome.jpg" alt="">Welcome Hub</button>${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${k === 'lender' ? '<img class="tabthumb" src="/assets/tab-lending.jpg" alt="">' : ''}${l}</button>`).join('')}<button type="button" id="logout">Sign out</button></nav></header>
     ${S.msg ? `<p class="err" style="padding:8px max(4vw,16px);margin:0" role="alert">${esc(S.msg)}</p>` : ''}${body}${S.me?.issuesBox ? issueBox() : ''}`;
@@ -401,13 +401,126 @@ function render() {
 
 // ---------- Issues Box (every tab; visible only where /me says issuesBox — module 38
 // enforces the same rule server-side: admin + builder owners, or CP_ISSUES_BOX=public) ----------
-const TAB_MODULE = { welcome: 'platform', intake: 'platform', design: 'design', prices: 'accounting', office: 'build', build: 'build', cfo: 'accounting', lender: 'lender', loans: 'lender', pipeline: 'lender', draws: 'lender', portfolio: 'lender', products: 'lender', homes: 'warranty', warranty: 'warranty', vendor: 'platform' };
+const TAB_MODULE = { welcome: 'platform', portal: 'platform', intake: 'platform', design: 'design', prices: 'accounting', office: 'build', build: 'build', cfo: 'accounting', lender: 'lender', loans: 'lender', pipeline: 'lender', draws: 'lender', portfolio: 'lender', products: 'lender', homes: 'warranty', warranty: 'warranty', vendor: 'platform' };
 function issueBox() {
   return `<details class="wrap" style="display:block;padding:0 max(4vw,16px) 28px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Report a problem</summary>
   <p class="cap">Tell us what went wrong, in your own words. Our fixer reads every note — it fixes what it safely can and sends the rest to a person.</p>
   <label for="is-title">What happened?</label><input id="is-title" maxlength="140">
   <label for="is-detail" style="margin-top:8px">Details</label><textarea id="is-detail" rows="3" style="width:100%;font:16px system-ui;padding:8px;border-radius:8px;border:1.5px solid var(--line)"></textarea>
   <p class="row" style="margin-top:8px"><button class="pri" type="button" id="issueBtn">Send</button></p></details>`;
+}
+
+// ---------- Project Portal (Phase 2 screens for modules 46–52) ----------
+// One project, five role views, rendered from the merged back door:
+// 47-portals (the view + budget + events), 46-people (my projects, members,
+// invites, inbox), 51-workflow (work orders), 52-walk (Smart Path progress +
+// punch), 48-lender-door (the lender desk), 49-admin (the admin desk).
+// The server decides what each role may see; this screen only renders what
+// the API returned — homeowner totals arrive as totals, a sub’s budget call
+// answers 403 and the panel says so, and the lender desk stays shut while
+// the channel is OFF (the API answers 403 channel_disabled).
+async function loadPortal() {
+  const P = S.portal;
+  if (S.me?.role === 'platform_admin') {
+    try { const [ov, pr, dr, wo] = await Promise.all([api('GET', '/admin/overview'), api('GET', '/admin/projects'), api('GET', '/admin/draws'), api('GET', '/admin/work-orders')]); P.admin = { overview: ov, projects: pr, draws: dr, workOrders: wo }; P.adminErr = ''; }
+    catch (e) { P.admin = null; P.adminErr = e.message; }
+  }
+  const [welcome, projects, inbox] = await Promise.all([api('GET', '/welcome').catch(() => null), api('GET', '/me/projects').catch(() => []), api('GET', '/me/inbox').catch(() => ({ unread: 0, items: [] }))]);
+  P.welcome = welcome; P.inbox = inbox;
+  P.projects = projects.length ? projects : (P.admin ? P.admin.projects.map((p) => ({ projectId: p.projectId, role: 'admin', name: p.builder })) : []);
+  if (!P.projectId || !P.projects.some((p) => p.projectId === P.projectId)) P.projectId = P.projects[0]?.projectId || null;
+  P.view = null; P.budget = null; P.events = null; P.members = null; P.workOrders = null; P.punch = null; P.walk = null; P.desk = null; P.deskErr = '';
+  P.myWorkOrders = await api('GET', '/me/work-orders').catch(() => []);
+  if (!P.projectId) return;
+  const id = P.projectId;
+  P.view = await api('GET', '/portal/projects/' + id);
+  P.budget = await api('GET', '/portal/projects/' + id + '/budget').catch((e) => ({ error: e.message }));
+  P.events = await api('GET', '/portal/projects/' + id + '/events').catch(() => []);
+  P.members = await api('GET', '/projects/' + id + '/members').catch(() => []);
+  P.workOrders = await api('GET', '/projects/' + id + '/work-orders').catch(() => []);
+  P.punch = await api('GET', '/projects/' + id + '/punch-items').catch(() => []);
+  P.walk = await api('GET', '/projects/' + id + '/walk-progress').catch(() => null);
+  if (S.me?.role === 'lender') { try { P.desk = await api('GET', '/lender/desk'); } catch (e) { P.deskErr = e.message; } }
+}
+function portalView() {
+  const P = S.portal;
+  const v = P.view;
+  const head = `<main class="wrap" style="display:block"><section class="panel"><h2>Project Portal</h2>
+  <p class="cap">One project, one record — what you see is your role on this project. Homeowners see money totals only; builders and lenders see every line; trades see their own work orders.</p>
+  <label for="portalProject">Project</label><select id="portalProject">${(P.projects || []).map((p) => `<option value="${esc(p.projectId)}" ${p.projectId === P.projectId ? 'selected' : ''}>${esc(p.name || p.projectId)} — ${esc(nice(p.role))}</option>`).join('')}</select>
+  ${P.welcome?.start ? `<p class="cap" style="margin-top:8px">${esc(P.welcome.start)}</p>` : ''}</section>`;
+  if (!P.projectId || !v) return head + `<section class="panel"><h3>No project on your record yet</h3><p class="cap">When a builder invites you to a project, or you start one, it opens here. Trades: your work orders appear below as builders assign them.</p>${(P.myWorkOrders || []).length ? portalMyWorkOrders() : ''}</section></main>`;
+  const entry = (P.welcome?.projects || []).find((p) => p.projectId === P.projectId);
+  const track = `<div class="track">${v.journey.stops.map((s) => `<span class="${s.reached ? 'done' : ''}">${esc(s.stop)}</span>`).join('')}</div>`;
+  const lot = v.lot ? `<p class="cap">Lot: ${esc(v.lot.address || v.lot.parcelId || '')}${v.lot.zoning ? ' · Zoning ' + esc(v.lot.zoning) : ''}${v.lot.floodZone ? ' · Flood ' + esc(v.lot.floodZone) : ''}${v.lot.source ? ' · Source: ' + esc(v.lot.source) : ''}</p>` : '<p class="cap">No lot attached yet.</p>';
+  const inbox = `<section class="panel"><h3>Inbox ${P.inbox?.unread ? '(' + P.inbox.unread + ' unread)' : ''}</h3>
+  ${(P.inbox?.items || []).slice(0, 12).map((i) => `<p style="margin:6px 0"><b>${esc(i.title)}</b> <span class="cap">${esc(String(i.at || '').slice(0, 10))}${i.read ? '' : ' · unread'}</span><br><span class="cap">${esc(i.body || '')}</span></p>`).join('') || '<p class="cap">Nothing yet.</p>'}
+  ${P.inbox?.unread ? '<p class="row"><button class="pri" type="button" id="portalInboxRead">Mark all read</button></p>' : ''}</section>`;
+  let body = '';
+  if (v.myRole === 'homeowner') body = portalHomeowner(v);
+  else if (v.myRole === 'sub') body = portalMyWorkOrders();
+  else if (v.myRole === 'lender') body = portalLender(v, P);
+  else if (v.myRole === 'builder' || v.myRole === 'admin') body = portalBuilder(v, P);
+  else body = `<section class="panel"><h3>Your view</h3><p class="cap">Certificate of occupancy on file: ${v.coOnFile ? 'yes' : 'not yet'}.</p></section>`;
+  const events = `<section class="panel"><h3>Project log</h3>${(P.events || []).slice(-15).reverse().map((e) => `<p style="margin:4px 0"><b>${esc(e.type)}</b> <span class="cap">${esc(String(e.at || '').slice(0, 16).replace('T', ' '))}</span></p>`).join('') || '<p class="cap">No events yet.</p>'}</section>`;
+  const admin = S.me?.role === 'platform_admin' ? portalAdmin(P) : '';
+  return head + `<section class="panel"><h3>${esc(entry?.stage || v.journey.current)}</h3>${track}${lot}${entry?.nextStep ? `<p><b>What’s next:</b> ${esc(entry.nextStep)}</p>` : ''}</section>` + body + inbox + events + admin + '</main>';
+}
+function portalHomeowner(v) {
+  const b = v.budget;
+  return `<section class="panel"><h3>Money — totals</h3>
+  ${b ? `<div class="ts"><span>Budget total</span><b>${esc(money(b.totalCents) ?? '—')}</b><span>Drawn so far</span><b>${esc(money(b.drawnCents) ?? '—')}</b><span>Remaining</span><b>${esc(money(b.remainingCents) ?? '—')}</b>${b.frozenAt ? `<span>Budget frozen</span><b>${esc(String(b.frozenAt).slice(0, 10))}</b>` : ''}</div><p class="cap">Totals only, by design — your builder and lender hold the line items.</p>` : '<p class="cap">No budget is frozen yet.</p>'}</section>
+  <section class="panel"><h3>Progress</h3><p class="cap">Inspections: ${(v.inspections || []).map((i) => esc(i.code + ' — ' + i.status)).join(' · ') || 'none yet'} · Locked photos: ${v.lockedPhotos ?? 0} · Certificate of occupancy: ${v.coOnFile ? 'on file' : 'not yet'}${v.walk?.lastWalkAt ? ' · Last Smart Path walk: ' + esc(String(v.walk.lastWalkAt).slice(0, 10)) : ''}</p></section>
+  <section class="panel"><h3>Warranty</h3>${(v.warranty || []).map((w) => `<p style="margin:4px 0"><b>${esc(w.category || 'Request')}</b> — ${esc(w.status)}${w.visitOn ? ' · visit ' + esc(w.visitOn) : ''}</p>`).join('') || '<p class="cap">No warranty requests. File one from Warranty & Service.</p>'}</section>`;
+}
+function portalMyWorkOrders() {
+  const P = S.portal;
+  const rows = P.myWorkOrders || [];
+  return `<section class="panel"><h3>My work orders</h3>${rows.map((w) => `<div class="offer" style="margin:8px 0"><b>${esc(w.title || w.kind)}</b><span class="cap">Status: ${esc(w.status)}${w.dueDate ? ' · Due ' + esc(w.dueDate) : ''}${w.scheduledFor ? ' · Scheduled ' + esc(w.scheduledFor) : ''}${w.invoice ? ' · Invoiced ' + esc(money(w.invoice.amountCents) ?? '') : ''}</span>
+  <span class="row">${w.status === 'issued' ? `<button class="pri" type="button" data-portal-wo="accept" data-id="${esc(w.id)}">Accept</button>` : ''}${['accepted', 'scheduled'].includes(w.status) ? `<input type="date" id="wo-date-${esc(w.id)}" aria-label="Schedule date"><button type="button" data-portal-wo="schedule" data-id="${esc(w.id)}">Schedule</button><input id="wo-proof-${esc(w.id)}" placeholder="Locked photo SHA (proof)" aria-label="Locked photo SHA"><button type="button" data-portal-wo="complete" data-id="${esc(w.id)}">Complete with photo</button>` : ''}${w.status === 'completed' && !w.invoice ? `<input id="wo-amt-${esc(w.id)}" placeholder="Invoice $" aria-label="Invoice amount"><input id="wo-num-${esc(w.id)}" placeholder="Invoice #" aria-label="Invoice number"><button type="button" data-portal-wo="invoice" data-id="${esc(w.id)}">Send invoice</button>` : ''}</span></div>`).join('') || '<p class="cap">No work orders yet — builders assign them here after you accept their invite.</p>'}</section>`;
+}
+function portalLoans(v) {
+  return (v.loans || []).map((l) => `<section class="panel"><h3>Loan — every line</h3><p class="cap">Commitment ${esc(money(l.commitmentCents) ?? '—')} · Payment ${l.paymentStatus ? (l.paymentStatus.current ? 'current' : 'not current') : 'not recorded'} · Conditions: payment current ${l.conditions?.paymentCurrentRequired ? 'required' : 'not required'}, signed documents ${l.conditions?.signedDocsRequired ? 'required' : 'not required'}, funding clock ${l.conditions?.fundingBusinessDays ? l.conditions.fundingBusinessDays + ' business days' : 'not stated'}</p>
+  <div class="scroll"><table><thead><tr><th>Line</th><th>Budget</th><th>Prepaid</th><th>Drawn</th><th>Remaining</th><th>Verified %</th><th>Walk %</th></tr></thead><tbody>
+  ${(l.lines || []).map((x) => `<tr><td>${esc(x.description)}</td><td>${esc(money(x.budgetCents) ?? '—')}</td><td>${esc(money(x.prepaidCents) ?? '—')}</td><td>${esc(money(x.drawnCents) ?? '—')}</td><td>${esc(money(x.remainingCents) ?? '—')}</td><td>${x.verifiedPct ?? 0}%</td><td>${x.walkPct === null || x.walkPct === undefined ? '—' : x.walkPct + '%'}</td></tr>`).join('')}</tbody></table></div>
+  ${(l.draws || []).map((d) => `<p style="margin:4px 0"><b>Draw</b> ${esc(money(d.amountCents) ?? '')} — ${esc(d.state)}${d.clock ? ' · clock: ' + (d.clock.started ? (d.clock.businessDaysElapsed + ' of ' + (d.clock.statedBusinessDays ?? '—') + ' business days' + (d.clock.overdue ? ' — OVERDUE' : '')) : 'not started (signed documents first)') : ''}${(d.violations || []).length ? ' · ' + esc(d.violations.join(' · ')) : ''}</p>`).join('')}</section>`).join('');
+}
+function portalLender(v, P) {
+  const desk = P.desk ? `<section class="panel"><h3>Lender desk</h3><p class="cap">Your draw conditions, applied before a draw is created and before one is funded.</p>
+  <form id="portalCondForm"><label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="pc-pay" ${P.desk.conditions.paymentCurrentRequired ? 'checked' : ''} style="width:22px;min-height:22px"> Payment must be current before a draw</label>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:6px"><input type="checkbox" id="pc-docs" ${P.desk.conditions.signedDocsRequired ? 'checked' : ''} style="width:22px;min-height:22px"> Signed draw documents required before funding</label>
+  <label for="pc-days">Funding clock (business days, blank = not stated)</label><input id="pc-days" type="number" min="1" max="30" value="${P.desk.conditions.fundingBusinessDays ?? ''}">
+  <p class="row" style="margin-top:8px"><button class="pri" type="submit">Save conditions</button></p></form>
+  ${(P.desk.loans || []).map((l) => `<p style="margin:6px 0"><b>Loan</b> ${esc(money(l.commitmentCents) ?? '')} — drawn ${esc(money(l.drawnCents) ?? '')}, remaining ${esc(money(l.remainingCents) ?? '')} · payment ${l.paymentStatus ? (l.paymentStatus.current ? 'current' : 'not current') : 'not recorded'} <button type="button" data-portal-pay="1" data-id="${esc(l.loanId)}">Mark current</button> <button type="button" data-portal-pay="0" data-id="${esc(l.loanId)}">Mark not current</button></p>${(l.waiting || []).map((d) => `<p style="margin:4px 0 4px 14px">Waiting draw ${esc(money(d.amountCents) ?? '')} — ${esc(d.state)} <button type="button" data-portal-docs="${esc(d.drawId)}">Record signed documents</button></p>`).join('')}`).join('')}</section>`
+  : `<section class="panel"><h3>Lender desk</h3><p class="cap">The lender channel is OFF, so the desk is closed. Your portal view below still shows every line on your loans. The channel opens only when the counsel record is on file — that decision is not made here.</p></section>`;
+  return portalLoans(v) + desk;
+}
+function portalBuilder(v, P) {
+  const b = P.budget;
+  const lines = b && !b.error && b.anchor ? `<section class="panel"><h3>Budget — every line</h3><div class="scroll"><table><thead><tr><th>Cost code</th><th>Bucket</th><th>Amount</th><th>Source</th></tr></thead><tbody>${(b.anchor.lines || []).map((x) => `<tr><td>${esc(x.costCode)}</td><td>${esc(x.bucket)}</td><td>${esc(money(x.amountCents) ?? '—')}</td><td>${esc(x.sourceDocument || '')}</td></tr>`).join('')}</tbody></table></div><p class="cap">Anchor total ${esc(money(b.anchor.totalCents) ?? '—')}${b.anchor.amountOfRecordCents ? ' · Amount of record ' + esc(money(b.anchor.amountOfRecordCents) ?? '') : ''}${b.anchor.frozenAt ? ' · Frozen ' + esc(String(b.anchor.frozenAt).slice(0, 10)) : ' · Not frozen yet'}</p></section>` : '';
+  const subs = (P.members || []).filter((m) => m.role === 'sub');
+  const members = `<section class="panel"><h3>People on this project</h3>${(P.members || []).map((m) => `<p style="margin:4px 0"><b>${esc(m.name || m.email || m.accountId)}</b> — ${esc(nice(m.role))}${m.email ? ' · ' + esc(m.email) : ''}</p>`).join('') || '<p class="cap">No members yet.</p>'}
+  <form id="portalInviteForm"><h4>Invite — trades join by invite only</h4><div class="grid2"><div><label for="pi-email">Email</label><input id="pi-email" type="email"></div><div><label for="pi-role">Role</label><select id="pi-role"><option value="sub">Subcontractor</option><option value="homeowner">Homeowner</option><option value="viewer">Viewer</option><option value="builder">Builder staff</option></select></div><div><label for="pi-company">Company (for trades)</label><input id="pi-company"></div></div>
+  <p class="row" style="margin-top:8px"><button class="pri" type="submit">Send invite</button></p></form>
+  ${P.invite ? `<div class="stamp">Invite token (shown once): ${esc(P.invite.token)}</div><p class="cap">Share it with ${esc(P.invite.email)} — it expires ${esc(String(P.invite.expiresAt).slice(0, 10))} and works once.</p>` : ''}</section>`;
+  const wos = `<section class="panel"><h3>Work orders</h3><form id="portalWoForm"><div class="grid2"><div><label for="pw-sub">Trade</label><select id="pw-sub">${subs.map((m) => `<option value="${esc(m.accountId)}">${esc(m.name || m.email || m.accountId)}</option>`).join('')}</select></div><div><label for="pw-title">Work</label><input id="pw-title"></div><div><label for="pw-due">Due date</label><input id="pw-due" type="date"></div></div><p class="row" style="margin-top:8px"><button class="pri" type="submit" ${subs.length ? '' : 'disabled'}>Issue work order</button></p>${subs.length ? '' : '<p class="cap">Invite a trade first — work orders only go to trades on this project.</p>'}</form>
+  ${(P.workOrders || []).map((w) => `<p style="margin:4px 0"><b>${esc(w.title || w.kind)}</b> — ${esc(w.status)}${w.dueDate ? ' · due ' + esc(w.dueDate) : ''}${w.invoice ? ' · invoiced ' + esc(money(w.invoice.amountCents) ?? '') : ''}</p>`).join('') || '<p class="cap">No work orders yet.</p>'}</section>`;
+  const walk = `<section class="panel"><h3>Smart Path walk</h3>${P.walk ? `<p class="cap">Last walk: ${P.walk.lastWalkAt ? esc(String(P.walk.lastWalkAt).slice(0, 10)) : 'none yet'} · Walk % is evidence from GPS-locked frames — it never approves a draw.</p><div class="scroll"><table><thead><tr><th>Task</th><th>Verified</th><th>Walk %</th></tr></thead><tbody>${Object.entries(P.walk.byTask || {}).map(([k, t]) => `<tr><td>${esc(nice(k))}</td><td>${t.verified} of ${t.total}</td><td>${t.pct}%</td></tr>`).join('')}</tbody></table></div>` : '<p class="cap">No walk yet.</p>'}
+  <form id="portalWalkForm"><label for="pw-frames">New walk — locked frame SHA(s), comma separated</label><input id="pw-frames" placeholder="Frames must already be locked to this lot"><p class="row" style="margin-top:8px"><button class="pri" type="submit">Register walk</button> <button type="button" id="portalRecognize">Run recognition</button></p><p class="cap">Automated recognition is on hold for the freedom-to-operate review — the button answers exactly that until counsel clears it.</p></form>
+  ${P.walk?.lastWalkId ? `<form id="portalFindingForm"><h4>Record a finding on the last walk</h4><div class="grid2"><div><label for="pf-room">Room</label><input id="pf-room"></div><div><label for="pf-element">Element</label><input id="pf-element"></div><div><label for="pf-task">Task key</label><input id="pf-task" placeholder="framing, electrical…"></div><div><label for="pf-status">Finding</label><select id="pf-status"><option value="verified">Verified</option><option value="missing">Missing</option><option value="out_of_place">Out of place</option></select></div><div><label for="pf-frame">Frame SHA (from this walk)</label><input id="pf-frame"></div></div><p class="row" style="margin-top:8px"><button class="pri" type="submit">Record finding</button></p><p class="cap">Missing or out-of-place findings become draft punch items below — you confirm them before any trade sees them.</p></form>` : ''}
+  <h4>Punch list</h4>${(P.punch || []).map((p) => `<p style="margin:4px 0"><b>${esc(p.room || '')} — ${esc(p.element || '')}</b> — ${esc(p.status)} ${p.status === 'draft' ? `<button type="button" data-portal-punch="confirm" data-id="${esc(p.id)}">Confirm</button> <button type="button" data-portal-punch="dismiss" data-id="${esc(p.id)}">Dismiss</button>` : ''} ${p.status === 'open' ? `<select id="punch-sub-${esc(p.id)}" aria-label="Assign to trade">${subs.map((m) => `<option value="${esc(m.accountId)}">${esc(m.name || m.email || m.accountId)}</option>`).join('')}</select> <button type="button" data-portal-punch="assign" data-id="${esc(p.id)}">Assign as work order</button>` : ''}</p>`).join('') || '<p class="cap">No punch items.</p>'}</section>`;
+  const warranty = `<section class="panel"><h3>Warranty on this project</h3>${(v.warranty || []).map((w) => `<p style="margin:4px 0"><b>${esc(w.category || 'Request')}</b> — ${esc(w.status)}${w.visitOn ? ' · visit ' + esc(w.visitOn) : ''}</p>`).join('') || '<p class="cap">No warranty requests on this project.</p>'}</section>`;
+  return lines + portalLoans(v) + members + wos + walk + warranty;
+}
+function portalAdmin(P) {
+  if (!P.admin) return `<section class="panel"><h3>Admin desk</h3><p class="cap">The admin desk answers only to the platform admin key. ${esc(P.adminErr || '')}</p></section>`;
+  const o = P.admin.overview;
+  const counts = (x) => Object.entries(x || {}).map(([k, n]) => esc(nice(k)) + ': ' + n).join(' · ');
+  return `<section class="panel"><h3>Admin desk — everything</h3>
+  <p class="cap">Members — ${counts(o.members)}<br>Loans — ${counts(o.loans)} · Draws — ${counts(o.draws)} · Work orders — ${counts(o.workOrders)} · Punch — ${counts(o.punch)} · Warranty — ${counts(o.warranty)}</p>
+  <p class="cap">Lender channel: ${esc(o.lenderChannel)} · Walk recognition: ${esc(o.walkRecognition)} · Overrides on record: ${o.overrides} · Open findings: ${o.openFindings} · Events: ${o.events?.total} total, ${o.events?.last24h} in the last 24h · Pending invites: ${o.pendingInvites}</p>
+  <h4>Open draws</h4>${(P.admin.draws || []).map((d) => `<p style="margin:4px 0">${esc(money(d.amountCents) ?? '')} — ${esc(d.state)} · ${esc(d.lender || '')}</p>`).join('') || '<p class="cap">None waiting.</p>'}
+  <h4>Open work orders</h4>${(P.admin.workOrders || []).map((w) => `<p style="margin:4px 0"><b>${esc(w.title || '')}</b> — ${esc(w.status)} · ${esc(w.sub || '')}</p>`).join('') || '<p class="cap">None open.</p>'}</section>`;
 }
 
 // ---------- Welcome Hub: the /app home — orientation, the journey, start here ----------
@@ -1260,6 +1373,29 @@ document.addEventListener('submit', async (ev) => {
         S.newKey = r.apiKey; S.recoverStage = 'ask'; S.authMsg = ''; S.authView = 'key'; return showAuth();
       } catch (e) { S.authMsg = e.message; return showAuth(); }
     }
+    if (ev.target.id === 'portalInviteForm') {
+      const r = await api('POST', '/projects/' + S.portal.projectId + '/invites', { email: $('pi-email').value.trim(), role: $('pi-role').value, company: $('pi-company').value.trim() || undefined });
+      S.portal.invite = r; await loadPortal(); S.portal.invite = r; S.msg = 'Invite created for ' + r.email + '.'; return render();
+    }
+    if (ev.target.id === 'portalWoForm') {
+      await api('POST', '/projects/' + S.portal.projectId + '/work-orders', { subAccountId: $('pw-sub').value, title: $('pw-title').value.trim(), dueDate: $('pw-due').value || undefined });
+      await loadPortal(); S.msg = 'Work order issued.'; return render();
+    }
+    if (ev.target.id === 'portalWalkForm') {
+      const frames = $('pw-frames').value.split(',').map((x) => x.trim()).filter(Boolean);
+      if (!frames.length) { S.msg = 'Paste at least one locked frame SHA.'; return render(); }
+      const r = await api('POST', '/projects/' + S.portal.projectId + '/walks', { frameSha256s: frames });
+      await loadPortal(); S.msg = 'Walk registered: ' + r.frames + ' frame(s). Add findings from the walk record, or record them in the project log.'; return render();
+    }
+    if (ev.target.id === 'portalFindingForm') {
+      const r = await api('POST', '/walks/' + S.portal.walk.lastWalkId + '/findings', { findings: [{ room: $('pf-room').value.trim(), element: $('pf-element').value.trim(), taskKey: $('pf-task').value.trim() || null, status: $('pf-status').value, frameSha256: $('pf-frame').value.trim() }] });
+      await loadPortal(); S.msg = 'Finding recorded: ' + r.verified + ' verified, ' + r.draftPunchItems + ' draft punch item(s).'; return render();
+    }
+    if (ev.target.id === 'portalCondForm') {
+      const days = $('pc-days').value.trim();
+      await api('PUT', '/lender/draw-conditions', { paymentCurrentRequired: $('pc-pay').checked, signedDocsRequired: $('pc-docs').checked, fundingBusinessDays: days === '' ? null : Number(days) });
+      await loadPortal(); S.msg = 'Draw conditions saved.'; return render();
+    }
     if (ev.target.id === 'agentForm') {
       const text = $('agentText').value.trim(); if (!text) return;
       S.agentLog.push({ who: 'u', text });
@@ -1279,6 +1415,7 @@ document.addEventListener('change', async (ev) => {
   try {
     if (ev.target.id === 'ack') { S.ack = ev.target.checked; return; }
     if (ev.target.id === 'officeProject') { S.office = { id: ev.target.value || null, out: {} }; return render(); }
+    if (ev.target.id === 'portalProject') { S.portal.projectId = ev.target.value || null; S.portal.invite = null; await loadPortal(); return render(); }
     if (ev.target.id === 'cfoProject') { const id = ev.target.value || null; S.cfo = { id, jc: null, bills: null, tb: null }; if (id) { const [jc, bills, tb] = await Promise.all([api('GET', `/projects/${id}/job-cost`), api('GET', `/projects/${id}/bills`), api('GET', `/ledger/trial-balance?projectId=${id}`)]); S.cfo = { id, jc, bills, tb }; } return render(); }
     if (ev.target.id === 'buildProject') { const id = ev.target.value || null; S.office = { id, out: {} }; if (id) { try { const s = await api('GET', `/projects/${id}/schedule`); S.office.out.schedule = { finish: s.finish ?? `pending — set durations for: ${(s.pending || []).join(', ')}`, varianceWorkdays: s.varianceWorkdays, tasks: s.tasks.map((t) => ({ task: t.name, start: t.start, finish: t.finish, workdays: t.durationDays, critical: t.critical ? 'yes' : '' })) }; } catch { /* no schedule yet — the Create button below makes one */ } } return render(); }
   } catch (e) { fail(e); }
@@ -1330,12 +1467,37 @@ document.addEventListener('click', async (ev) => {
       if (S.tab === 'homes') { S.homes = await api('GET', '/homes'); S.home = null; }
       if (S.tab === 'warranty') { S.homes = await api('GET', '/homes'); }
       if (S.tab === 'loans') S.loans = await api('GET', '/loans');
+      if (S.tab === 'portal') { try { await loadPortal(); } catch (e) { fail(e); } }
       if (S.tab === 'lender' && !S.lendStatus) { try { S.lendStatus = await api('GET', '/lend/status'); S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled)); } catch { S.lendStatus = { channel_enabled: false, channelEnabled: false, note: '' }; } }
       if (S.tab === 'lender' && S.lendOn && isBRole(S.me.role)) { try { await loadLend('finance'); } catch (e) { fail(e); } }
       if (['pipeline', 'draws', 'portfolio', 'products'].includes(S.tab)) { try { await loadLend(S.tab); } catch (e) { fail(e); } }
       return render();
     }
     if (b.dataset.step) { S.step = b.dataset.step; S.preview = null; await loadStep(); return render(); }
+    // Project Portal actions (modules 46–52 screens).
+    if (b.id === 'portalInboxRead') { await api('POST', '/me/inbox/read', {}); await loadPortal(); return render(); }
+    if (b.id === 'portalRecognize') {
+      try { await api('POST', '/walks/' + S.portal.walk.lastWalkId + '/recognize', {}); await loadPortal(); S.msg = 'Recognition ran.'; }
+      catch (e) { S.msg = e.message; }
+      return render();
+    }
+    if (b.dataset.portalWo) {
+      const id = b.dataset.id, a = b.dataset.portalWo;
+      if (a === 'accept') await api('POST', '/work-orders/' + id + '/accept', {});
+      if (a === 'schedule') { const d = $('wo-date-' + id)?.value; if (!d) { S.msg = 'Pick a date first.'; return render(); } await api('POST', '/work-orders/' + id + '/schedule', { date: d }); }
+      if (a === 'complete') { const sha = $('wo-proof-' + id)?.value.trim(); if (!sha) { S.msg = 'Paste the locked photo SHA first.'; return render(); } await api('POST', '/work-orders/' + id + '/complete', { proofSha256s: [sha] }); }
+      if (a === 'invoice') { const amt = cents($('wo-amt-' + id)?.value); if (!amt) { S.msg = 'Enter the invoice amount.'; return render(); } await api('POST', '/work-orders/' + id + '/invoice', { amountCents: amt, number: $('wo-num-' + id)?.value.trim() || '' }); }
+      await loadPortal(); return render();
+    }
+    if (b.dataset.portalPunch) {
+      const id = b.dataset.id, a = b.dataset.portalPunch;
+      if (a === 'confirm') await api('POST', '/punch-items/' + id + '/confirm', {});
+      if (a === 'dismiss') await api('POST', '/punch-items/' + id + '/dismiss', { reason: 'Dismissed from the portal' });
+      if (a === 'assign') { const sub = $('punch-sub-' + id)?.value; if (!sub) { S.msg = 'Invite a trade first.'; return render(); } await api('POST', '/punch-items/' + id + '/assign', { subAccountId: sub }); }
+      await loadPortal(); return render();
+    }
+    if (b.dataset.portalPay !== undefined) { await api('POST', '/lender/loans/' + b.dataset.id + '/payment-status', { current: b.dataset.portalPay === '1' }); await loadPortal(); return render(); }
+    if (b.dataset.portalDocs) { await api('POST', '/lender/draws/' + b.dataset.portalDocs + '/signed-docs', {}); await loadPortal(); return render(); }
     // Homeowner intake (30-day path) actions.
     if (b.dataset.hiStep) { S.intakeStep = b.dataset.hiStep; S.intakeNote = ''; return render(); }
     if (b.dataset.hirange) { S.homeIntake = await api('POST', '/home-intake', { budgetRangeId: b.dataset.hirange }); S.intakeStep = null; return render(); }

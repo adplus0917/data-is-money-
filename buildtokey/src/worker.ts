@@ -17,11 +17,12 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { openDb } from './core/db.ts';
+import { resolveDbPath } from './core/db-path.ts';
 import { seedSources } from './modules/land-providers/registry.ts';
 import { seedBrainDefaults } from './brain/team.ts';
 import { startBrainWorker } from './brain/worker-loop.ts';
 
-const dbPath = process.env.CP_DB ?? 'data/cph.db';
+const dbPath = resolveDbPath(process.env.CP_DB ?? 'data/buildtokey.db');
 mkdirSync(dirname(dbPath), { recursive: true });
 const db = openDb(dbPath);
 seedSources(db);

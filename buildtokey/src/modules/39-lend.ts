@@ -33,6 +33,7 @@ import { appendHomeEvent, assertTenantHasBlob, catalogFor, homeForProject, loadP
 import { drawGates } from './25-liens.ts';
 import { sealStatus, shareBlob } from './29-vendors.ts';
 import { ensureLotForProject, lotByProject, recordLoanApproved } from '../spine/store.ts';
+import { preDrawChecks, preFundChecks } from './48-lender-door.ts'; // v8: each lender's own draw conditions
 
 const FINAL_HOLDBACK_PCT = 95;
 const PRODUCT_TYPES = ['fix_and_flip', 'ground_up', 'bridge', 'build_to_rent', 'dscr'];
@@ -391,6 +392,7 @@ export function mount(app: App) {
   app.post('/lend/loans/:id/draws', BUILDER_ROLES, (c) => {
     requireChannel();
     const l = openDraw(c);
+    preDrawChecks(c.db, l); // e.g. "payment must be current before a draw is requested"
     if (one(c.db, "SELECT 1 FROM lend_draws WHERE loan_id = ? AND state NOT IN ('FUNDED','REJECTED')", l.id)) throw new HttpError(409, 'A draw is already open on this loan');
     const d: any = computeDraw(c, l);
     const id = newId('ldraw');
@@ -487,6 +489,7 @@ export function mount(app: App) {
     const { draw, loan } = loadDraw(c);
     if (!loan.isLender) throw forbidden();
     if (draw.state !== 'APPROVED') throw new HttpError(409, `Cannot fund a draw in state ${draw.state}`);
+    preFundChecks(c.db, loan, draw); // e.g. "signed draw documents first"
     for (const x of draw.data.lines) loan.data.drawnByLine[x.lineId] = Math.max(loan.data.drawnByLine[x.lineId], Math.round((x.pctComplete / 100) * loan.data.budget[x.lineId]));
     loan.data.lastFundedAt = now();
     draw.state = 'FUNDED'; draw.data.releaseRef = String(c.body.releaseRef).slice(0, 80); draw.data.fundedAt = now();

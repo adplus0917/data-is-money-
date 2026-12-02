@@ -2,9 +2,10 @@ import { one } from './core/db.ts';
 import { createApp, MODULES } from './app.ts';
 import { seedDemo } from './demo.ts';
 import { startBrainWorker } from './brain/worker-loop.ts';
+import { resolveDbPath } from './core/db-path.ts';
 
 const adminKey = process.env.CP_ADMIN_KEY ?? '';
-const { db, server } = createApp({ dbPath: process.env.CP_DB ?? 'data/cph.db', blobDir: process.env.CP_BLOBS ?? 'data/blobs', adminKey });
+const { db, server } = createApp({ dbPath: resolveDbPath(process.env.CP_DB ?? 'data/buildtokey.db'), blobDir: process.env.CP_BLOBS ?? 'data/blobs', adminKey });
 
 if (process.env.CP_DEMO === '1' && !one(db, "SELECT 1 FROM tenants WHERE id = 'coastal-pointe'")) {
   const { ownerKey } = seedDemo(db);

@@ -54,8 +54,18 @@ import * as m41 from './modules/41-warranty-service.ts';
 import * as m42 from './modules/42-spine.ts';
 import * as m43 from './modules/43-lender-access.ts';
 import * as m44 from './modules/44-warranty-desk.ts';
+import * as m46 from './modules/46-people.ts';
+import * as m47 from './modules/47-portals.ts';
+import * as m48 from './modules/48-lender-door.ts';
+import * as m49 from './modules/49-admin.ts';
+import * as m50 from './modules/50-intake.ts';
+import * as m51 from './modules/51-workflow.ts';
+import * as m52 from './modules/52-walk.ts';
+import { pump } from './core/events.ts';
 
-export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44];
+// 45 is intentionally absent: it is reserved for the NetSuite CFO plug on its own branch.
+// The v8 merge kit's modules landed at 46–52 (kit 43–49 renumbered — live main already owned 43/44).
+export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m46, m47, m48, m49, m50, m51, m52];
 
 // Smart Land tile proxy cache (see the /tiles route in createApp).
 const tileCache = new Map<string, Buffer>();
@@ -67,6 +77,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
   seedSources(db);
   seedBrainDefaults(db); // Miguel's launch decisions (stall 15, receipts portal) — INSERT OR IGNORE, desk edits survive
   const app = new App(db, opts.blobDir, opts.adminKey);
+  app.after.push(pump); // v8: every event fans out to the inboxes of the people who should hear it
   app.get('/health', 'public', () => ({ ok: true, modules: MODULES.length }));
   // Register specific paths before parameterized ones that could shadow them.
   m16.mount(app);
