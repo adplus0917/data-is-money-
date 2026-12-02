@@ -8,6 +8,11 @@
 // the APPROVED logo — the v11 sample's smooth canvas Brain animation (AI at
 // the center, BuildToKey at the center, all eight hubs orbiting) — after he
 // rejected both the static emblem and the choppy brain-orbit GIF capture.
+// UPDATED again Dec 2 2026 (~5:07 PM ET) ON MIGUEL'S BRANDING FIXES: the
+// shared header changed on every page — the header logo links to the
+// homepage, the wordmark's "Key" is gold again, and "One transparency
+// platform." is set at the same size as the BuildToKey wordmark (header
+// lockup + front-page hero). The pins below lock those new bytes.
 // (The DATA paths are served by the sibling
 // data-is-money service in this repo, not by this app — pinned as their
 // current 404 so a route change here is caught too.)
@@ -20,15 +25,15 @@ import { createHash } from 'node:crypto';
 import { createApp } from '../src/app.ts';
 
 const PINS: Record<string, string> = {
-  '/': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
-  '/land': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
-  '/lending': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
-  '/build': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
-  '/warranty': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
-  '/mission': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
-  '/pricing': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
-  '/contact': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
-  '/locations': 'a186844453b210d09b6ae04a200a81ef9ca5cded6dbdedd7083a0fc6e63749e8',
+  '/': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/land': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/lending': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/build': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/warranty': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/mission': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/pricing': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/contact': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/locations': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
   '/data': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/patrimonio': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/screen': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',

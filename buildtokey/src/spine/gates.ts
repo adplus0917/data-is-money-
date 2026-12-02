@@ -56,7 +56,12 @@ export function assertNotProtectedSection(moduleId: string) {
 // (the AI) in the center with BuildToKey at the center and all eight hubs
 // orbiting it — NOT the brain-orbit-moving.gif, a choppy capture Miguel
 // rejected. The hero now carries that canvas emblem; this hash locks it.
-export const PUBLIC_HOME_SHA256 = '5c8fd67e885033977623c82d82c47e2ae51e215675d2d7d92b3ace23d56e1fe4';
+// Re-locked again Dec 2, 2026 (~5:07 PM ET) under Miguel's branding fixes:
+// the header logo on every page links to the homepage, the wordmark's "Key"
+// carries its own color (gold) again, and the "One transparency platform."
+// line is set at the same size as the BuildToKey wordmark — in the header
+// lockup and in the front-page hero headline.
+export const PUBLIC_HOME_SHA256 = '9468b7b10a5c1b66294efba93a9c889018eb7c467d37e59b45a6d3f20496ef13';
 export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
 export function assertPublicHomeUnchanged(html: string, expected: string = PUBLIC_HOME_SHA256) {
   if (sha256Hex(html) !== expected) throw new GateError('public_page_changed', 'the public first page rendered differently than the locked hash — Miguel approves public page changes, not the build');
