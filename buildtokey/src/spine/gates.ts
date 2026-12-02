@@ -45,7 +45,12 @@ export function assertNotProtectedSection(moduleId: string) {
 // black-and-teal emblem in the header and hero (the living circle — Land,
 // Lending, Design, Build, Warranty around the Brain) and the land-first band
 // with the three doors on the front page.
-export const PUBLIC_HOME_SHA256 = '29dcc4cf502c9937a8c04d8fd95d9b74040f279bfd79ee214ba86fd061aad5e3';
+// Re-locked again Dec 2, 2026 (~4:41 PM ET) under Miguel's direct order to
+// finish the whole coding: the recorded v11 design — Dusty Blue #5E7183
+// ground, #6E8296 panels, pale gold #E9D193 accents, Sora/Inter type, the
+// circular Brain emblem with gold ring — applied across every public page
+// and the signed-in portal. This hash locks the NEW design.
+export const PUBLIC_HOME_SHA256 = 'ebacedcc502328ccacc31a92012d5be2331eb777f1d5b4415b8e868bf43db5d2';
 export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
 export function assertPublicHomeUnchanged(html: string, expected: string = PUBLIC_HOME_SHA256) {
   if (sha256Hex(html) !== expected) throw new GateError('public_page_changed', 'the public first page rendered differently than the locked hash — Miguel approves public page changes, not the build');

@@ -1,10 +1,9 @@
 // Public pages byte-identity gate — INSIDE the suite (Miguel's gate-before-push
-// rule, Dec 2 2026). The roadmap work is additive and behind sign-in: the
-// public pages must stay byte-identical to the live site. These SHA-256 pins
-// were taken from the code state whose public responses were verified
-// byte-identical to GitHub main (60a37a2 / 43b604b) page by page on
-// Dec 2 2026. If a change alters ANY public response by one byte, this test
-// fails and the push stops. (The DATA paths are served by the sibling
+// rule, Dec 2 2026). UPDATED Dec 2 2026 (~4:41 PM ET) ON MIGUEL'S DIRECT ORDER:
+// the recorded v11 design (Dusty Blue #5E7183, pale gold #E9D193, new layout
+// and logo treatment) is now applied to the public pages, so the pins below
+// pin the NEW public bytes. Any further change to a public response by one
+// byte fails this test and stops the push. (The DATA paths are served by the sibling
 // data-is-money service in this repo, not by this app — pinned as their
 // current 404 so a route change here is caught too.)
 import { test } from 'node:test';
@@ -16,15 +15,15 @@ import { createHash } from 'node:crypto';
 import { createApp } from '../src/app.ts';
 
 const PINS: Record<string, string> = {
-  '/': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
-  '/land': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
-  '/lending': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
-  '/build': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
-  '/warranty': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
-  '/mission': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
-  '/pricing': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
-  '/contact': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
-  '/locations': '89a3450dc224e8d74d83cb309824bc3981201f26a54f664032795b0488360668',
+  '/': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/land': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/lending': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/build': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/warranty': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/mission': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/pricing': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/contact': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
+  '/locations': 'e43a3d9cf8d32444331253611fff809a69d3c922ce2b68384291b816dc6f9c5c',
   '/data': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/patrimonio': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/screen': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
@@ -42,7 +41,7 @@ test('public pages: every public response is byte-identical to the pinned live b
     for (const [path, pin] of Object.entries(PINS)) {
       const res = await fetch(base + path);
       const body = Buffer.from(await res.arrayBuffer());
-      assert.equal(createHash('sha256').update(body).digest('hex'), pin, `${path} changed — public pages must stay byte-identical unless Miguel orders a public change`);
+      assert.equal(createHash('sha256').update(body).digest('hex'), pin, `${path} changed — public pages must stay byte-identical to the v11 design Miguel ordered on Dec 2 2026`);
     }
   } finally { a.server.close(); }
 });
