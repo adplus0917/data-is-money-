@@ -152,7 +152,7 @@ function centroid(ring: number[][]) { let x = 0, y = 0; for (const p of ring) { 
 // Hillsborough County Property Appraiser's ShapeArea, for example, is in
 // Web Mercator square meters, and reading it as sq ft understated every
 // lot ~8.4x (found Dec 1, 2026 on 1608 N MacDill Ave: attribute 1,465 vs
-// the parcel polygon's own 12,276 sq ft; Miguel's Furlong lot: attribute
+// the parcel polygon's own 12,276 sq ft; an Odessa lot checked the same day: attribute
 // 42,209 vs polygon ~352,700 sq ft). The polygon is the county's own
 // geometry, so where a polygon exists, its computed area wins.
 export function polygonAreaSqFt(ring: number[][]): number {
