@@ -41,7 +41,7 @@ test('all modules, land to keys to lifetime record', async (t) => {
   await agree(O, 'brain_learning');
 
   await t.test('health + auth', async () => {
-    assert.equal(ok(await s.call(null, 'GET', '/health')).modules, 51); // 51 = the module count after the v8 merge (44 live + kit modules at 46-52; 45 reserved for NetSuite)
+    assert.equal(ok(await s.call(null, 'GET', '/health')).modules, 52); // 52 = the module count after the v8 merge (44 live + kit modules at 46-52; 45 reserved for NetSuite) + module 60 (Smart Land pages, v8.4 merge, Dec 3 2026)
     assert.equal((await s.call(null, 'GET', '/lots')).status, 401);
     assert.equal((await s.call('cpk_wrong', 'GET', '/lots')).status, 401);
   });

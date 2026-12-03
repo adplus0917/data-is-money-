@@ -1,12 +1,15 @@
 // Standalone pages (Miguel, Dec 2 2026): every BuildToKey page is built as
 // its own standalone, fully-coded, active page — not a tab off one shell.
-// Smart Land (/smart-land) follows the land-data company pattern (own
-// sub-navigation: Platform / Solutions / Resources / Company; hero; Login +
-// Request-a-demo doors; the live parcel check with its map experience in
-// the page). Lending (/lending) follows the top-lender pattern (program-led
-// hero; Loan Types / Why / About / Partnerships / Reviews / Resources;
-// Login + Get Started; a working lender-registration entry). The existing
-// /land page and the locked public home page do not move.
+// Smart Land (/smart-land) is module 60 (Miguel's Dec 3 2026 upload, merged
+// from his v8.4 kit): its own top bar (What it answers / Coverage / How it
+// works / FAQ), the "Check a parcel" card on the existing live check, an
+// honest Coverage page and a "Request your county" door — no demo door
+// anywhere (Miguel ruled "Request demo" out). It replaced the Dec 2
+// 28-site smartland page on this route. Lending (/lending) follows the
+// top-lender pattern (program-led hero; Loan Types / Why / About /
+// Partnerships / Reviews / Resources; Login + Get Started; a working
+// lender-registration entry). The existing /land page and the locked
+// public home page do not move.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -16,6 +19,7 @@ import { Script } from 'node:vm';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.ts';
 import { renderSite } from '../src/modules/28-site.ts';
+import { renderLand } from '../src/modules/60-smart-land-site.ts';
 
 const ADMIN = 'test-admin-key-0123456789';
 const V = '2026-11-29';
@@ -49,16 +53,18 @@ const assertScriptsParse = (html: string) => {
   for (const s of scripts) new Script(s); // throws on any parse error — the Dec 2 blank-page failure mode
 };
 
-test('Smart Land standalone: own route, company sub-nav, both doors, live check in the hero', async (t) => {
+test('Smart Land standalone: own route, own top bar, check card, no demo door (module 60)', async (t) => {
   const s = await bootPublic(t);
   const { status, html } = await s.page('/smart-land');
   assert.equal(status, 200);
-  assert.equal(html, renderSite(s.a.db, 'public', 'smartland'), 'the route serves the standalone renderer');
-  for (const needle of ['sa-subnav', 'Smart Land', 'href="#platform"', 'href="#solutions"', 'href="#resources"', 'href="#company"',
-    'Why Smart Land?', 'How it works', 'id="demo"', 'Request a demo', 'href="/app"', 'Login',
-    'id="pcForm"', 'id="pcOut"', 'Check a parcel', 'Buildable envelope', '4211 W Waters Ave']) {
+  assert.equal(html, renderLand(s.a.db, 'overview'), 'the route serves the module 60 Smart Land renderer');
+  for (const needle of ['BuildToKey<span>Smart Land</span>', 'href="/smart-land/what-it-answers"', 'href="/smart-land/coverage"',
+    'href="/smart-land/how-it-works"', 'href="/smart-land/faq"', 'Know what a lot allows before you buy it',
+    'Check a parcel', 'id="check"', 'Sample layout', 'not a survey, a title search, a zoning verification letter or legal advice',
+    'href="/app"', 'Sign in', 'Request your county', '/api/v1/public/parcel-check']) {
     assert.ok(html.includes(needle), `Smart Land standalone is missing: ${needle}`);
   }
+  assert.ok(!html.includes('Request a demo'), 'no demo door — Miguel ruled it out Dec 3 2026');
   assertScriptsParse(html);
 });
 
@@ -189,7 +195,7 @@ test('Lending standalone: program-led, all sections, honest reviews, no invented
     'sa-logo', '/assets/buildtokey-logo.jpg', 'Talk to Your AI Agent',
     'What kind of real estate investment are you considering?', 'data-intent="bridge_fix_flip"', 'data-intent="new_construction"', 'data-intent="rental_individual"', 'data-intent="not_sure"',
     'Rental — Individual (1 property, 1 loan)', 'id="fqGo"', 'id="fqProject"',
-    'Your Lending AI Agent', 'Lender directory', 'Truly Investor Capital', 'Draw rules on file', 'Your lender here',
+    'Your Lending AI Agent', 'Lender directory', 'Draw rules on file', 'Your lender here',
     'id="lnApp"', 'The desk', 'data-filter="ground_up"', 'data-type="ground_up"', 'Ground-Up Investment Loans',
     // The Dec 3 merge with Miguel's own landing build: the readiness check,
     // the channel-off strip under the bar, the waitlist lead form, and the
@@ -199,6 +205,10 @@ test('Lending standalone: program-led, all sections, honest reviews, no invented
     'id="waitlist"', 'id="wlForm"', 'Get on the list', 'ln-foot', 'It is not a lender, does not make loans', 'never holds or moves funds']) {
     assert.ok(html.includes(needle), `Lending standalone is missing: ${needle}`);
   }
+  // Miguel's Dec 3 2026 ruling (~12:37 AM): no outside lender names on the
+  // public landing — BuildToKey branding only. The directory section stays;
+  // the names are gone (name-strip push 5139f4c8).
+  assert.ok(!html.includes('Truly Investor Capital') && !html.includes('Kiavi'), 'no outside lender names on the public landing');
   // No invented pricing: the loan-types section quotes no rate or leverage
   // figure (the two mechanism percentages in module 43's own catalog copy —
   // the final-5%-at-CO rule — are mechanics, not pricing).
