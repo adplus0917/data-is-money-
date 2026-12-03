@@ -380,7 +380,7 @@ const BRAIN_FALLBACK = 'I answer questions about the BuildToKey platform — Lan
 
 const PAGE_AGENT_ANSWERS: Record<string, string> = {
   welcome: 'I’m the Welcome Hub agent. Three doors: Homeowner, Builder, Lender. Tell me which one sounds like you — or what you’re trying to do — and I’ll start you through it. What you enter here is written once, on the one record every hub reads.',
-  land: 'I’m the Smart Land agent. Put an address or folio in the parcel check on this page and the check runs against the county’s own records — zoning, flood zone, lot size, setbacks with their sources, and an honest “no source” where nothing answers. Ask me what any part of the answer means.',
+  land: 'I’m the Smart Land agent. Tell me an address or folio right here in this chat and I’ll run the real parcel check against the county’s own records — Tier, zoning, flood zone, lot size, setbacks with their sources, and an honest “no source” where nothing answers. Ask me what any part of the answer means.',
   design: 'I’m the Studio Design agent. Designs are tested against your lot’s buildable envelope, and every choice is priced on one live sheet from the builder’s own numbers. Signed in on a project, I can propose a change and show its price effect — it applies only when you confirm it.',
   lending: 'I’m the Lending agent, on the BuildToKey Lending record. Answer the first question on this page and it routes your file to the loan type that fits; draws are checked against verified work, and the final 5% releases only with the certificate of occupancy. Tell me about your project and I’ll point you at the right door.',
   build: 'I’m the Build agent. The board runs work orders, purchase orders, bills and change orders in lanes — Received, To Do, Pending Approval, Complete — over one verified record, with a stall watch at 15, 30 and 45 days. Signed in, I can move a schedule or show the register.',
@@ -2633,6 +2633,104 @@ export function parcelReport(db: any, intel: LandIntel) {
   };
 }
 
+// Smart Land page agent (Dec 3, 2026): pull a checkable parcel out of a
+// conversational question — a street address ("Check the lot at 4422 W
+// Euclid Ave, Tampa FL — what does it allow?", or the bare address on its
+// own) or a folio named as one. Returns null when the question carries no
+// parcel, so ordinary questions keep the guide answer.
+export function extractParcelQuery(raw: unknown): string | null {
+  const q = String(raw ?? '').slice(0, 500).trim();
+  if (!q) return null;
+  const folio = q.match(/(?:folio|parcel(?:\s*(?:no\.?|number|id))?)\D{0,12}(\d[\d\s-]{4,}\d)/i);
+  if (folio) return folio[1].replace(/[\s-]/g, '');
+  // Drop the question tail first ("— what does it allow?", "?"), then take
+  // the street address with its optional ", City" / ", ST ZIP" tail.
+  const head = q.split(/\s+[—–-]\s+|\?/)[0];
+  const addr = head.match(/(\d{1,6}\s+[A-Za-z0-9 .'-]+?\b(?:St|Street|Ave|Avenue|Blvd|Boulevard|Rd|Road|Dr|Drive|Ln|Lane|Ct|Court|Cir|Circle|Way|Hwy|Highway|Ter|Terrace|Pl|Place|Trl|Trail)\b(?:\s*,\s*[A-Za-z][A-Za-z .'-]*)?(?:\s*,?\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?)?)/i);
+  if (addr) return addr[1].replace(/\s+/g, ' ').trim().replace(/[\s,]+$/, '');
+  return null;
+}
+
+// The check report in plain words for the chat: Tier, the sourced facts
+// with their sources named, an honest "no source" where nothing answered,
+// and the report's own verdict — never a figure the report does not carry.
+export function parcelCheckAnswer(rep: any): string {
+  if (!rep || rep.found !== true) {
+    if (rep?.candidates?.length) return `${rep.message} ${rep.candidates.map((c: any) => `${c.folio}${c.address ? ` — ${c.address}` : ''}`).join('; ')}. Tell me the folio and I'll run the full check on it.`;
+    return rep?.message ?? 'The check could not run just now — try the parcel check on this page.';
+  }
+  const fact = (label: string) => (rep.facts ?? []).find((f: any) => f.label === label);
+  const line = (label: string, name?: string) => {
+    const f = fact(label);
+    if (!f) return null;
+    if (f.value) return `${name ?? label}: ${f.value}${f.source ? ` (source: ${f.source})` : ''}.`;
+    return `${name ?? label}: no source${f.note ? ` — ${f.note}` : ''}`;
+  };
+  const head = `Here's the real check for ${rep.parcel?.address || `folio ${rep.parcel?.folio}`} — Coverage Tier ${rep.coverageTier ?? 'D'}${rep.parcel?.folio ? `, folio ${rep.parcel.folio}` : ''}.`;
+  const parts = [head,
+    line('Lot size'), line('Zoning'), line('Setbacks'), line('Max height', 'Height cap'),
+    line('Lot coverage (building)', 'Lot coverage'), line('Flood zone'), line('Water'), line('Sewer'),
+    line('Future land use'),
+    ...(rep.verdict ?? []).map((v: string) => `What it allows: ${v}`),
+  ].filter(Boolean);
+  return parts.join(' ');
+}
+
+// The parcel check itself, shared by the /public/parcel-check route and
+// the Smart Land page agent (brain-chat): one code path, one set of
+// sources — the chat never runs a second, weaker check.
+export async function runParcelCheck(db: any, body: any) {
+    const q = String(body.query ?? body.address ?? body.folio ?? '').trim().slice(0, 120);
+    if (!q) throw bad('Enter an address or a folio number');
+    let state = String(body.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
+    let county = String(body.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
+    const digits = q.replace(/[\s-]/g, '');
+    const isFolio = /^[0-9]+$/.test(digits) && digits.length >= 3 && !/[a-zA-Z]/.test(q);
+    // Where a county (unincorporated) zoning layer exists, ask it directly
+    // when the first pass could not name the jurisdiction — the layer
+    // itself decides by the point: inside a city it answers nothing, and
+    // the report keeps "no source" for zoning.
+    const withCountyZoning = async (run: (municipality?: string) => Promise<LandIntel>): Promise<LandIntel> => {
+      const first = await run(undefined);
+      if (first.municipalityId || first.zoningCode) return first;
+      try {
+        const second = await run(`${county}-unincorporated`);
+        return second.zoningCode ? second : first;
+      } catch { return first; }
+    };
+    if (!isFolio) {
+      // Resolve the address to its real county before searching anything.
+      let census: Awaited<ReturnType<typeof censusByAddress>> = null;
+      try { census = await censusByAddress(q); } catch { census = null; }
+      if (census) { state = census.state; county = census.county; }
+      try {
+        const intel = await withCountyZoning((m) => lookup(db, { state, county, address: q, municipality: m, point: census?.point ?? null, census }));
+        return parcelReport(db, intel);
+      } catch (e: any) {
+        if (e instanceof HttpError && e.status === 404) {
+          if (/No parcel source/i.test(e.message)) {
+            const name = census?.countyName ?? `${county} County`;
+            return { found: false, covered: false, county: name, message: `That address is in ${name}. Parcel records for that county are not loaded yet, so this parcel cannot be checked yet. Nothing was guessed.` };
+          }
+          const name = census?.countyName ?? `${county} County`;
+          return { found: false, covered: true, message: `No parcel matched that address in the ${name} records the live check covers. Check the address, or try the folio / parcel number — and we will not guess.` };
+        }
+        throw e;
+      }
+    }
+    try {
+      const intel = await withCountyZoning((m) => lookup(db, { state, county, parcelId: digits, municipality: m }));
+      return parcelReport(db, intel);
+    } catch (e: any) {
+      // An exact miss on a partial folio: offer the parcels that start with it.
+      if (!(e instanceof HttpError) || e.status !== 404 || /No parcel source/i.test(e.message)) throw e;
+      const cands = await folioCandidates(db, state, county, digits);
+      if (!cands.length) return { found: false, covered: true, message: 'No parcel matched that folio in the county records the live check covers. Check the number, or try the street address.' };
+      if (cands.length === 1) return parcelReport(db, await withCountyZoning((m) => lookup(db, { state, county, parcelId: cands[0].folio, municipality: m })));
+      return { found: false, candidates: cands, message: `More than one parcel starts with ${digits} — pick yours:` };
+    }
+  }
+
 export function mount(app: App) {
   app.get('/public/site-config', 'public', (c) => {
     const cfg = siteConfig(c.db);
@@ -2655,11 +2753,29 @@ export function mount(app: App) {
 
   // Public Brain chat — scoped platform Q&A only (see brainAnswer). No tools,
   // no tenant data, no writes; rate-limited per IP.
-  app.post('/public/brain-chat', 'public', (c) => {
+  app.post('/public/brain-chat', 'public', async (c) => {
     if (process.env.CP_SITE_MODE !== 'public') throw new HttpError(403, 'Chat opens at public launch');
     chatRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
     requireFields(c.body, ['question']);
-    return { answer: brainAnswer(c.body.question, c.body.page ?? c.body.hub), hub: agentHubForPath(String(c.body.path ?? '')) };
+    const hub = agentHubForPath(String(c.body.path ?? ''));
+    const page = c.body.page ?? c.body.hub;
+    // Smart Land agent tools (Dec 3, 2026): on the Land pages, a question
+    // carrying an address or folio runs the REAL public parcel check (the
+    // same runParcelCheck the page's own form uses) and the agent explains
+    // the sourced result. Read-only — no propose/confirm needed. Any other
+    // question keeps the page-aware guide answer.
+    if (hub === 'land' || page === 'land') {
+      const query = extractParcelQuery(c.body.question);
+      if (query) {
+        try { return { answer: parcelCheckAnswer(await runParcelCheck(c.db, { query })), hub }; }
+        catch (e: any) {
+          if (e instanceof HttpError && e.status === 404) return { answer: 'No parcel matched that in the county records the live check covers — check the address, or try the folio / parcel number. Nothing was guessed.', hub };
+          if (e instanceof HttpError && e.status === 429) throw e;
+          return { answer: 'The parcel check could not reach the records just now — try again in a moment, or use the parcel check on this page.', hub };
+        }
+      }
+    }
+    return { answer: brainAnswer(c.body.question, page), hub };
   });
 
   // Public parcel check — the Land front door. One box: an address OR a folio
@@ -2677,55 +2793,7 @@ export function mount(app: App) {
     // The team's Smart Land preview (CP_LAND_PREVIEW=1) may run the live check while the site is private.
     if (process.env.CP_SITE_MODE !== 'public' && String(process.env.CP_LAND_PREVIEW ?? '').trim() !== '1') throw new HttpError(403, 'Parcel check opens at public launch');
     parcelRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
-    const q = String(c.body.query ?? c.body.address ?? c.body.folio ?? '').trim().slice(0, 120);
-    if (!q) throw bad('Enter an address or a folio number');
-    let state = String(c.body.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
-    let county = String(c.body.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
-    const digits = q.replace(/[\s-]/g, '');
-    const isFolio = /^[0-9]+$/.test(digits) && digits.length >= 3 && !/[a-zA-Z]/.test(q);
-    // Where a county (unincorporated) zoning layer exists, ask it directly
-    // when the first pass could not name the jurisdiction — the layer
-    // itself decides by the point: inside a city it answers nothing, and
-    // the report keeps "no source" for zoning.
-    const withCountyZoning = async (run: (municipality?: string) => Promise<LandIntel>): Promise<LandIntel> => {
-      const first = await run(undefined);
-      if (first.municipalityId || first.zoningCode) return first;
-      try {
-        const second = await run(`${county}-unincorporated`);
-        return second.zoningCode ? second : first;
-      } catch { return first; }
-    };
-    if (!isFolio) {
-      // Resolve the address to its real county before searching anything.
-      let census: Awaited<ReturnType<typeof censusByAddress>> = null;
-      try { census = await censusByAddress(q); } catch { census = null; }
-      if (census) { state = census.state; county = census.county; }
-      try {
-        const intel = await withCountyZoning((m) => lookup(c.db, { state, county, address: q, municipality: m, point: census?.point ?? null, census }));
-        return parcelReport(c.db, intel);
-      } catch (e: any) {
-        if (e instanceof HttpError && e.status === 404) {
-          if (/No parcel source/i.test(e.message)) {
-            const name = census?.countyName ?? `${county} County`;
-            return { found: false, covered: false, county: name, message: `That address is in ${name}. Parcel records for that county are not loaded yet, so this parcel cannot be checked yet. Nothing was guessed.` };
-          }
-          const name = census?.countyName ?? `${county} County`;
-          return { found: false, covered: true, message: `No parcel matched that address in the ${name} records the live check covers. Check the address, or try the folio / parcel number — and we will not guess.` };
-        }
-        throw e;
-      }
-    }
-    try {
-      const intel = await withCountyZoning((m) => lookup(c.db, { state, county, parcelId: digits, municipality: m }));
-      return parcelReport(c.db, intel);
-    } catch (e: any) {
-      // An exact miss on a partial folio: offer the parcels that start with it.
-      if (!(e instanceof HttpError) || e.status !== 404 || /No parcel source/i.test(e.message)) throw e;
-      const cands = await folioCandidates(c.db, state, county, digits);
-      if (!cands.length) return { found: false, covered: true, message: 'No parcel matched that folio in the county records the live check covers. Check the number, or try the street address.' };
-      if (cands.length === 1) return parcelReport(c.db, await withCountyZoning((m) => lookup(c.db, { state, county, parcelId: cands[0].folio, municipality: m })));
-      return { found: false, candidates: cands, message: `More than one parcel starts with ${digits} — pick yours:` };
-    }
+    return runParcelCheck(c.db, c.body);
   });
 
   // Smart Land map data — the parcel fabric and the layer polygons for the
