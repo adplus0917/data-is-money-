@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS takeoffs (id TEXT PRIMARY KEY, tenant_id TEXT NOT NUL
 
 -- 9. Permit packages
 CREATE TABLE IF NOT EXISTS permit_packages (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS permit_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, tenant_id TEXT NOT NULL, account_id TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL);
 
 -- 11. Schedules
 CREATE TABLE IF NOT EXISTS schedule_templates (id TEXT NOT NULL, tenant_id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tenant_id, id));

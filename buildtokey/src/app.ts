@@ -213,6 +213,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
         + '<url><loc>https://buildtokey.com/lending</loc></url>\n'
         + '<url><loc>https://buildtokey.com/warranty-service</loc></url>\n'
         + '<url><loc>https://buildtokey.com/welcome</loc></url>\n'
+        + '<url><loc>https://buildtokey.com/permitting</loc></url>\n'
         + '<url><loc>https://buildtokey.com/home-record</loc></url>\n'
         + '</urlset>\n');
       return;

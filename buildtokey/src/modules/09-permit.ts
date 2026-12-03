@@ -17,6 +17,7 @@ import { modelForProject } from './04-cad.ts';
 import { permitRoute, sealStatus } from './29-vendors.ts';
 import { outdoorRules } from './33-outdoor.ts';
 import { lockReferenceSetForProject } from '../spine/chains.ts';
+import { lotByProject, stallStateFor } from '../spine/store.ts';
 
 // Generic starting checklist; each builder can override per municipality in settings.permitChecklist.
 export const DEFAULT_DOCS = ['site_plan', 'floor_plans', 'elevations', 'structural_wind_design', 'energy_calculations', 'product_approvals'];
@@ -51,6 +52,56 @@ const load = (c: any, projectId: string): Pkg => {
 const save = (c: any, p: Pkg) => run(c.db, 'UPDATE permit_packages SET json = ?, updated_at = ? WHERE project_id = ?', JSON.stringify(p), now(), p.projectId);
 const step = (p: Pkg, s: Status, by: string) => { p.status = s; p.history.push({ at: now(), status: s, by }); };
 const docsReady = (p: Pkg) => Object.entries(p.required).every(([k, v]) => SEALED_DOCS.includes(k) || v.sha256);
+
+// ---------- Permitting desk + hub admin (page-by-page build, Permitting pass, Dec 3 2026) ----------
+// The desk view of a package: everything the Smart Path page and the
+// Permitting admin read — checklist progress with its source, the seal gate
+// (module 29's sealStatus: no seals, no package), the customer's chosen
+// route, the city back-and-forth, and the stall watch. Stall rule (standing,
+// Miguel Dec 2 2026): a package that stops moving is flagged at 15 days,
+// escalated at 30, a problem at 45 — the spine's stallStateFor states,
+// computed on the package's own history. A terminal package (issued /
+// rejected) never stalls. Issuance effects (Day 0, locked permitted sq ft,
+// the locked reference set) are read off the spine lot the decision hook
+// locked — the permit itself moves no money and fires no draw.
+const TERMINAL_STATES: Status[] = ['issued', 'rejected'];
+const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
+
+export function permitPackageView(db: any, row: { project_id: string; tenant_id: string; updated_at: string }, p: Pkg) {
+  const docEntries = Object.entries(p.required);
+  const missingDocs = docEntries.filter(([, v]) => !v.sha256).map(([k]) => k);
+  const seals = sealStatus(db, p.projectId);
+  let route: unknown = null;
+  try { route = permitRoute(db, p.projectId); } catch { route = null; }
+  const cyc = p.cycles?.length ? p.cycles[p.cycles.length - 1] : null;
+  const lastStep = p.history.length ? p.history[p.history.length - 1] : null;
+  const daysInStatus = lastStep ? daysSince(lastStep.at) : daysSince(row.updated_at);
+  const terminal = TERMINAL_STATES.includes(p.status);
+  const lot = lotByProject(db, p.projectId);
+  return {
+    projectId: p.projectId, tenantId: row.tenant_id, municipalityId: p.municipalityId, status: p.status,
+    checklistSource: p.checklistSource ?? 'generic', portal: p.portal ?? null,
+    documents: { required: docEntries.length, attached: docEntries.length - missingDocs.length, missing: missingDocs },
+    seals: { required: seals.required, sealed: seals.sealed, missing: seals.missing },
+    engineerAssigned: !!p.engineerAccountId, needsReseal: !!p.needsReseal,
+    route, cycles: p.cycles?.length ?? 0, openComments: cyc ? cyc.comments.filter((x) => x.status === 'open').length : 0,
+    portalReference: p.portalReference, permitNumber: p.permitNumber,
+    pool: (p as any).pool ? { separatePermit: !!(p as any).pool.separatePermit, permitNumber: (p as any).pool.permitNumber ?? null } : null,
+    lastStep, daysInStatus,
+    stall: terminal ? null : { days: daysInStatus, state: stallStateFor(daysInStatus) },
+    dayZero: lot?.dayZero ?? null, permittedSqFt: lot?.permittedSqFt ?? null,
+    referenceLocked: !!lot?.referenceSet,
+    updatedAt: row.updated_at,
+  };
+}
+
+const deskRows = (c: any) => {
+  if (c.auth.isAdmin) return all(c.db, 'SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at, t.name AS builder_name FROM permit_packages pp LEFT JOIN tenants t ON t.id = pp.tenant_id ORDER BY pp.updated_at DESC LIMIT 500');
+  if (BUILDER_ROLES.includes(c.auth.role)) return all(c.db, 'SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at FROM permit_packages pp WHERE pp.tenant_id = ? ORDER BY pp.updated_at DESC LIMIT 500', c.auth.tenantId);
+  if (c.auth.role === 'engineer') return all(c.db, "SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at FROM permit_packages pp WHERE json_extract(pp.json, '$.engineerAccountId') = ? ORDER BY pp.updated_at DESC LIMIT 500", c.auth.accountId);
+  // Homeowner: the packages on projects whose Home Record belongs to them.
+  return all(c.db, 'SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at FROM permit_packages pp JOIN home_records hr ON hr.project_id = pp.project_id WHERE hr.owner_account_id = ? ORDER BY pp.updated_at DESC LIMIT 500', c.auth.accountId);
+};
 
 export function mount(app: App) {
   app.post('/projects/:id/permit-package', BUILDER_ROLES, (c) => {
@@ -261,4 +312,59 @@ export function mount(app: App) {
   app.get('/municipal-permit-checklists', 'any', (c) =>
     all(c.db, 'SELECT municipality_id, json, source, source_as_of, verified_at FROM municipal_permit_checklists ORDER BY municipality_id')
       .map((r) => ({ municipalityId: r.municipality_id, ...JSON.parse(r.json), source: r.source, sourceAsOf: r.source_as_of, verified: !!r.verified_at, portalConnected: portals.has(r.municipality_id) })));
+// ---------- Permitting desk + hub admin (Dec 3 2026) ----------
+  // The Smart Path working panel and the Permitting admin back page read the
+  // same aggregate: every package the caller may see, each with checklist
+  // progress + source, the seal gate, the chosen route, open city comments
+  // and the 15/30/45 stall watch. Jurisdiction checklists ride along so the
+  // admin sees checklist state (and its source) beside the queue.
+  const checklistView = (db: any) => all(db, 'SELECT municipality_id, json, source, source_as_of, verified_at FROM municipal_permit_checklists ORDER BY municipality_id')
+    .map((r) => ({ municipalityId: r.municipality_id, ...JSON.parse(r.json), source: r.source, sourceAsOf: r.source_as_of, verified: !!r.verified_at, portalConnected: portals.has(r.municipality_id) }));
+
+  // The signed-out half of the Smart Path working panel: the jurisdiction
+  // checklist lookup. Every list carries its source and its verified state —
+  // a list nobody has verified says so, and no portal connection is claimed
+  // where none exists.
+  app.get('/public/permit-checklists', 'public', (c) => ({ checklists: checklistView(c.db) }));
+
+  app.get('/permitting/desk', 'any', (c) => ({
+    packages: deskRows(c).map((r) => { const v = permitPackageView(c.db, r, JSON.parse(r.json)); return r.builder_name ? { ...v, builder: r.builder_name } : v; }),
+    checklists: checklistView(c.db),
+  }));
+
+  // The hub admin: platform staff see every tenant's packages in one queue —
+  // status, jurisdiction + checklist source, seal gating, stall flags.
+  app.get('/admin/permitting/queue', 'admin', (c) => ({
+    packages: all(c.db, 'SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at, t.name AS builder_name, p.status AS project_status FROM permit_packages pp LEFT JOIN tenants t ON t.id = pp.tenant_id LEFT JOIN projects p ON p.id = pp.project_id ORDER BY pp.updated_at DESC LIMIT 500')
+      .map((r) => ({ ...permitPackageView(c.db, r, JSON.parse(r.json)), builder: r.builder_name ?? null, projectStatus: r.project_status ?? null })),
+    checklists: checklistView(c.db),
+  }));
+
+  // Talking to the customer through the hub: one message thread per project,
+  // on the permit record. Staff (the builder's roles), the platform admin,
+  // and the homeowner who owns the project's Home Record read and post.
+  const threadAccess = (c: any, projectId: string): string => {
+    if (c.auth.isAdmin) { need(one(c.db, 'SELECT 1 FROM projects WHERE id = ?', projectId), 'Project'); return 'admin'; }
+    if (BUILDER_ROLES.includes(c.auth.role)) { loadProject(c.db, c.auth, projectId); return c.auth.role; }
+    const homeId = homeForProject(c.db, projectId);
+    const home = homeId ? one(c.db, 'SELECT owner_account_id FROM home_records WHERE id = ?', homeId) : null;
+    if (home && home.owner_account_id === c.auth.accountId) return 'homeowner';
+    throw forbidden();
+  };
+  const readPermitThread = (db: any, projectId: string) =>
+    all(db, 'SELECT account_id AS accountId, role, text, at FROM permit_messages WHERE project_id = ? ORDER BY id', projectId);
+  const postPermitMessage = (c: any, projectId: string, role: string) => {
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).slice(0, 4000);
+    if (!text.trim()) throw bad('text is required');
+    run(c.db, 'INSERT INTO permit_messages (project_id, tenant_id, account_id, role, text, at) VALUES (?,?,?,?,?,?)',
+      projectId, c.auth.tenantId ?? '', c.auth.accountId, role, text, now());
+    const homeId = homeForProject(c.db, projectId);
+    if (homeId) appendHomeEvent(c.db, homeId, 'permit_message', { from: role }, c.auth.accountId, true);
+    return { projectId, messages: readPermitThread(c.db, projectId) };
+  };
+  app.get('/projects/:id/permit-messages', 'any', (c) => { threadAccess(c, c.params[0]); return { projectId: c.params[0], messages: readPermitThread(c.db, c.params[0]) }; });
+  app.post('/projects/:id/permit-messages', 'any', (c) => postPermitMessage(c, c.params[0], threadAccess(c, c.params[0])));
+  app.get('/admin/permitting/projects/:id/messages', 'admin', (c) => ({ projectId: c.params[0], messages: readPermitThread(c.db, c.params[0]) }));
+  app.post('/admin/permitting/projects/:id/messages', 'admin', (c) => { need(one(c.db, 'SELECT 1 FROM projects WHERE id = ?', c.params[0]), 'Project'); return postPermitMessage(c, c.params[0], 'admin'); });
 }
