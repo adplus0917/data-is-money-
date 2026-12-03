@@ -384,7 +384,13 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
           });
         } catch (e: any) { if (!q.address) throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); body = null; }
       }
-      if (!body?.features?.length && q.address) {
+      // A state-level source (the FDOR statewide cadastral) holds every
+      // county's parcels in one table: once its point query has answered,
+      // an address LIKE would scan the whole state table and time out —
+      // the point IS the location, so an empty point answer stands.
+      // County sources keep the address fallback (their tables are small,
+      // and a county writes site addresses in its own format).
+      if (!body?.features?.length && q.address && !(body && !ps.county)) {
         try {
           body = await arcgis(c.url, { where: addressWhere(c.addressField, q.address), outFields, returnGeometry: 'true', outSR: '4326' });
         } catch (e: any) { throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); }
