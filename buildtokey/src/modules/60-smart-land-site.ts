@@ -73,7 +73,8 @@ a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
 .bar{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.96);backdrop-filter:saturate(1.4) blur(8px);border-bottom:1px solid var(--line)}
 .bar .wrap{display:flex;align-items:center;gap:28px;height:72px}
-.mark{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:19px;color:var(--ink);letter-spacing:-.01em;white-space:nowrap}
+.mark{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px;color:var(--ink);letter-spacing:-.01em;white-space:nowrap}
+.mark-logo{width:42px;height:42px;border-radius:50%;object-fit:cover;flex:none}
 .mark span{font-weight:500;color:var(--acc);font-size:15px;padding-left:8px;border-left:1px solid var(--line)}
 .mark:hover{text-decoration:none}
 .links{display:flex;gap:4px;flex:1;justify-content:center}
@@ -172,7 +173,7 @@ function shell(page: LandPage, title: string, desc: string, body: string, script
 <title>${esc(title)} · BuildToKey Smart Land</title><meta name="description" content="${esc(desc)}">${priv ? '<meta name="robots" content="noindex,nofollow">' : ''}
 <style>${CSS}</style></head><body>
 <header class="bar"><div class="wrap">
-<a class="mark" href="/smart-land" aria-label="BuildToKey Smart Land home">BuildToKey<span>Smart Land</span></a>
+<a class="mark" href="/" aria-label="BuildToKey — back to the homepage"><img class="mark-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey — one circle: Land, Lending, Design, Build and Warranty around the Brain">BuildToKey<span>Smart Land</span></a>
 <nav class="links" aria-label="Smart Land">${navLinks}</nav>
 <div class="acts"><a class="btn ghost" href="/app">Sign in</a><a class="btn pri" href="/smart-land#check">Check a parcel</a>
 <details class="menu"><summary aria-label="Menu">Menu</summary><nav aria-label="Smart Land menu">${navLinks}<a href="/smart-land/start">Request your county</a><a href="/app">Sign in</a></nav></details></div>
