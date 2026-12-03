@@ -269,21 +269,95 @@ const UTIL_ITEMS: Array<{ label: string; icon: string }> = [
   { label: 'Sign in', icon: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>' },
 ];
 
+// ---------- Shared per-page AI agent shell (Miguel, Dec 3 2026) ----------
+// ONE shell on every hub page: a floating "Talk to your AI agent" button
+// (bottom-right) whose face is the approved Brain logo. Every page's agent is
+// the SAME Brain over the ONE core record: the shell carries the page context
+// (which hub, which path) with every message; public questions go to the
+// scoped Brain guide (/public/brain-chat, page-aware), and a signed-in
+// visitor on Warranty / Home Record talks to the REAL agent (module 21,
+// POST /agent/command) whose tools act on the record — open a warranty
+// ticket, propose a design change (propose -> the person confirms -> it
+// applies), shift the schedule, show the register. Actions taken through the
+// agent land on the same project/home record every other hub reads, and the
+// hubs hear about them through core/events — never hub-to-hub calls.
+export const AGENT_HUBS: Record<string, { label: string; greet: string; chips: string[] }> = {
+  welcome: { label: 'Welcome Hub', greet: 'Hi — I’m the Welcome Hub agent, powered by the BuildToKey Brain. Tell me where you’re starting — you have a lot, you’re looking for one, or you’re a lender — and I’ll point you through the right door. Everything you start here carries into the same record every hub reads.', chips: ['Which door am I?', 'I have a lot already', 'I need a loan first'] },
+  land: { label: 'Smart Land', greet: 'Hi — I’m the Smart Land agent. Ask me what a lot check covers, or put an address in the check above and I’ll explain the answer — zoning, flood, setbacks — in plain words, with its sources.', chips: ['What does the land check cover?', 'What is a Tier?', 'Can I build on my lot?'] },
+  design: { label: 'Studio Design', greet: 'Hi — I’m the Studio Design agent. Ask me how design works here. Signed in on a project, I can propose a design change and show its price effect — nothing applies until you confirm it.', chips: ['How does design work?', 'Can I change a finish?', 'How do renderings work?'] },
+  lending: { label: 'Lending Hub', greet: 'Hi — I’m the Lending agent. Tell me about the project and I’ll point you to the loan type that fits, what the file still needs, and how draws work against verified work.', chips: ['Which loan fits my project?', 'How do draws work?', 'What does my file still need?'] },
+  build: { label: 'Build', greet: 'Hi — I’m the Build agent. Ask me how the board works — work orders, inspections, the stall watch at 15/30/45 days. Signed in, I can move a schedule and show the register on your project.', chips: ['How does the board work?', 'What is the stall watch?', 'How is progress verified?'] },
+  cfo: { label: 'Your Personal CFO', greet: 'Hi — I’m your Personal CFO agent. Ask me how the books work — job cost against budget, bills due, margin — all read off the same record the build writes to.', chips: ['How do the books work?', 'Job cost vs budget?', 'When are bills due?'] },
+  permitting: { label: 'Smart Path · Permitting', greet: 'Hi — I’m the Smart Path agent. Ask me how the permit package assembles from your city’s own checklist, and what Day 0 means once the permit issues.', chips: ['How does permitting work?', 'What is Day 0?', 'What goes in the package?'] },
+  rentals: { label: 'Property Management · AI Rentals', greet: 'Hi — I’m the Rentals agent. Ask me how leasing, the rent ledger, maintenance and owner statements work here — maintenance tries Warranty first, on the same home record.', chips: ['How does rent work?', 'How is maintenance handled?', 'What does the agent draft?'] },
+  warranty: { label: 'Warranty & Service', greet: 'Hi — I’m the Warranty agent. I read this home’s own record: I can walk you through troubleshooting, answer coverage from the home’s program, and — signed in — open a warranty ticket on the record right from this chat. Describe the problem and I’ll start.', chips: ['Something is broken', 'What does my coverage include?', 'Open a warranty ticket'] },
+  homerecord: { label: 'Home Record', greet: 'Hi — I’m the Home Record agent. Ask me what the record holds. Signed in, describe a problem with your home and I’ll open a warranty ticket on its record.', chips: ['What is in my home record?', 'Something is broken', 'How does resale sharing work?'] },
+  home: { label: 'BuildToKey', greet: 'Hi — I’m the Brain, the agent that works the whole platform. Every hub has its own agent, and we all read and write the same record — ask me anything about Land, Design, Lending, Build, CFO, Permitting, Rentals or Warranty.', chips: ['What is BuildToKey?', 'How do the hubs connect?', 'Where do I start?'] },
+};
+export function agentHubForPath(path: string): string {
+  const pth = String(path || '/').split('?')[0];
+  if (pth.startsWith('/welcome')) return 'welcome';
+  if (pth.startsWith('/smart-land') || pth.startsWith('/land')) return 'land';
+  if (pth.startsWith('/studio') || pth.startsWith('/design')) return 'design';
+  if (pth.startsWith('/lending')) return 'lending';
+  if (pth.startsWith('/build')) return 'build';
+  if (pth.startsWith('/cfo') || pth.startsWith('/accounting')) return 'cfo';
+  if (pth.startsWith('/permitting') || pth.startsWith('/smart-path')) return 'permitting';
+  if (pth.startsWith('/rentals')) return 'rentals';
+  if (pth.startsWith('/warranty')) return 'warranty';
+  if (pth.startsWith('/home-record')) return 'homerecord';
+  return 'home';
+}
+
 const chatWidget = `
-<div id="brain" class="brain">
+<div id="brain" class="brain" data-agent-shell="1">
   <div id="brainPanel" class="brain-panel" hidden>
-    <div class="brain-head"><strong>Ask the Brain</strong><span>BuildToKey’s guide — ask about the platform</span></div>
-    <div id="brainLog" class="brain-log"><div class="bm bot">Hi — I’m the Brain. Ask me about Land, Design &amp; Renderings, Build, Accounting, Permitting &amp; Lender Proof, or Warranty &amp; Service.</div></div>
-    <form id="brainForm" class="brain-form"><input id="brainInput" maxlength="500" placeholder="Ask about BuildToKey…" autocomplete="off"><button class="btn pri" type="submit">Ask</button></form>
+    <div class="brain-head"><img class="brain-face" src="/assets/buildtokey-logo.jpg" alt="The BuildToKey Brain"><div><strong id="brainTitle">Talk to your AI agent</strong><span id="brainSub">Powered by the BuildToKey Brain — one record, every hub</span></div></div>
+    <div id="brainLog" class="brain-log"></div>
+    <div id="brainChips" class="brain-chips"></div>
+    <form id="brainForm" class="brain-form"><input id="brainInput" maxlength="500" placeholder="Talk to your agent…" autocomplete="off"><button class="btn pri" type="submit">Send</button></form>
   </div>
-  <button id="brainBtn" class="brain-btn" type="button">Ask the Brain</button>
+  <button id="brainBtn" class="brain-btn" type="button"><img class="brain-face-sm" src="/assets/buildtokey-logo.jpg" alt="">Talk to your AI agent</button>
 </div>
 <script>
-{const btn=document.getElementById('brainBtn'),panel=document.getElementById('brainPanel'),log=document.getElementById('brainLog'),form=document.getElementById('brainForm'),input=document.getElementById('brainInput');
+{const HUBS={"welcome": {"label": "Welcome Hub", "greet": "Hi — I'm the Welcome Hub agent, powered by the BuildToKey Brain. Tell me where you're starting — you have a lot, you're looking for one, or you're a lender — and I'll point you through the right door. Everything you start here carries into the same record every hub reads.", "chips": ["Which door am I?", "I have a lot already", "I need a loan first"]}, "land": {"label": "Smart Land", "greet": "Hi — I'm the Smart Land agent. Ask me what a lot check covers, or put an address in the check above and I'll explain the answer — zoning, flood, setbacks — in plain words, with its sources.", "chips": ["What does the land check cover?", "What is a Tier?", "Can I build on my lot?"]}, "design": {"label": "Studio Design", "greet": "Hi — I'm the Studio Design agent. Ask me how design works here. Signed in on a project, I can propose a design change and show its price effect — nothing applies until you confirm it.", "chips": ["How does design work?", "Can I change a finish?", "How do renderings work?"]}, "lending": {"label": "Lending Hub", "greet": "Hi — I'm the Lending agent. Tell me about the project and I'll point you to the loan type that fits, what the file still needs, and how draws work against verified work.", "chips": ["Which loan fits my project?", "How do draws work?", "What does my file still need?"]}, "build": {"label": "Build", "greet": "Hi — I'm the Build agent. Ask me how the board works — work orders, inspections, the stall watch at 15/30/45 days. Signed in, I can move a schedule and show the register on your project.", "chips": ["How does the board work?", "What is the stall watch?", "How is progress verified?"]}, "cfo": {"label": "Your Personal CFO", "greet": "Hi — I'm your Personal CFO agent. Ask me how the books work — job cost against budget, bills due, margin — all read off the same record the build writes to.", "chips": ["How do the books work?", "Job cost vs budget?", "When are bills due?"]}, "permitting": {"label": "Smart Path · Permitting", "greet": "Hi — I'm the Smart Path agent. Ask me how the permit package assembles from your city's own checklist, and what Day 0 means once the permit issues.", "chips": ["How does permitting work?", "What is Day 0?", "What goes in the package?"]}, "rentals": {"label": "Property Management · AI Rentals", "greet": "Hi — I'm the Rentals agent. Ask me how leasing, the rent ledger, maintenance and owner statements work here — maintenance tries Warranty first, on the same home record.", "chips": ["How does rent work?", "How is maintenance handled?", "What does the agent draft?"]}, "warranty": {"label": "Warranty & Service", "greet": "Hi — I'm the Warranty agent. I read this home's own record: I can walk you through troubleshooting, answer coverage from the home's program, and — signed in — open a warranty ticket on the record right from this chat. Describe the problem and I'll start.", "chips": ["Something is broken", "What does my coverage include?", "Open a warranty ticket"]}, "homerecord": {"label": "Home Record", "greet": "Hi — I'm the Home Record agent. Ask me what the record holds. Signed in, describe a problem with your home and I'll open a warranty ticket on its record.", "chips": ["What is in my home record?", "Something is broken", "How does resale sharing work?"]}, "home": {"label": "BuildToKey", "greet": "Hi — I'm the Brain, the agent that works the whole platform. Every hub has its own agent, and we all read and write the same record — ask me anything about Land, Design, Lending, Build, CFO, Permitting, Rentals or Warranty.", "chips": ["What is BuildToKey?", "How do the hubs connect?", "Where do I start?"]}};
+const path=location.pathname;const hubKey=path.indexOf('/welcome')===0?'welcome':(path.indexOf('/smart-land')===0||path.indexOf('/land')===0)?'land':(path.indexOf('/studio')===0||path.indexOf('/design')===0)?'design':path.indexOf('/lending')===0?'lending':path.indexOf('/build')===0?'build':(path.indexOf('/cfo')===0||path.indexOf('/accounting')===0)?'cfo':(path.indexOf('/permitting')===0||path.indexOf('/smart-path')===0)?'permitting':path.indexOf('/rentals')===0?'rentals':path.indexOf('/warranty')===0?'warranty':path.indexOf('/home-record')===0?'homerecord':'home';
+const hub=HUBS[hubKey]||HUBS.home;
+const btn=document.getElementById('brainBtn'),panel=document.getElementById('brainPanel'),log=document.getElementById('brainLog'),form=document.getElementById('brainForm'),input=document.getElementById('brainInput'),chips=document.getElementById('brainChips');
+document.getElementById('brainTitle').textContent='Your '+hub.label+' AI Agent';
+document.getElementById('brainSub').textContent='The Brain — every hub reads the same record';
+const add=(cls,text)=>{const d=document.createElement('div');d.className='bm '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d;};
+add('bot',hub.greet);
+(hub.chips||[]).forEach((c)=>{const b=document.createElement('button');b.type='button';b.className='brain-chip';b.textContent=c;b.addEventListener('click',()=>{input.value=c;form.requestSubmit();});chips.appendChild(b);});
+const key=()=>{try{return localStorage.getItem('cph_key')||sessionStorage.getItem('cph_key')||'';}catch(_){return '';}};
+const openPanel=()=>{panel.hidden=false;panel.scrollIntoView({block:'nearest'});input.focus();};
 btn.addEventListener('click',()=>{panel.hidden=!panel.hidden;if(!panel.hidden)input.focus();});
-document.querySelectorAll('[data-brain-open]').forEach((el)=>{el.addEventListener('click',(e)=>{e.preventDefault();panel.hidden=false;panel.scrollIntoView({block:'nearest'});input.focus();});});
-const add=(cls,text)=>{const d=document.createElement('div');d.className='bm '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;};
-form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;add('me',q);input.value='';try{const r=await fetch('/api/v1/public/brain-chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q})});const j=await r.json();add('bot',r.ok?j.answer:(j.error||'Something went wrong — try the Contact page.'));}catch(_){add('bot','I could not answer just now — please try the Contact page.');}});}
+document.querySelectorAll('[data-brain-open]').forEach((el)=>{el.addEventListener('click',(e)=>{e.preventDefault();openPanel();});});
+async function guide(q){const r=await fetch('/api/v1/public/brain-chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q,page:hubKey,path:path})});const j=await r.json();add('bot',r.ok?j.answer:(j.error||'Something went wrong — try the Contact page.'));}
+async function agent(q){
+  const K=key();if(!K)return false;
+  const body={text:q};
+  try{
+    if(hubKey==='warranty'||hubKey==='homerecord'){
+      const hr=await fetch('/api/v1/homes',{headers:{authorization:'Bearer '+K}});
+      if(hr.ok){const hs=await hr.json();if(Array.isArray(hs)&&hs.length)body.homeId=hs[0].id;}
+    }
+    const r=await fetch('/api/v1/agent/command',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+K},body:JSON.stringify(body)});
+    if(!r.ok)return false;
+    const j=await r.json();
+    if(j.reply)add('bot',j.reply);
+    (j.actions||[]).forEach((a)=>{
+      const pid=a&&a.result&&a.result.proposalId;
+      if(pid){const d=add('bot','This change is proposed only — nothing applies until you confirm it.');const b=document.createElement('button');b.type='button';b.className='brain-chip';b.textContent='Confirm this change';b.addEventListener('click',async()=>{b.disabled=true;try{const cr=await fetch('/api/v1/agent/proposals/'+pid+'/confirm',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key()},body:'{}'});const cj=await cr.json();add('bot',cr.ok?'Confirmed — the change is on the record now, and every hub sees it.':(cj.error||'That proposal could not be confirmed.'));}catch(_){add('bot','Could not confirm just now — open the project in the app to confirm.');}});d.appendChild(document.createElement('br'));d.appendChild(b);}
+    });
+    return true;
+  }catch(_){return false;}
+}
+form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;add('me',q);input.value='';chips.innerHTML='';
+  try{
+    if((hubKey==='warranty'||hubKey==='homerecord'||hubKey==='build'||hubKey==='design')&&key()){if(await agent(q))return;}
+    await guide(q);
+  }catch(_){add('bot','I could not answer just now — please try the Contact page.');}});}
 </script>`;
 
 // ---------- Public Brain: scoped platform Q&A (no tools, no tenant data) ----------
@@ -304,9 +378,27 @@ const BRAIN_TOPICS: Array<{ re: RegExp; answer: string }> = [
 ];
 const BRAIN_FALLBACK = 'I answer questions about the BuildToKey platform — Land, Design & Renderings, Build, Accounting, Permitting & Lender Proof, and Warranty & Service. For anything else, the Contact page reaches the team directly.';
 
-export function brainAnswer(raw: unknown): string {
+const PAGE_AGENT_ANSWERS: Record<string, string> = {
+  welcome: 'I’m the Welcome Hub agent. Three doors: Homeowner, Builder, Lender. Tell me which one sounds like you — or what you’re trying to do — and I’ll start you through it. What you enter here is written once, on the one record every hub reads.',
+  land: 'I’m the Smart Land agent. Put an address or folio in the parcel check on this page and the check runs against the county’s own records — zoning, flood zone, lot size, setbacks with their sources, and an honest “no source” where nothing answers. Ask me what any part of the answer means.',
+  design: 'I’m the Studio Design agent. Designs are tested against your lot’s buildable envelope, and every choice is priced on one live sheet from the builder’s own numbers. Signed in on a project, I can propose a change and show its price effect — it applies only when you confirm it.',
+  lending: 'I’m the Lending agent, on the BuildToKey Lending record. Answer the first question on this page and it routes your file to the loan type that fits; draws are checked against verified work, and the final 5% releases only with the certificate of occupancy. Tell me about your project and I’ll point you at the right door.',
+  build: 'I’m the Build agent. The board runs work orders, purchase orders, bills and change orders in lanes — Received, To Do, Pending Approval, Complete — over one verified record, with a stall watch at 15, 30 and 45 days. Signed in, I can move a schedule or show the register.',
+  cfo: 'I’m your Personal CFO agent. The books read the same record the build writes: job cost against budget, bills due, and margin — no second set of numbers. Signed in, the desk on this page shows your own books.',
+  permitting: 'I’m the Smart Path agent. The permit package assembles from your jurisdiction’s own checklist; when the permit issues, that is Day 0 and the permitted square footage locks. Ask me what your package still needs.',
+  rentals: 'I’m the Rentals agent. Leases, the append-only rent ledger, deposits under Florida law, maintenance that checks Warranty coverage first, and owner statements all live on the same home record. My desk drafts the next step — a person sends and approves.',
+  warranty: 'I’m the Warranty agent, and I work on this home’s own record. Three doors: troubleshoot a problem (guided steps first), ask about coverage (answered from the home’s own program), or start a claim (filed on the record, Coverage answered at once). Signed in, describe the problem here and I’ll open the ticket on the record. The agent guides — Coverage explains and the builder decides.',
+  homerecord: 'I’m the Home Record agent. The record holds the home’s permits, inspections, verified photos, equipment, warranties and service history for life. Signed in, describe a problem and I’ll open a warranty ticket on the record.',
+  home: 'Every BuildToKey page has its own agent, and we are one Brain over one record: what the Land agent learns, the Lending, Build, CFO and Warranty agents can all see — the hubs talk through the record and its events, never around it.',
+};
+
+export function brainAnswer(raw: unknown, page?: unknown): string {
   const q = String(raw ?? '').slice(0, 500).trim();
   if (!q) return 'Ask me anything about how BuildToKey works.';
+  const hubKey = typeof page === 'string' && PAGE_AGENT_ANSWERS[page] ? page : '';
+  if (/\b(talk together|same record|one record|hubs connect|connected)\b/i.test(q)) return PAGE_AGENT_ANSWERS.home;
+  if (hubKey && /\b(agent|what can you do|who are you|help me|talk)\b/i.test(q)) return PAGE_AGENT_ANSWERS[hubKey];
+  if (hubKey === 'warranty' && /\b(broken|leak|not working|claim|ticket|troubleshoot|coverage|covered)\b/i.test(q)) return PAGE_AGENT_ANSWERS.warranty;
   // Public guide never takes personal details in chat — send those to Contact.
   if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(q) || /(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/.test(q))
     return 'Please don’t put personal details in this chat — the Contact page is the safe way to reach the team, and they’ll come back to you directly.';
@@ -2277,7 +2369,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .brain{position:fixed;right:18px;bottom:18px;z-index:50;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 .brain-btn{background:linear-gradient(120deg,var(--gold-deep),var(--gold));color:#2A2110;border:none;border-radius:999px;padding:13px 20px;font:600 15.5px system-ui;cursor:pointer;box-shadow:0 8px 22px rgba(20,26,32,.4)}
 .brain-panel{width:min(350px,calc(100vw - 36px));background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 44px rgba(14,47,54,.22);overflow:hidden}
-.brain-head{background:linear-gradient(120deg,#42566A,#5E7183);color:#F4F2EC;padding:12px 16px}.brain-head strong{display:block;font-size:16px}.brain-head span{font-size:13px;opacity:.92}
+.brain-head{background:linear-gradient(120deg,#42566A,#5E7183);color:#F4F2EC;padding:12px 16px}.brain-head strong{display:block;font-size:16px}.brain-head span{font-size:13px;opacity:.92}.brain-head{display:flex;gap:10px;align-items:center}.brain-face{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none}.brain-face-sm{width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:-6px;margin-right:8px}.brain-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 8px}.brain-chip{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font:600 13px system-ui;cursor:pointer;color:var(--ink)}
 .brain-log{max-height:320px;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .bm{padding:9px 12px;border-radius:12px;font-size:14.5px;line-height:1.45;max-width:88%}.bm.bot{background:rgba(255,255,255,.13);align-self:flex-start}.bm.me{background:var(--gold);color:#2A2110;align-self:flex-end}
 .brain-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.brain-form input{flex:1;font:15px system-ui;min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:9px}
@@ -2567,7 +2659,7 @@ export function mount(app: App) {
     if (process.env.CP_SITE_MODE !== 'public') throw new HttpError(403, 'Chat opens at public launch');
     chatRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
     requireFields(c.body, ['question']);
-    return { answer: brainAnswer(c.body.question) };
+    return { answer: brainAnswer(c.body.question, c.body.page ?? c.body.hub), hub: agentHubForPath(String(c.body.path ?? '')) };
   });
 
   // Public parcel check — the Land front door. One box: an address OR a folio
