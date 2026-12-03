@@ -33,7 +33,8 @@ import { appendHomeEvent, assertTenantHasBlob, catalogFor, homeForProject, loadP
 import { drawGates } from './25-liens.ts';
 import { sealStatus, shareBlob } from './29-vendors.ts';
 import { ensureLotForProject, lotByProject, recordLoanApproved } from '../spine/store.ts';
-import { preDrawChecks, preFundChecks } from './48-lender-door.ts'; // v8: each lender's own draw conditions
+import { conditionsFor, fundingClock, preDrawChecks, preFundChecks } from './48-lender-door.ts'; // v8: each lender's own draw conditions
+import { emit } from '../core/events.ts';
 
 const FINAL_HOLDBACK_PCT = 95;
 const PRODUCT_TYPES = ['fix_and_flip', 'ground_up', 'bridge', 'build_to_rent', 'dscr'];
@@ -721,4 +722,250 @@ export function mount(app: App) {
     run(c.db, 'UPDATE tenants SET settings_json = ? WHERE id = ?', JSON.stringify(st), c.auth.tenantId);
     return { entityDocs: shas.length };
   });
+
+  // ---------- The Lending Hub (Miguel, Dec 2 2026, ~11:55 PM: "No, the
+  // lending hub" — the page after Warranty). Four pieces on this module's
+  // existing machinery, none of them a loan action, so NONE of them sits
+  // behind the channel gate: the gate still refuses every application,
+  // product and draw while it is off (the routes above keep their
+  // requireChannel). What opens here is the hub around the loans:
+  //   1. THE FIRST QUESTION (Kiavi's step 1, our words): one question,
+  //      four answers, and the answer is recorded on the project record
+  //      and routed to the loan types it points at.
+  //   2. THE DIRECTORY (the HardMoneyHome pattern): the lenders actually
+  //      registered on the platform, public-safe fields only.
+  //   3. THE PAGE'S AI AGENT: a read of the project's lending record —
+  //      the recorded intent, how complete the assembled record is, the
+  //      draw picture against verified work, and stall flags on the
+  //      standing 15 / 30 / 45-day rule. It proposes and explains; the
+  //      lender decides, exactly like Warranty Coverage.
+  //   4. THE HUB'S OWN ADMIN BACK PAGE (Miguel's per-hub admin rule,
+  //      Dec 2 ~11:52 PM): the paperwork queue, the document checklist
+  //      per loan, draw review with the verified-% evidence, per-lender
+  //      rule settings read-out, and the borrower message thread that
+  //      runs THROUGH the hub — staff work the loan from here.
+
+  // ---------- 1. the first question ----------
+  app.get('/lend/first-question', 'public', () => ({
+    question: 'What kind of real estate investment are you considering?',
+    options: LENDING_INTENTS.map((i) => ({ key: i.key, label: i.label, programTypes: i.programTypes })),
+    channelEnabled: channelEnabled(),
+    note: 'One question first — the answer routes you to the right loan type. Recording an answer is not an application and moves no money.',
+  }));
+
+  app.post('/lend/first-question', 'any', (c) => {
+    requireFields(c.body, ['projectId', 'intent']);
+    const intent = LENDING_INTENTS.find((i) => i.key === String(c.body.intent));
+    if (!intent) throw bad(`intent must be one of: ${LENDING_INTENTS.map((i) => i.key).join(', ')}`);
+    const p = loadProject(c.db, c.auth, String(c.body.projectId));
+    const payload = { intent: intent.key, label: intent.label, programTypes: intent.programTypes };
+    emit(c.db, p.id, 'lending.intent_recorded', payload, c.auth.accountId, 'lending-hub');
+    const homeId = homeForProject(c.db, p.id);
+    if (homeId) appendHomeEvent(c.db, homeId, 'lending.intent_recorded', payload, c.auth.accountId, false);
+    return { recorded: true, ...payload, nextStep: intent.nextStep, channelEnabled: channelEnabled() };
+  });
+
+  // ---------- 2. the directory ----------
+  app.get('/lend/directory', 'public', (c) => {
+    // The directory lists every lender company on the platform: a company
+    // that registered appears as REGISTERED with the states it declared;
+    // once its onboarding application exists, its real status replaces
+    // that. Nothing here is invented — an empty directory says so.
+    const rows = all(c.db, `SELECT t.id, t.name, t.settings_json, t.created_at, l.status AS onboard_status, l.json AS onboard_json
+      FROM tenants t LEFT JOIN lend_lenders l ON l.tenant_id = t.id WHERE t.kind = 'lender' ORDER BY t.name`);
+    const lenders = rows.map((r) => {
+      const reg = (JSON.parse(r.settings_json ?? '{}').lenderRegistration ?? {}) as any;
+      const onboard = r.onboard_json ? JSON.parse(r.onboard_json) : null;
+      return { name: r.name, status: r.onboard_status ?? 'REGISTERED',
+        states: onboard?.footprintStates ?? reg.states ?? [], registeredAt: r.created_at,
+        productsPublished: one(c.db, 'SELECT COUNT(*) AS n FROM lend_products WHERE lender_tenant_id = ? AND published = 1', r.id)?.n ?? 0 };
+    });
+    return { lenders, channelEnabled: channelEnabled(), note: 'Lenders registered on the platform. Each lender prices its own products — the platform never quotes a rate.' };
+  });
+
+  // ---------- 2b. the five decisions, readable ----------
+  app.get('/lend/config', 'public', () => ({ switches: lendingSwitches(), channelEnabled: channelEnabled(),
+    note: 'Five decisions from the lending roadmap, still Miguel’s to rule: the name, programs at launch, lender names shown or signed-in only, the home-page tile target, and the team preview. What is reported here is the live switch state — defaults are recommendations, not rulings.' }));
+
+  // ---------- 2c. get started while the channel is closed: the list ----------
+  // His landing's start pattern, kept: role, name, email, program, state,
+  // note — stored as a lead marked lending. No account, no application, no
+  // credit questions. While the site is private AND the team preview is
+  // off, the door is closed (403), matching the rest of the public surface.
+  app.post('/public/lending-interest', 'public', (c) => {
+    if (process.env.CP_SITE_MODE !== 'public' && process.env.CP_LENDING_PREVIEW !== '1') throw new HttpError(403, 'Lending interest opens with the site');
+    leadRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
+    requireFields(c.body, ['name', 'email', 'role']);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(c.body.email))) throw bad('Enter a valid email');
+    const roles = ['builder', 'homeowner', 'lender', 'other'];
+    if (!roles.includes(String(c.body.role))) throw bad('role must be one of: ' + roles.join(', '));
+    const programs = ['ground_up', 'fix_and_flip', 'bridge', 'build_to_rent', 'dscr', 'not_sure'];
+    const program = c.body.program ? String(c.body.program) : null;
+    if (program && !programs.includes(program)) throw bad('program must be one of: ' + programs.join(', '));
+    const id = newId('lead');
+    run(c.db, 'INSERT INTO leads (id, json, created_at) VALUES (?,?,?)', id, JSON.stringify({
+      source: 'lending', role: String(c.body.role), name: String(c.body.name).slice(0, 120),
+      email: String(c.body.email).slice(0, 200).toLowerCase(), company: String(c.body.company ?? '').slice(0, 200),
+      program, state: c.body.state ? String(c.body.state).slice(0, 2).toUpperCase() : null,
+      note: String(c.body.note ?? '').slice(0, 2000), channelOpen: channelEnabled(),
+    }), now());
+    return { received: true, leadId: id, next: channelEnabled() ? 'The lending team has your note — watch your email.' : 'You are on the list — lending opens after its legal review, and the list hears first.' };
+  });
+
+  // ---------- 3. the page's AI agent ----------
+  app.get('/lend/agent/:projectId', 'any', (c) => {
+    const p = loadProject(c.db, c.auth, c.params[0]);
+    const { record, score, missing } = assembleRecord(c.db, c.auth, p.id);
+    const intentEv = one(c.db, "SELECT payload_json, at FROM project_events WHERE project_id = ? AND type = 'lending.intent_recorded' ORDER BY id DESC LIMIT 1", p.id);
+    const rawIntent = intentEv ? JSON.parse(intentEv.payload_json) : null;
+    const intent = rawIntent ? { key: rawIntent.intent, label: rawIntent.label, programTypes: rawIntent.programTypes, at: intentEv.at } : null;
+    const applications = all(c.db, 'SELECT id, state, created_at FROM lend_applications WHERE project_id = ? ORDER BY created_at', p.id)
+      .map((a) => ({ applicationId: a.id, state: a.state, stall: stallFor(a.created_at) }));
+    const loans = all(c.db, 'SELECT id, state, json, created_at FROM lend_loans WHERE project_id = ? ORDER BY created_at', p.id).map((r) => {
+      const d = JSON.parse(r.json);
+      const drawn = drawnTotal({ data: d });
+      const verifiedWeighted = Object.entries(d.budget as Record<string, number>).reduce((s, [k, b]) => s + (b * (d.verifiedPct[k] ?? 0)) / 100, 0);
+      const openDraws = all(c.db, "SELECT id, state, json, created_at FROM lend_draws WHERE loan_id = ? AND state NOT IN ('FUNDED','REJECTED') ORDER BY created_at", r.id)
+        .map((dr) => ({ drawId: dr.id, state: dr.state, amountCents: JSON.parse(dr.json).amountCents ?? null, stall: stallFor(dr.created_at) }));
+      return { loanId: r.id, state: r.state, commitmentCents: d.commitmentCents, drawnCents: drawn,
+        drawnPct: d.holdbackCents > 0 ? Math.round((drawn / d.holdbackCents) * 1000) / 10 : 0,
+        verifiedPct: d.holdbackCents > 0 ? Math.round((verifiedWeighted / d.holdbackCents) * 1000) / 10 : 0,
+        permittedSqFt: d.permittedSqFt ?? null, maturityDate: d.maturityDate, openDraws };
+    });
+    const flags: string[] = [];
+    if (!intent) flags.push('no_intent_recorded: the first question has not been answered on this record yet');
+    for (const a of applications) if (a.stall.level !== 'ok' && !['CLOSED', 'PAID_OFF', 'DECLINED'].includes(a.state)) flags.push(`application_${a.stall.level}:${a.applicationId}`);
+    for (const l of loans) for (const dr of l.openDraws) if (dr.stall.level !== 'ok') flags.push(`draw_${dr.stall.level}:${dr.drawId}`);
+    for (const l of loans) if (l.drawnPct > l.verifiedPct) flags.push(`drawn_ahead_of_verified:${l.loanId}`);
+    return { projectId: p.id, intent, recordScore: score, recordMissing: missing, land: record.land, applications, loans, flags,
+      note: 'The lending agent reads the record and explains it — which loan type the recorded intent points at, what the file still needs, where a draw stands against verified work. It proposes; the lender decides. BuildToKey never lends and never holds funds.' };
+  });
+
+  // ---------- the hub thread: talk to the customer through the hub ----------
+  const threadAccess = (c: any, projectId: string) => {
+    if (c.auth.isAdmin) return 'admin';
+    try { loadProject(c.db, c.auth, projectId); return BUILDER_ROLES.includes(c.auth.role) ? 'borrower' : 'member'; } catch { /* not a project member */ }
+    if (c.auth.role === 'lender' && one(c.db, 'SELECT 1 FROM lend_loans WHERE project_id = ? AND lender_tenant_id = ?', projectId, c.auth.tenantId)) return 'lender';
+    if (c.auth.role === 'lender' && one(c.db, 'SELECT 1 FROM lend_applications WHERE project_id = ? AND lender_tenant_id = ?', projectId, c.auth.tenantId)) return 'lender';
+    throw new HttpError(404, 'Project not found');
+  };
+  const readThread = (db: any, projectId: string) => all(db, "SELECT id, payload_json, actor, at FROM project_events WHERE project_id = ? AND type = 'lending.message' ORDER BY id", projectId)
+    .map((e) => { const p = JSON.parse(e.payload_json); return { id: e.id, from: p.from, text: p.text, loanId: p.loanId ?? null, actor: e.actor, at: e.at }; });
+  const postMessage = (c: any, projectId: string, from: string) => {
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).trim().slice(0, 4000);
+    if (!text) throw bad('text is required');
+    const payload = { from, text, loanId: c.body.loanId ? String(c.body.loanId) : null };
+    emit(c.db, projectId, 'lending.message', payload, c.auth.accountId, 'lending-hub');
+    const homeId = homeForProject(c.db, projectId);
+    if (homeId) appendHomeEvent(c.db, homeId, 'lending.message', payload, c.auth.accountId, false);
+    return { posted: true, ...payload };
+  };
+  app.get('/lend/projects/:id/thread', 'any', (c) => { threadAccess(c, c.params[0]); return { projectId: c.params[0], messages: readThread(c.db, c.params[0]) }; });
+  app.post('/lend/projects/:id/messages', 'any', (c) => postMessage(c, c.params[0], threadAccess(c, c.params[0])));
+  app.get('/admin/lending/projects/:id/thread', 'admin', (c) => ({ projectId: c.params[0], messages: readThread(c.db, c.params[0]) }));
+  app.post('/admin/lending/projects/:id/messages', 'admin', (c) => { need(one(c.db, 'SELECT 1 FROM projects WHERE id = ?', c.params[0]), 'Project'); return postMessage(c, c.params[0], 'admin'); });
+
+  // ---------- 4. the hub's own admin back page ----------
+  app.get('/admin/lending/queue', 'admin', (c) => {
+    const lenders = all(c.db, `SELECT l.tenant_id, t.name, l.status, l.created_at FROM lend_lenders l JOIN tenants t ON t.id = l.tenant_id ORDER BY l.created_at`)
+      .map((r) => ({ lenderTenantId: r.tenant_id, name: r.name, status: r.status, since: r.created_at, stall: stallFor(r.created_at) }));
+    const applications = all(c.db, `SELECT a.id, a.state, a.project_id, a.created_at, lt.name AS lender, bt.name AS builder FROM lend_applications a
+      JOIN tenants lt ON lt.id = a.lender_tenant_id JOIN tenants bt ON bt.id = a.builder_tenant_id ORDER BY a.created_at`)
+      .map((r) => ({ applicationId: r.id, state: r.state, projectId: r.project_id, lender: r.lender, builder: r.builder, since: r.created_at, stall: stallFor(r.created_at) }));
+    const loans = all(c.db, `SELECT l.id, l.state, l.project_id, l.json, l.created_at, lt.name AS lender FROM lend_loans l JOIN tenants lt ON lt.id = l.lender_tenant_id ORDER BY l.created_at`)
+      .map((r) => { const d = JSON.parse(r.json); return { loanId: r.id, state: r.state, projectId: r.project_id, lender: r.lender, commitmentCents: d.commitmentCents, drawnCents: drawnTotal({ data: d }), since: r.created_at }; });
+    const drawsOpen = all(c.db, `SELECT d.id, d.state, d.json, d.created_at, l.project_id FROM lend_draws d JOIN lend_loans l ON l.id = d.loan_id
+      WHERE d.state NOT IN ('FUNDED','REJECTED') ORDER BY d.created_at`)
+      .map((r) => { const j = JSON.parse(r.json); return { drawId: r.id, state: r.state, projectId: r.project_id, amountCents: j.amountCents ?? null, violations: j.violations ?? [], signedDocsAt: j.signedDocsAt ?? null, since: r.created_at, stall: stallFor(r.created_at) }; });
+    return { channelEnabled: channelEnabled(), lenders, applications, loans, drawsOpen,
+      counts: { lenders: lenders.length, applicationsOpen: applications.filter((a) => !['CLOSED', 'PAID_OFF', 'DECLINED'].includes(a.state)).length, loans: loans.length, drawsOpen: drawsOpen.length,
+        stalled: [...applications, ...drawsOpen].filter((x: any) => x.stall.level !== 'ok').length } };
+  });
+
+  app.get('/admin/lending/loans/:id/checklist', 'admin', (c) => {
+    const loan = need(one(c.db, 'SELECT * FROM lend_loans WHERE id = ?', c.params[0]), 'Loan');
+    const d = JSON.parse(loan.json);
+    const appRow = one(c.db, 'SELECT product_id FROM lend_applications WHERE id = ?', loan.application_id);
+    const product = appRow ? JSON.parse(one(c.db, 'SELECT json FROM lend_products WHERE id = ?', appRow.product_id).json) : null;
+    const vault = all(c.db, 'SELECT name, doc_type, version, sha256, uploaded_by, expires_on, at FROM lend_vault WHERE loan_id = ? ORDER BY id', loan.id);
+    const closingDocs = ['commitment_letter', 'note', 'mortgage', 'title_policy', 'insurance_certificate', 'certificate_of_occupancy'].map((docType) => {
+      const hits = vault.filter((v) => v.doc_type === docType);
+      return { docType, present: hits.length > 0, versions: hits.length, latestAt: hits.length ? hits[hits.length - 1].at : null, expiresOn: hits.length ? hits[hits.length - 1].expires_on : null };
+    });
+    const drawDocs = ((product?.requiredDocs ?? []) as string[]).map((name) => {
+      const hits = vault.filter((v) => v.name === name || v.doc_type === name);
+      return { name, present: hits.length > 0, versions: hits.length };
+    });
+    return { loanId: loan.id, projectId: loan.project_id, state: loan.state, lenderTenantId: loan.lender_tenant_id,
+      closingDocs, drawDocs, vault,
+      missing: [...closingDocs.filter((x) => !x.present).map((x) => x.docType), ...drawDocs.filter((x) => !x.present).map((x) => x.name)],
+      note: 'The checklist reads the loan vault only — a document counts when it is in the vault, never because someone said it was sent.' };
+  });
+
+  app.get('/admin/lending/loans/:id/draws', 'admin', (c) => {
+    const loan = need(one(c.db, 'SELECT * FROM lend_loans WHERE id = ?', c.params[0]), 'Loan');
+    const d = JSON.parse(loan.json);
+    const cond = conditionsFor(c.db, loan.lender_tenant_id);
+    const draws = all(c.db, 'SELECT id, state, json, created_at FROM lend_draws WHERE loan_id = ? ORDER BY created_at', loan.id).map((r) => {
+      const j = JSON.parse(r.json);
+      // The verified-% evidence the draw stands on: the lines it claims,
+      // each against the loan's inspector-verified percentage for that line.
+      const evidence = (j.lines ?? []).map((x: any) => ({ lineId: x.lineId, claimedPct: x.pctComplete, verifiedPct: d.verifiedPct[x.lineId] ?? 0, budgetCents: d.budget[x.lineId] ?? null, drawnCents: d.drawnByLine[x.lineId] ?? 0 }));
+      return { drawId: r.id, state: r.state, amountCents: j.amountCents ?? null, netCents: j.netCents ?? null, violations: j.violations ?? [], signedDocsAt: j.signedDocsAt ?? null, evidence, fundingClock: fundingClock(cond, j), since: r.created_at, stall: stallFor(r.created_at) };
+    });
+    return { loanId: loan.id, projectId: loan.project_id, state: loan.state, conditions: cond, draws };
+  });
+
+  app.get('/admin/lending/lenders/:id/conditions', 'admin', (c) => {
+    need(one(c.db, 'SELECT 1 FROM tenants WHERE id = ? AND kind = ?', c.params[0], 'lender'), 'Lender');
+    return { lenderTenantId: c.params[0], conditions: conditionsFor(c.db, c.params[0]), note: 'Per-lender draw conditions are the lender’s own settings (module 48) — the admin page reads them; it does not rewrite another lender’s rules.' };
+  });
+}
+
+// The first question (Miguel, Dec 2 2026: Kiavi's step 1 goes on our page —
+// one question, four answers, the answer routes the borrower and is recorded
+// on the project record). Program types use module 39's own vocabulary.
+export const LENDING_INTENTS = [
+  { key: 'bridge_fix_flip', label: 'Bridge / Fix and Flip / Fix to Rent', programTypes: ['bridge', 'fix_and_flip'],
+    nextStep: 'Your lane is the short-term programs — Bridge and Fix & Flip. The loan types are listed at the bottom of this page; the record you build here is the file a lender reads.' },
+  { key: 'new_construction', label: 'New Construction', programTypes: ['ground_up'],
+    nextStep: 'Your lane is Ground-Up Construction — BuildToKey’s home turf: land, design, permit and build on one record, with draws against verified work.' },
+  { key: 'rental_individual', label: 'Rental — Individual (1 property, 1 loan)', programTypes: ['dscr', 'build_to_rent'],
+    nextStep: 'Your lane is the rental programs — DSCR Rental for the finished property, Build-to-Rent when the rental is built first. Both are listed at the bottom of this page.' },
+  { key: 'not_sure', label: 'I’m not sure yet', programTypes: [] as string[],
+    nextStep: 'No wrong answer — the lending agent walks the record with you: what the project is decides the loan type, and the agent shows its working.' },
+];
+
+// Miguel's five open decisions from his own lending roadmap (Dec 3 2026) —
+// he has NOT ruled on them yet, so each is a switch read from the
+// environment, defaulting to Atlas's recommendation where a default is
+// safe. The two that touch locked surfaces stay conservative in code no
+// matter what: the home-page tile is byte-locked (homeTile is reported,
+// never applied from here), and a private site stays locked unless the
+// preview is explicitly switched on (patent-privacy rule + the byte-pin
+// gate). Flipping any of them is Miguel's word plus one env change.
+export function lendingSwitches() {
+  return {
+    name: process.env.CP_LENDING_NAME || 'BuildToKey Lending', // rec: keep the name
+    programs: process.env.CP_LENDING_PROGRAMS || 'all', // rec: all five ('core' = ground-up + build-to-rent only)
+    lenderNames: process.env.CP_LENDING_LENDER_NAMES || 'shown', // rec: shown ('signed-in' hides the directory until sign-in)
+    homeTile: process.env.CP_LENDING_HOME_TILE || '/lending', // rec: /lending — REPORTED ONLY: the home page is byte-locked; applying this needs Miguel's explicit go
+    preview: process.env.CP_LENDING_PREVIEW === '1' ? 'on' : 'off', // rec: on — set CP_LENDING_PREVIEW=1 where the team reviews while the site is private
+  };
+}
+
+const leadHits = new Map<string, number[]>();
+function leadRateLimit(ip: string) {
+  const t = Date.now();
+  const arr = (leadHits.get(ip) ?? []).filter((x) => t - x < 60000);
+  if (arr.length >= 5) throw new HttpError(429, 'Too many notes in a minute — try again shortly');
+  arr.push(t); leadHits.set(ip, arr);
+}
+
+// Stall flags on the platform's standing rule: 15 days flags, 30 stalls,
+// 45 reads abandoned — the same clock the Warranty desk and the Brain use.
+export function stallFor(iso: string) {
+  const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5));
+  return { days, level: days >= 45 ? 'stall_45' : days >= 30 ? 'stall_30' : days >= 15 ? 'flag_15' : 'ok' };
 }
