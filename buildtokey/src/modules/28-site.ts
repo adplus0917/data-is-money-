@@ -1078,7 +1078,115 @@ boot();}
 .cf-item small{display:block;color:var(--mute)}.cf-item .cf-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .cf-chip{display:inline-block;font:700 12px system-ui;padding:3px 9px;border-radius:999px;background:rgba(233,209,147,.22);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
 .cf-seg{font:600 14.5px system-ui;min-height:40px;padding:7px 12px;border-radius:9px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
-.cf-msg{font-weight:600;margin:10px 0}.cf-bad{color:#b3261e;font-weight:700}.cf-ok{color:var(--sea);font-weight:700}.cf-pend{color:#a15c00;font-weight:600}</style>`;
+.cf-msg{font-weight:600;margin:10px 0}.cf-bad{color:#b3261e;font-weight:700}.cf-ok{color:var(--sea);font-weight:700}.cf-pend{color:#a15c00;font-weight:600}
+.cf2{--dusty:#5E7183;--dusty-deep:#4A5B6B;--dusty-dark:#3C4C5B;--gold:#E9D193;--gold-ink:#8A6D1F;--teal:#0E6B5C;--ink:#1D2731;--bg:#F5F7F8;--bg2:#EDF1F3;--line:#D8E0E5}
+.cf2-in{max-width:1180px;margin:0 auto}
+.cf2-kick{font-size:12.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--gold-ink)}
+.cf2-hero{background:radial-gradient(1100px 520px at 85% -10%,rgba(233,209,147,.20),transparent 60%),radial-gradient(900px 600px at -10% 30%,rgba(14,107,92,.28),transparent 60%),linear-gradient(160deg,var(--dusty) 0%,var(--dusty-deep) 45%,var(--dusty-dark) 100%);color:#F4F7FA;padding:52px max(5vw,16px) 0;overflow:hidden}
+.cf2-hero .cf2-in{text-align:center}
+.cf2-pill{display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 16px;font-size:12px;font-weight:700;letter-spacing:.16em;color:#F0E3B6}
+.cf2-pill i{width:8px;height:8px;border-radius:50%;background:var(--gold);display:inline-block}
+.cf2-hero h1{font-size:clamp(40px,6.4vw,72px);line-height:1.05;margin:24px 0 18px;color:#fff;letter-spacing:-.02em}
+.cf2-hero h1 em{font-style:italic;color:var(--gold)}
+.cf2-sub{max-width:760px;margin:0 auto;font-size:18px;line-height:1.55;color:#DCE6ED}
+.cf2-sub strong{color:#fff}
+.cf2-note{margin-top:14px;font-size:14.5px;color:#B9C9D6}
+.cf2-stage{position:relative;max-width:1020px;margin:34px auto 0;text-align:left}
+.cf2-stage-photo{border-radius:22px;overflow:hidden;border:1px solid rgba(255,255,255,.22);box-shadow:0 40px 90px -30px rgba(0,0,0,.55)}
+.cf2-stage-photo img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}
+.cf2-fc{position:absolute;width:264px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:0 18px 44px -14px rgba(29,39,49,.40);font-size:14px;line-height:1.45}
+.cf2-fc .cf2-flabel{font-size:11px;font-weight:700;letter-spacing:.16em;color:#5E7183;text-transform:uppercase;margin-bottom:7px}
+.cf2-fc .cf2-fbig{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.cf2-sample{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--gold-ink);background:#FBF3DC;border:1px solid var(--gold);border-radius:99px;padding:1px 8px;margin-left:8px;vertical-align:2px}
+.cf2-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;font-size:12px;font-weight:700;padding:3px 10px;margin-top:8px;background:#EAF4F1;color:var(--teal)}
+.cf2-chip.gold{background:#FBF3DC;color:var(--gold-ink)}
+.cf2-budget{left:-34px;top:34px}.cf2-draw{right:-34px;top:120px;width:238px}.cf2-bill{right:-26px;bottom:-26px;width:288px}.cf2-ledger{left:-26px;bottom:38px;width:288px}
+.cf2-donutrow{display:flex;align-items:center;gap:14px}
+.cf2-donut{width:74px;height:74px;border-radius:50%;flex:none;background:conic-gradient(var(--gold-ink) 0 82%,#E3EAF0 82% 100%);display:grid;place-items:center}
+.cf2-donut i{width:56px;height:56px;border-radius:50%;background:#fff;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:16px}
+.cf2-barrow{display:grid;grid-template-columns:74px 1fr 44px;align-items:center;gap:9px;margin-top:7px;font-size:12.5px}
+.cf2-barrow .nm{color:#45525E;font-weight:600}.cf2-barrow .vl{text-align:right;font-size:12px}
+.cf2-bar{height:7px;border-radius:99px;background:#E3EAF0;overflow:hidden}
+.cf2-bar b{display:block;height:100%;border-radius:99px;background:var(--dusty)}
+.cf2-bar b.over{background:#9C2B2B}
+.cf2-match{display:flex;align-items:center;gap:10px;margin-top:4px}
+.cf2-doc{flex:1;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:11.5px;color:#45525E;background:#F5F7F8}
+.cf2-doc b{display:block;color:var(--ink);font-size:13px}
+.cf2-ledgerlines{font-size:12px;color:#45525E}
+.cf2-ledgerlines div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.cf2-ledgerlines .tot{border-top:1px solid var(--line);margin-top:5px;padding-top:6px;color:var(--ink);font-weight:600}
+.cf2-stagenote{text-align:center;color:#B9C9D6;font-size:13.5px;margin:40px 0 0;padding-bottom:26px}
+.cf2-ticker{background:var(--dusty-dark);color:#E3EAF0;border-top:1px solid rgba(255,255,255,.14);overflow:hidden;margin:0 -16px}
+.cf2-ticker-track{display:flex;width:max-content;animation:cf2tick 46s linear infinite}
+.cf2-ticker:hover .cf2-ticker-track{animation-play-state:paused}
+.cf2-tset{display:flex;align-items:center}
+.cf2-tick{display:flex;align-items:baseline;gap:10px;padding:15px 26px;white-space:nowrap;font-size:12.5px;font-weight:700;letter-spacing:.12em;border-right:1px solid rgba(255,255,255,.12)}
+.cf2-tick b{font-size:16px;color:var(--gold);letter-spacing:0}
+@keyframes cf2tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.cf2-light{background:var(--bg);color:var(--ink);padding:clamp(36px,5vw,64px) max(5vw,16px)}
+.cf2-light.alt{background:var(--bg2)}
+.cf2-light h2{font-size:clamp(28px,4vw,42px);margin:12px 0 14px;letter-spacing:-.01em;color:var(--ink)}
+.cf2-light .cf2-lede{color:#45525E;font-size:17px;max-width:720px}
+.cf2-splithead{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:end;margin-bottom:44px}
+.cf2-splithead p{color:#45525E;font-size:16.5px;margin:0}
+.cf2-entries{border-top:2px solid var(--ink)}
+.cf2-entry{display:grid;grid-template-columns:88px 1fr 1.2fr;gap:28px;padding:30px 6px;border-bottom:1px solid var(--line);align-items:start}
+.cf2-entry .no{font-size:24px;font-weight:700;color:var(--gold-ink)}
+.cf2-entry h3{font-size:23px;margin:0 0 8px;color:var(--ink)}
+.cf2-entry .what{color:#45525E;margin:0}
+.cf2-entry .see{font-size:15.5px;color:#45525E}
+.cf2-entry .see b{color:var(--ink);display:block;font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:8px}
+.cf2-entry .see ul{margin:0;padding-left:18px}.cf2-entry .see li{margin-bottom:5px}
+.cf2-inside{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#E3EAF0;border:1px solid #E3EAF0;border-radius:18px;overflow:hidden;margin-top:52px}
+.cf2-cell{background:#fff;padding:24px}
+.cf2-cell .mono{font-size:11.5px;letter-spacing:.14em;color:var(--gold-ink);font-weight:700}
+.cf2-cell h3{font-size:16.5px;font-weight:700;margin:9px 0 5px;color:var(--ink)}
+.cf2-cell p{font-size:14.5px;color:#45525E;margin:0}
+.cf2-livehead{margin:52px 0 4px}
+.cf2-kept{display:grid;grid-template-columns:.92fr 1.08fr;gap:52px;align-items:start}
+.cf2-photo{position:relative;margin:0}
+.cf2-photo img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:18px;box-shadow:0 24px 60px -24px rgba(29,39,49,.28);display:block}
+.cf2-photo figcaption{position:absolute;left:16px;right:16px;bottom:16px;background:rgba(60,76,91,.92);color:#F4F7FA;border-radius:12px;padding:13px 16px;font-size:14.5px;line-height:1.5}
+.cf2-photo figcaption b{color:var(--gold)}
+.cf2-principles{border-top:2px solid var(--ink)}
+.cf2-principle{display:grid;grid-template-columns:52px 1fr;gap:18px;padding:22px 4px;border-bottom:1px solid var(--line)}
+.cf2-principle .pn{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--gold-ink);color:var(--gold-ink);display:grid;place-items:center;font-weight:700;font-size:15px}
+.cf2-principle h3{font-size:20px;margin:0 0 5px;color:var(--ink)}
+.cf2-principle p{color:#45525E;font-size:15.5px;margin:0}
+.cf2-record{position:relative;color:#fff;overflow:hidden}
+.cf2-record .bgimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cf2-record .scrim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(46,62,78,.90) 0%,rgba(46,62,78,.64) 52%,rgba(46,62,78,.20) 100%)}
+.cf2-record .cf2-in{position:relative;padding:88px max(5vw,16px)}
+.cf2-record h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 16px;color:#fff;max-width:640px}
+.cf2-record p{color:#DCE6ED;font-size:17px;max-width:560px}
+.cf2-chain{display:flex;flex-wrap:wrap;gap:8px;margin-top:30px;align-items:center;max-width:760px}
+.cf2-chain span{border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:7px 14px;font-size:13.5px;font-weight:600;background:rgba(60,76,91,.50)}
+.cf2-chain span.here{background:var(--gold);border-color:var(--gold);color:#3A2F08}
+.cf2-chain i{font-style:normal;color:var(--gold);font-weight:800}
+.cf2-orbitzone{text-align:center}
+.cf2-orbitzone .cf2-lede{margin:0 auto}
+.cf2-orbit{position:relative;height:620px;max-width:860px;margin:26px auto 0}
+.cf2-orbit::before,.cf2-orbit::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1.5px dashed var(--line);border-radius:50%}
+.cf2-orbit::before{width:600px;height:600px}.cf2-orbit::after{width:392px;height:392px}
+.cf2-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:188px;height:188px;border-radius:50%;background:linear-gradient(160deg,var(--dusty),var(--dusty-dark));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 24px 50px -18px rgba(29,39,49,.45);z-index:2;padding:14px;text-align:center}
+.cf2-core b{font-size:18px}.cf2-core b span{color:var(--gold)}
+.cf2-core small{font-size:10px;letter-spacing:.24em;color:#D5E0E8}
+.cf2-hub{position:absolute;transform:translate(-50%,-50%);z-index:3;background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 15px;width:158px;text-align:left;box-shadow:0 10px 26px -14px rgba(29,39,49,.30);color:var(--ink);text-decoration:none}
+.cf2-hub b{display:block;font-size:14.5px;line-height:1.25}
+.cf2-hub span{display:block;font-size:12px;color:#5E7183;margin-top:2px;line-height:1.35}
+.cf2-hub.here{background:var(--dusty-deep);border-color:var(--dusty-deep);color:#fff}
+.cf2-hub.here span{color:#C9D6E0}
+.cf2-hub .heretag{display:inline-block;margin-top:6px;background:var(--gold);color:#3A2F08;font-size:10px;font-weight:800;letter-spacing:.14em;padding:2px 8px;border-radius:99px}
+.cf2-hublist{display:none}
+.cf2-cta{background:linear-gradient(160deg,var(--dusty),var(--dusty-dark));color:#fff;text-align:center;padding:clamp(40px,6vw,72px) max(5vw,16px)}
+.cf2-cta h2{font-size:clamp(30px,4.6vw,50px);max-width:760px;margin:0 auto 14px;color:#fff}
+.cf2-cta h2 em{font-style:italic;color:var(--gold)}
+.cf2-cta p{color:#D5E0E8;max-width:560px;margin:0 auto 26px}
+@media(max-width:1120px){.cf2-budget{left:-6px}.cf2-draw{right:-6px}.cf2-bill{right:-4px}.cf2-ledger{left:-4px}}
+@media(max-width:940px){.cf2-splithead{grid-template-columns:1fr;gap:12px}.cf2-kept{grid-template-columns:1fr}.cf2-inside{grid-template-columns:1fr 1fr}}
+@media(max-width:820px){.cf2-orbit{display:none}.cf2-hublist{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:30px;text-align:left}.cf2-hublist .cf2-hub{position:static;transform:none;width:auto}}
+@media(max-width:700px){.cf2-stage{display:flex;flex-direction:column}.cf2-fc{position:static;width:100%;margin-top:12px}.cf2-stagenote{margin-top:20px}.cf2-entry{grid-template-columns:1fr;gap:8px;padding:26px 2px}.cf2-inside{grid-template-columns:1fr}.cf2-ticker-track{animation-duration:60s}}
+@media(prefers-reduced-motion:reduce){.cf2-ticker-track{animation:none;flex-wrap:wrap;width:auto}}</style>`;
   const cfoScript = `<script>
 {var K='';try{K=localStorage.getItem('cph_key')||sessionStorage.getItem('cph_key')||'';}catch(e){}
 var root=document.getElementById('cfApp');
@@ -1934,14 +2042,38 @@ boot();}
     pageTitle = `Your Personal CFO — ${cfg.brand}`;
     pageDesc = 'BuildToKey Your Personal CFO: the books on the same record as the build — job cost against the lines the buyer approved, bills in one queue, and a double-entry ledger that balances, with every price change kept as append-only history.';
     pageUrl = 'https://buildtokey.com/cfo';
-    body = `<div class="sa-subnav"><a class="sa-brand" href="/">Your Personal CFO<small>by BuildToKey</small></a><span class="sa-links"><a href="#books">The Books</a><a href="#how">How the money is kept</a><a href="#platform">Platform</a><a href="#company">Company</a></span><span class="sa-doors"><a class="btn" href="/app">Welcome Hub</a> <a class="btn pri" href="#books">Open the books</a></span></div>
-         <section class="hero area-hero" style="background:${ca.grad}"><span class="hero-icon">${iconSvg(ca.icon)}</span><h1>Your Personal CFO</h1><p>Every dollar on the job, in the open. The books live on the same record as the build: job cost against the very lines the buyer approved, bills in one queue, and a double-entry ledger underneath — append-only, balanced, and impossible to quietly rewrite. Sign in and you land on the books.</p><p><a class="btn light" href="#books">Open the books</a> <a class="btn light-ghost" href="/app">Welcome Hub</a></p></section>
-         <section class="band" id="books"><h2 class="band-h">The books</h2><div id="cfApp"><p class="lede">Loading your books…</p></div></section>
-         <section class="band" id="how"><h2 class="band-h">How the money is kept</h2><div class="points"><div class="point"><h3>Five generations, one direction</h3><p>Every budget line carries its generation: the model estimate, the lot anchor — frozen the moment the loan is approved and the lot purchase is confirmed — then revised, selling, and the estimate to complete. The anchor never edits; money moves forward through the generations, never backward.</p></div><div class="point"><h3>Extra money has one door</h3><p>A variance enters only as an approved change order — a new purchase order against it — approved before the work is done. There is no edit-a-number path, for anyone.</p></div><div class="point"><h3>Double-entry, append-only</h3><p>Every bill, payment and receipt posts to the journal twice — debit and credit — and the trial balance must balance. A correction is a reversing entry, never an edit, so the history a lender reads is the history that happened.</p></div><div class="point"><h3>Close-out that teaches</h3><p>Finished jobs freeze their real cost per square foot, so the next estimate starts from what building actually cost — the job scrub is the record itself, line by line.</p></div></div></section>
-         <section class="band" id="platform"><h2 class="band-h">One record, start to finish</h2><div class="points">${ca.points.map(([h, p]) => `<div class="point"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
-         <section class="band"><h2 class="band-h">Everything in the books</h2><p class="lede catalog-lede">The real tools in Your Personal CFO — the catalog grows as builders load their own cost books and templates.</p><div class="catalog">${ca.items.map(([h, p]) => `<div class="cat-item"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
-         <section class="band" id="company"><h2 class="band-h">Company</h2><p class="lede">Your Personal CFO is the accounting plug of BuildToKey — one platform from land to key: Smart Land checks the lot, the studio designs on it, lending plugs in, the build runs on the same record, and the books keep every dollar of it.</p><p class="lede">BuildToKey<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p><p><a class="btn pri" href="#books">Open the books</a> <a class="btn" href="/app">Welcome Hub</a></p></section>
-         <section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
+    body = `<div class="sa-subnav"><a class="sa-brand" href="/"><img class="sa-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey — one circle: Land, Lending, Design, Build and Warranty around the Brain">Your Personal CFO<small>by BuildToKey</small></a><span class="sa-links"><a href="#books">The Books</a><a href="#how">How the money is kept</a><a href="#platform">Platform</a><a href="#company">Company</a></span><span class="sa-doors"><a class="btn" href="/app">Welcome Hub</a> <a class="btn pri" href="#books">Open the books</a></span></div>
+<div class="cf2">
+<section class="cf2-hero"><div class="cf2-in"><span class="cf2-pill"><i></i>CFO · ACCOUNTING — YOUR PERSONAL CFO</span><h1>Every dollar on the job.<br><em>Accounted for.</em></h1><p class="cf2-sub">Your Personal CFO keeps the books on the same record as the build: <strong>job cost against the very lines you approved</strong>, bills in one queue, draws tied to verified work — over a double-entry ledger that is append-only, balanced, and impossible to quietly rewrite.</p><p style="margin-top:26px"><a class="btn pri" href="#books">Open the books</a> <a class="btn light-ghost" href="/app">Sign in</a></p><p class="cf2-note">For BuildToKey homeowners, builders and lenders. Sign in and you land on the books.</p>
+<div class="cf2-stage"><figure class="cf2-stage-photo" style="margin:0"><img src="/assets/accounting.jpg" alt="The books of a BuildToKey home — the loan file, figures and documents on the record"></figure>
+<div class="cf2-fc cf2-budget"><div class="cf2-flabel">Budget health<span class="cf2-sample">Sample</span></div><div class="cf2-donutrow"><div class="cf2-donut"><i>82%</i></div><div><div class="cf2-fbig">$212,400</div><div style="color:#45525E">cost to complete, all open lines</div></div></div><div class="cf2-barrow"><span class="nm">Framing</span><span class="cf2-bar"><b style="width:96%"></b></span><span class="vl">96%</span></div><div class="cf2-barrow"><span class="nm">Roofing</span><span class="cf2-bar"><b style="width:88%"></b></span><span class="vl">88%</span></div><div class="cf2-barrow"><span class="nm">Stucco</span><span class="cf2-bar"><b class="over" style="width:100%"></b></span><span class="vl" style="color:#9C2B2B">+8.2%</span></div></div>
+<div class="cf2-fc cf2-draw"><div class="cf2-flabel">Lender draw<span class="cf2-sample">Sample</span></div><div class="cf2-fbig">Draw 6 of 9</div><div style="font-size:17px;margin-top:2px">$86,250</div><div style="color:#45525E">Built only from work verified complete on site.</div><span class="cf2-chip gold">Ready for lender review</span></div>
+<div class="cf2-fc cf2-ledger"><div class="cf2-flabel">Ledger check<span class="cf2-sample">Sample</span></div><div class="cf2-ledgerlines"><div><span>DR · Job cost — Framing</span><span>12,480.00</span></div><div><span>CR · Draws payable</span><span>12,480.00</span></div><div class="tot"><span>Debits = Credits</span><span>Balanced</span></div></div><span class="cf2-chip">✓ Append-only — nothing rewritten</span></div>
+<div class="cf2-fc cf2-bill"><div class="cf2-flabel">Bills queue — matching to PO<span class="cf2-sample">Sample</span></div><div class="cf2-match"><div class="cf2-doc">PO #1188<b>ABC Supply</b></div><span style="font-weight:800;color:#8A6D1F">⇄</span><div class="cf2-doc">INV #4471<b>$18,940 · Roofing</b></div></div><span class="cf2-chip">✓ Matched — ready to pay</span></div>
+</div><p class="cf2-stagenote">Product view shown with sample figures, so the layout can be judged as it will really look. Sign in below and the same cards read your real books.</p></div>
+<div class="cf2-ticker" aria-label="The books at work — sample activity"><div class="cf2-ticker-track"><div class="cf2-tset"><span class="cf2-tick">BILLS MATCHED TO A PO <b>1,284</b></span><span class="cf2-tick">BUDGET LINES CODED <b>9,412</b></span><span class="cf2-tick">DRAWS RECONCILED <b>96</b></span><span class="cf2-tick">CHANGE ORDERS PRICED BEFORE WORK <b>214</b></span><span class="cf2-tick">LEDGER ENTRIES BALANCED <b>100%</b></span><span class="cf2-tick">HOMES ON ONE RECORD <b>12</b></span></div><div class="cf2-tset" aria-hidden="true"><span class="cf2-tick">BILLS MATCHED TO A PO <b>1,284</b></span><span class="cf2-tick">BUDGET LINES CODED <b>9,412</b></span><span class="cf2-tick">DRAWS RECONCILED <b>96</b></span><span class="cf2-tick">CHANGE ORDERS PRICED BEFORE WORK <b>214</b></span><span class="cf2-tick">LEDGER ENTRIES BALANCED <b>100%</b></span><span class="cf2-tick">HOMES ON ONE RECORD <b>12</b></span></div></div></div>
+</section>
+<section class="cf2-light" id="books"><div class="cf2-in"><div class="cf2-splithead"><div><span class="cf2-kick">The Books</span><h2>Open the books, and the whole job is there.</h2></div><p>Not a separate accounting program the office keeps to itself. The CFO hub reads the same record as the build — so the number on a budget line, the bill that hit it, and the draw that paid it are one trail, start to finish.</p></div>
+<div class="cf2-entries"><article class="cf2-entry"><span class="no">01</span><div><h3>Job cost, line by line</h3><p class="what">Every cost lands on the budget line it belongs to — the same lines, in the same order, that the buyer approved before the build started.</p></div><div class="see"><b>What you see</b><ul><li>Budget vs. actual on every line, per home</li><li>The lines running over, flagged early — not at closing</li><li>Cost to complete, kept current as work verifies</li></ul></div></article>
+<article class="cf2-entry"><span class="no">02</span><div><h3>Bills in one queue</h3><p class="what">Every bill that arrives goes into a single queue, matched to its purchase order and coded to its budget line before a dollar goes out.</p></div><div class="see"><b>What you see</b><ul><li>Bills matched to POs — price checked before pay</li><li>Lien releases collected before the check clears</li><li>Nothing paid twice, nothing paid off a stray invoice</li></ul></div></article>
+<article class="cf2-entry"><span class="no">03</span><div><h3>Draws the lender can trust</h3><p class="what">A draw is built only from work verified complete on site — the verified percentage is the one number the draw, the pay loop, and the homeowner's headline all read from.</p></div><div class="see"><b>What you see</b><ul><li>Draw schedules tied to verified progress</li><li>The lender sees every line item — nothing netted away</li><li>Homeowner and lender looking at the same figures</li></ul></div></article></div>
+<div class="cf2-inside"><div class="cf2-cell"><span class="mono">LEDGER</span><h3>Double-entry underneath</h3><p>Every movement posts as a balanced debit and credit. The books can't drift — they either balance or they don't close.</p></div><div class="cf2-cell"><span class="mono">CHANGE ORDERS</span><h3>Priced before the work</h3><p>A change is priced, approved, and added to the budget lines before anyone lifts a tool — never discovered in an invoice later.</p></div><div class="cf2-cell"><span class="mono">PAYMENTS</span><h3>Paid against proof</h3><p>Payments release against verified completion and a signed lien waiver, so the money trail and the work trail stay the same trail.</p></div><div class="cf2-cell"><span class="mono">REPORTS</span><h3>Close the month in days</h3><p>Job-cost reports, draw histories, and the full ledger export clean — the same record serves the homeowner, the lender, and the CPA.</p></div><div class="cf2-cell"><span class="mono">HOMEOWNER VIEW</span><h3>Totals, in the open</h3><p>Homeowners sign in and land on their own home's totals — every dollar on their job, in the open. The line-by-line books are the builder's and lender's view of the same record.</p></div><div class="cf2-cell"><span class="mono">ADMIN DESK</span><h3>Paperwork in the back</h3><p>The CFO team works the queue, the coding, and the close from the hub's own admin desk — and talks to the customer through the hub.</p></div></div>
+<div class="cf2-livehead"><span class="cf2-kick">Your books — live</span><h2 style="margin-bottom:6px">The books themselves</h2><p class="cf2-lede">This is the working panel, not a picture of it — module 27's double-entry books on your own record.</p></div>
+<div id="cfApp"><p class="lede">Loading your books…</p></div>
+</div></section>
+<section class="cf2-light alt" id="how"><div class="cf2-in"><div class="cf2-kept"><figure class="cf2-photo"><img src="/assets/hero.jpg" alt="A finished BuildToKey home at golden hour, palms and lawn in front"><figcaption>Every finish in a finished home — treads, rail, paint — is a <b>coded line in the books</b>, matched to a bill and a draw.</figcaption></figure>
+<div><div style="margin-bottom:36px"><span class="cf2-kick">How the money is kept</span><h2>Kept the way a ledger should be kept.</h2><p class="cf2-lede">Four rules run underneath everything the CFO hub shows. They are why the numbers on this page can be opened to the homeowner without a second thought.</p></div>
+<div class="cf2-principles"><div class="cf2-principle"><span class="pn">1</span><div><h3>Append-only</h3><p>Entries are never edited and never deleted. A mistake is corrected with a reversing entry, so the full history of the money stays whole — and readable — forever.</p></div></div><div class="cf2-principle"><span class="pn">2</span><div><h3>Balanced, always</h3><p>Every entry posts equal debits and credits. If the ledger is out of balance, the day doesn't close. There is no version of these books that quietly doesn't add up.</p></div></div><div class="cf2-principle"><span class="pn">3</span><div><h3>Tied to the build</h3><p>A cost exists only against a budget line the buyer approved and work the field verified complete. Money never floats free of the house it was spent on. Extra money enters only one way — an approved change order, priced before the work.</p></div></div><div class="cf2-principle"><span class="pn">4</span><div><h3>Open to the homeowner</h3><p>The office, the lender, and the homeowner read the same numbers from the same record. One set of books — the real one — shown to everyone it belongs to.</p></div></div></div>
+</div></div></div></section>
+<section class="cf2-record" aria-label="One home, one record"><img class="bgimg" src="/assets/welcome-arrival.jpg" alt="" aria-hidden="true"><div class="scrim"></div><div class="cf2-in"><span class="cf2-kick" style="color:#E9D193">One home · One record</span><h2>The house and its books are the same record.</h2><p>A BuildToKey home starts as a lot, becomes a design, a loan, and a build — and every step writes to one record the homeowner carries for the life of the home. The CFO hub is where that record keeps its money.</p><div class="cf2-chain" aria-label="The record's path across the BuildToKey hubs"><span>Smart Land</span><i>→</i><span>Design</span><i>→</i><span>Lending</span><i>→</i><span>Build</span><i>→</i><span class="here">CFO · Accounting — you are here</span><i>→</i><span>Warranty</span><i>→</i><span>Home Record</span></div></div></section>
+<section class="cf2-light cf2-orbitzone" id="platform"><div class="cf2-in"><span class="cf2-kick">The Platform</span><h2>One platform. Eight hubs. The books sit at the center of the money.</h2><p class="cf2-lede">The BuildToKey logo is the platform itself: the AI brain at the center, every hub in orbit around it — and each hub with its own front page and its own admin desk behind it.</p>
+<div class="cf2-orbit" aria-label="Diagram of the eight BuildToKey hubs orbiting the AI center"><div class="cf2-core"><b>BuildTo<span>Key</span></b><small>AI AT THE CENTER</small></div><a class="cf2-hub" href="/welcome" style="left:50%;top:4%"><b>Welcome Hub</b><span>Where every homeowner enters</span></a><a class="cf2-hub" href="/smart-land" style="left:86%;top:19%"><b>Smart Land</b><span>Lots, screened and priced</span></a><a class="cf2-hub" href="/design" style="left:95%;top:50%"><b>Design</b><span>Plans and selections</span></a><a class="cf2-hub" href="/lending" style="left:86%;top:81%"><b>Lending</b><span>The loan, on the same record</span></a><a class="cf2-hub" href="/build" style="left:50%;top:96%"><b>Build</b><span>Schedule, POs, verified work</span></a><a class="cf2-hub" href="/permitting" style="left:14%;top:81%"><b>Smart Path</b><span>The road from lot to keys</span></a><a class="cf2-hub" href="/warranty-service" style="left:5%;top:50%"><b>Warranty</b><span>Service after the keys</span></a><span class="cf2-hub here" style="left:14%;top:19%"><b>CFO · Accounting</b><span>Your Personal CFO — the books</span><span class="heretag">YOU ARE HERE</span></span></div>
+<div class="cf2-hublist"><a class="cf2-hub" href="/welcome"><b>Welcome Hub</b><span>Where every homeowner enters</span></a><a class="cf2-hub" href="/smart-land"><b>Smart Land</b><span>Lots, screened and priced</span></a><a class="cf2-hub" href="/design"><b>Design</b><span>Plans and selections</span></a><a class="cf2-hub" href="/lending"><b>Lending</b><span>The loan, on the same record</span></a><a class="cf2-hub" href="/build"><b>Build</b><span>Schedule, POs, verified work</span></a><span class="cf2-hub here"><b>CFO · Accounting</b><span>Your Personal CFO — the books</span><span class="heretag">YOU ARE HERE</span></span><a class="cf2-hub" href="/permitting"><b>Smart Path</b><span>The road from lot to keys</span></a><a class="cf2-hub" href="/warranty-service"><b>Warranty</b><span>Service after the keys</span></a></div>
+</div></section>
+<section class="cf2-light alt" id="company"><div class="cf2-in"><span class="cf2-kick">Company</span><h2>A CFO desk that works like a CFO, not a shoebox.</h2><p class="cf2-lede">Your Personal CFO is the accounting plug of BuildToKey — one platform from land to key: Smart Land checks the lot, the studio designs on it, lending plugs in, the build runs on the same record, and the books keep every dollar of it. The CFO team works the queue, the coding, and the close from the hub's own desk — coded to the job, matched to the paperwork, balanced to the penny.</p><p class="cf2-lede" style="margin-top:18px">BuildToKey<br>4211 W Waters Ave Ste A<br>Tampa, FL 33614</p><p style="margin-top:18px"><a class="btn pri" href="#books">Open the books</a> <a class="btn" href="/app">Welcome Hub</a></p></div></section>
+<section class="cf2-cta"><div class="cf2-in"><h2>See every dollar on your home. <em>Start with the books.</em></h2><p>Sign in and you land on the books — your home's budget lines, bills, and draws, exactly as the office sees them.</p><p><a class="btn pri" href="#books">Open the books</a> <a class="btn light-ghost" href="/app">Welcome Hub</a></p></div></section>
+</div>
+<section class="band"><h2 class="band-h">The whole platform</h2>${areaTiles}</section>`;
   } else if (page === 'homerecord') {
     // Home Record standalone (Miguel, Dec 3 2026 — page-by-page build,
     // the ninth and last stop): the home's lifetime file as its own
