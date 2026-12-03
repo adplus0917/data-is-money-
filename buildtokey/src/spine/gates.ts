@@ -61,7 +61,13 @@ export function assertNotProtectedSection(moduleId: string) {
 // carries its own color (gold) again, and the "One transparency platform."
 // line is set at the same size as the BuildToKey wordmark — in the header
 // lockup and in the front-page hero headline.
-export const PUBLIC_HOME_SHA256 = '9468b7b10a5c1b66294efba93a9c889018eb7c467d37e59b45a6d3f20496ef13';
+// Re-locked again Dec 2, 2026 (~10:25 PM ET) under Miguel's direct order on
+// the live call ("Do the same thing for the warranty"): the Warranty &
+// Service tab, homepage tiles and Brain-emblem hub now point at the new
+// standalone Warranty page (/warranty-service, module 44 desk) instead of
+// the old generic /warranty area page — the same wiring fix as the CFO tab
+// earlier tonight. Only the Warranty links changed on the home page.
+export const PUBLIC_HOME_SHA256 = 'f66476d64d59e2341e7fb8051de81027fede7eada28148e1ffa9fd04086f4e0b';
 export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
 export function assertPublicHomeUnchanged(html: string, expected: string = PUBLIC_HOME_SHA256) {
   if (sha256Hex(html) !== expected) throw new GateError('public_page_changed', 'the public first page rendered differently than the locked hash — Miguel approves public page changes, not the build');

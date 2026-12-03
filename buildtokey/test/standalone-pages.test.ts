@@ -148,15 +148,27 @@ test('Warranty & Service standalone: own route, both doors, the three agents, no
   for (const needle of ['sa-subnav', 'Warranty &amp; Service', 'href="#coverage"', 'href="#how"', 'href="#visit"', 'href="#builders"', 'href="#reviews"', 'href="#resources"',
     'href="/app"', 'Login', 'Request service', 'id="request"', 'id="svc"',
     'Intake', 'Coverage', 'Service Desk', 'on my way', 'Year-1 Closeout', 'final warranty walk',
+    'href="#desk"', 'href="#never"', 'id="wdApp"', 'Loading the desk', 'What it never does', 'It never dispatches before Coverage',
     'No service reviews yet', '4211 W Waters Ave']) {
     assert.ok(html.includes(needle), `Warranty & Service standalone is missing: ${needle}`);
   }
   assert.ok(!/\$\s?\d/.test(html), 'no dollar pricing anywhere on the page');
   assertScriptsParse(html);
-  const tab = await s.page('/warranty');
-  assert.equal(tab.status, 200);
-  assert.equal(tab.html, renderSite(s.a.db, 'public', 'warranty'), 'the /warranty tab page is unchanged');
-  assert.ok(!tab.html.includes('sa-subnav'), 'the tab page did not grow the standalone sub-nav');
+});
+
+test('Warranty tab lands on the standalone: nav points at /warranty-service and /warranty 301-redirects there', async (t) => {
+  const s = await bootPublic(t);
+  const home = await s.page('/');
+  assert.equal(home.status, 200);
+  assert.ok(home.html.includes('href="/warranty-service"'), 'the header tab / tiles point at the Warranty standalone');
+  assert.ok(!home.html.includes('href="/warranty"'), 'no surface still links the retired warranty page');
+  assert.ok(home.html.includes('{name:"Warranty",href:"/warranty-service"}'), 'the Brain emblem hub opens the Warranty standalone');
+  const res = await fetch(s.origin + '/warranty', { redirect: 'manual' });
+  assert.equal(res.status, 301, 'the old address permanently redirects');
+  assert.equal(res.headers.get('location'), '/warranty-service');
+  const followed = await s.page('/warranty');
+  assert.equal(followed.status, 200);
+  assert.ok(followed.html.includes('id="wdApp"'), 'following the redirect lands on the desk');
 });
 
 test('Lending standalone: program-led, all sections, honest reviews, no invented rates', async (t) => {
