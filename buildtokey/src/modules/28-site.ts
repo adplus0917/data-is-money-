@@ -1149,7 +1149,7 @@ boot();}
 .we-greet{font-size:17px;line-height:1.55;margin:0 0 10px}
 .we-deskline{display:inline-block;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:10px;padding:8px 12px;font-size:13.5px;background:rgba(233,209,147,.12);margin:4px 0 14px}
 .we-visual{border-radius:18px;min-height:360px;position:relative;box-shadow:0 18px 44px rgba(24,38,50,.28);display:flex;align-items:center;justify-content:center;background:radial-gradient(430px 300px at 50% 38%,rgba(233,209,147,.30),transparent 65%),linear-gradient(160deg,#6E8296,#42566A)}
-.we-visual .we-logo{width:min(76%,420px);height:auto;border-radius:26px;box-shadow:0 24px 60px rgba(15,25,35,.45);position:relative;z-index:1}
+.we-visual .we-logo{height:min(80%,400px);width:auto;max-width:84%;border-radius:26px;box-shadow:0 24px 60px rgba(15,25,35,.45);position:relative;z-index:1}
 .we-float{position:absolute;background:rgba(255,255,255,.95);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(20,30,40,.25);max-width:255px;color:#26333F}
 .we-float b{display:block;font-size:14px;margin-bottom:2px;color:#22303C}
 .we-float small{color:#5A6B78;font-size:12.5px;line-height:1.45;display:block}
