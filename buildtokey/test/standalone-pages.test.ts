@@ -77,7 +77,13 @@ test('Build standalone: own route, company sub-nav, the board in the page, four 
     'id="bdApp"', 'The board', 'How a job runs',
     'Received', 'To Do', 'Pending Approval', 'Complete',
     'work-orders', 'purchase-orders', 'job-cost', 'punch-items', 'walk-progress',
-    '4211 W Waters Ave']) {
+    '4211 W Waters Ave',
+    // Public front fill (Dec 3 2026): logo lockup, photo hero, lane cards,
+    // the never list, the journey rail and the next stop.
+    '/assets/buildtokey-logo.jpg', '/assets/build.jpg', 'Every job, run in the open',
+    'href="#lanes"', 'id="lanes"', "The board's four lanes", 'Lane 1', 'Lane 4',
+    'href="#never"', 'id="never"', 'What Build never does', 'It never moves money on a promise',
+    'id="next"', 'Next stop: Your Personal CFO', 'you are here — the job, run in the open']) {
     assert.ok(html.includes(needle), `Build standalone is missing: ${needle}`);
   }
   assert.ok(!html.includes('CPH'), 'no CPH wording anywhere on the page');
