@@ -186,6 +186,16 @@ test('Warranty tab lands on the standalone: nav points at /warranty-service and 
   assert.ok(followed.html.includes('id="wdApp"'), 'following the redirect lands on the desk');
 });
 
+test('Smart Path resolves: /smart-path 301-redirects to the Permitting standalone', async (t) => {
+  const s = await bootPublic(t);
+  const res = await fetch(s.origin + '/smart-path', { redirect: 'manual' });
+  assert.equal(res.status, 301, 'the Smart Path address permanently redirects instead of 404ing');
+  assert.equal(res.headers.get('location'), '/permitting');
+  const followed = await s.page('/smart-path');
+  assert.equal(followed.status, 200);
+  assert.ok(followed.html.includes('id="pmApp"'), 'following the redirect lands on the Smart Path (permitting) desk');
+});
+
 test('Lending standalone: program-led, all sections, honest reviews, no invented rates', async (t) => {
   const s = await bootPublic(t);
   const { status, html } = await s.page('/lending');

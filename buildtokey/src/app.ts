@@ -110,6 +110,15 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
       res.end();
       return;
     }
+    if (req.method === 'GET' && path === '/smart-path') {
+      // Smart Path is the public name of the permitting stage: every hub
+      // link, the Brain orbit and the journey rails point at /permitting
+      // (module 09's desk), and this address permanently redirects there so
+      // the Smart Path stop resolves instead of 404ing (Dec 3 2026 sweep).
+      res.writeHead(301, { location: '/permitting' });
+      res.end();
+      return;
+    }
     if (req.method === 'GET' && ((path.replace(/\/$/, '') || '/') in m60.LAND_PATHS)) {
       // Smart Land's own pages (module 60 — Miguel's Dec 3 2026 upload, merged
       // from his v8.4 kit): a standalone section with its own top bar, served
