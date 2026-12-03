@@ -7,7 +7,7 @@
 
 import { all, one, run } from '../core/db.ts';
 import { emit } from '../core/events.ts';
-import { App, HttpError, bad, need, newId, now, requireFields, sha256 } from '../core/http.ts';
+import { App, HttpError, bad, forbidden, need, newId, now, requireFields, sha256 } from '../core/http.ts';
 import { projectsFor, type ProjectRole } from '../core/members.ts';
 import { journey } from './47-portals.ts';
 import { capCents, evaluateMatch, intakeStatus, preApprovalTotalCents, proofCoverage, type HomeIntake } from './40-home-intake.ts';
@@ -31,17 +31,70 @@ const NEXT: Record<string, Partial<Record<ProjectRole, string>>> = {
   'Home Record': { builder: 'Home Record handed over; warranty runs from here', homeowner: 'Your Home Record is live — the final walk comes at about 11.5 months' },
 };
 
+// ---------- The Welcome agent's conversational intake start (Dec 3, 2026) ----------
+// ONE creation path: the public POST /intake route, the door-entry form on
+// /welcome, the public brain-chat and the signed-in agent command all write
+// intake_records through createIntakeRecord — the same records the desk
+// queue (GET /admin/welcome/queue, below) reads as door entries. Nothing
+// anywhere else inserts into intake_records.
+export function createIntakeRecord(db: any, input: { kind: string; data: Record<string, unknown>; email?: string | null; claimedBy?: string | null }) {
+  if (!KINDS.includes(input.kind)) throw bad(`kind must be one of ${KINDS.join(', ')}`);
+  if (typeof input.data !== 'object' || Array.isArray(input.data)) throw bad('data must be an object');
+  const json = JSON.stringify(input.data);
+  if (json.length > 8000) throw bad('data is too large (8 KB max)');
+  const email = typeof input.email === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email) ? input.email.toLowerCase() : null;
+  const id = newId('intake'); const claimToken = 'clm_' + randomBytes(16).toString('hex');
+  const at = now();
+  run(db, 'INSERT INTO intake_records (id, claim_hash, kind, data_json, email, claimed_by, claimed_at, created_at) VALUES (?,?,?,?,?,?,?,?)',
+    id, sha256(claimToken), input.kind, json, email, input.claimedBy ?? null, input.claimedBy ? at : null, at);
+  return { intakeId: id, claimToken };
+}
+
+export const WELCOME_DOORS = ['homeowner', 'builder', 'lender'] as const;
+export type WelcomeDoor = (typeof WELCOME_DOORS)[number];
+
+// What a conversational start carries: does the person actually want to
+// start, and which of the intake fields did THEY supply? Fields are never
+// invented — whatever is missing is named in `missing` and asked for.
+export function extractIntakeStart(raw: unknown): { wantsStart: boolean; door: WelcomeDoor | null; email: string | null; name: string | null; missing: string[] } {
+  const text = String(raw ?? '').slice(0, 2000);
+  const wantsStart = /\b(start|begin|open|create)\b[^.?!]{0,60}\b(intake|entry|record|project)\b/i.test(text)
+    || /\bget started\b/i.test(text) || /\bsign me up\b/i.test(text)
+    || /\bi (?:want|would like|'d like|need) to (?:start|begin)\b/i.test(text)
+    || /\bstart (?:my|a|the) (?:intake|entry|project)\b/i.test(text);
+  const doorRaw = text.match(/\b(home\s?owner|builder|lender)\b/i)?.[1]?.toLowerCase().replace(/\s/g, '') ?? null;
+  const door = (doorRaw === 'homeowner' || doorRaw === 'builder' || doorRaw === 'lender' ? doorRaw : null) as WelcomeDoor | null;
+  const email = text.match(/[^\s@]+@[^\s@]+\.[^\s@]+/)?.[0]?.toLowerCase().replace(/[,.;:!?]+$/, '') ?? null;
+  const named = text.match(/\bmy name is\s+([A-Za-z][A-Za-z'’-]+(?:\s+[A-Za-z][A-Za-z'’-]+){0,2})/i)?.[1]
+    ?? text.match(/\bI(?:'m| am)\s+([A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+){0,2})(?=[\s,.—-]|$)/)?.[1] ?? null;
+  const name = named ? named.replace(/\s+(and|a|the)$/i, '').trim() : null;
+  const missing: string[] = [];
+  if (!door) missing.push('which door is yours — homeowner, builder, or lender');
+  if (!name) missing.push('your name');
+  if (!email) missing.push('your email, so the team can reach you and you can claim this entry when you create your account');
+  return { wantsStart, door, email, name, missing };
+}
+
+// The conversational ask when a start is missing fields: name exactly what
+// is still needed. No record has been created at this point — saying so is
+// part of the answer.
+export function welcomeIntakeAsk(missing: string[]): string {
+  return `Yes — let's start your intake record right here. I still need ${missing.join('; ')}. Tell me those and I will create the record on the spot — nothing has been created yet, and I never fill in details you did not give me. If you would rather, the front desk on this page takes the same door entry, and signed in I can start it from your account instead.`;
+}
+
+// The answer once a record really exists: its id, its door, and the next
+// step from the hub's own NEXT map (the journey in module 47).
+export function welcomeIntakeStartedAnswer(rec: { intakeId: string; claimToken?: string }, door: WelcomeDoor): string {
+  const claim = rec.claimToken ? ` Your claim code is ${rec.claimToken} — keep it; creating your account with it claims this entry, so nothing is typed twice.` : '';
+  const next = door === 'lender' ? 'Head to the Lending Hub — one first question routes your file' : NEXT['Welcome Hub']?.[door === 'builder' ? 'builder' : 'homeowner'];
+  return `Your intake record is started — record ${rec.intakeId}, ${door} door. It is on the Welcome Hub desk queue now, where the team works every entry.${claim} Next step: ${next}.`;
+}
+
 export function mount(app: App) {
   app.post('/intake', 'public', (c) => {
     requireFields(c.body, ['kind', 'data']);
-    if (!KINDS.includes(c.body.kind)) throw bad(`kind must be one of ${KINDS.join(', ')}`);
-    if (typeof c.body.data !== 'object' || Array.isArray(c.body.data)) throw bad('data must be an object');
-    const json = JSON.stringify(c.body.data);
-    if (json.length > 8000) throw bad('data is too large (8 KB max)');
-    const email = typeof c.body.email === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.body.email) ? c.body.email.toLowerCase() : null;
-    const id = newId('intake'); const claimToken = 'clm_' + randomBytes(16).toString('hex');
-    run(c.db, 'INSERT INTO intake_records (id, claim_hash, kind, data_json, email, created_at) VALUES (?,?,?,?,?,?)', id, sha256(claimToken), c.body.kind, json, email, now());
-    return { intakeId: id, claimToken, next: 'Keep this token in the page; send it when the visitor signs up or signs in.' };
+    const r = createIntakeRecord(c.db, { kind: String(c.body.kind), data: c.body.data, email: c.body.email });
+    return { ...r, next: 'Keep this token in the page; send it when the visitor signs up or signs in.' };
   });
   app.post('/intake/:id/claim', 'any', (c) => {
     if (c.auth.isAdmin) throw bad('Intake belongs to a person');
@@ -69,6 +122,48 @@ export function mount(app: App) {
   });
 
   mountWelcomeDesk(app);
+  mountWelcomeAgent(app);
+}
+
+// ---------- 3. The signed-in Welcome chat command ----------
+// The shell's signed-in Welcome talk runs on the SAME intake the desk
+// queue reads. Starting a record is a write, so it is propose -> confirm
+// (the Lending/Rentals pattern): the command stores a PENDING proposal in
+// agent_proposals and creates NO intake record; only
+// POST /welcome/agent/proposals/:id/confirm creates it — already claimed
+// by the signed-in account, so GET /welcome and the desk queue both show
+// it. Name and email come from the account itself, never from chat text.
+export function mountWelcomeAgent(app: App) {
+  app.post('/welcome/agent/command', 'any', (c) => {
+    if (c.auth.isAdmin) throw bad('The platform admin works entries from the Welcome back page — the agent start belongs to the entrant');
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).slice(0, 4000);
+    const acct = need(one(c.db, 'SELECT name, email, role FROM accounts WHERE id = ?', c.auth.accountId), 'Account');
+    const existing = one(c.db, 'SELECT id, kind, data_json, created_at FROM intake_records WHERE claimed_by = ? ORDER BY created_at DESC LIMIT 1', c.auth.accountId);
+    if (existing) {
+      const d = JSON.parse(existing.data_json);
+      return { reply: `Your intake record is already started — record ${existing.id} (${existing.kind}${d.door ? `, ${d.door} door` : ''}, started ${existing.created_at}). It is on the Welcome Hub desk queue, and your entry state is at the front desk on this page. I did not start a second record — one entry, one record.`, sent: false, alreadyStarted: true, intakeId: existing.id };
+    }
+    const ex = extractIntakeStart(text);
+    const door: WelcomeDoor | null = ex.door
+      ?? (acct.role === 'lender' ? 'lender' : acct.role === 'homeowner' ? 'homeowner' : (acct.role === 'builder_owner' || acct.role === 'builder_staff') ? 'builder' : null);
+    if (!door) return { reply: 'I can start your intake record — first, which door is yours: homeowner, builder, or lender? Nothing has been created yet.', sent: false, needsDoor: true };
+    const id = newId('prop');
+    run(c.db, 'INSERT INTO agent_proposals (id, tenant_id, account_id, project_id, json, status, created_at) VALUES (?,?,?,?,?,?,?)',
+      id, c.auth.tenantId, c.auth.accountId, '', JSON.stringify({ kind: 'welcome_intake_start', door, name: acct.name || ex.name || '', email: acct.email }), 'pending', now());
+    return { reply: `I can start your intake record — ${door} door, under ${acct.name || acct.email} (${acct.email}). Review, then confirm: nothing is on the record yet.`, proposalId: id, needsConfirmation: true, sent: false };
+  });
+
+  app.post('/welcome/agent/proposals/:id/confirm', 'any', (c) => {
+    const pr = need(one(c.db, 'SELECT * FROM agent_proposals WHERE id = ?', c.params[0]), 'Proposal');
+    if (pr.tenant_id !== c.auth.tenantId || pr.account_id !== c.auth.accountId) throw forbidden();
+    if (pr.status !== 'pending') throw new HttpError(409, `Proposal is ${pr.status}`);
+    const d = JSON.parse(pr.json);
+    if (d.kind !== 'welcome_intake_start') throw bad('That proposal is not a Welcome intake start');
+    const rec = createIntakeRecord(c.db, { kind: 'role', email: d.email, claimedBy: c.auth.accountId, data: { door: d.door, name: d.name, source: 'welcome-agent-chat' } });
+    run(c.db, "UPDATE agent_proposals SET status = 'confirmed' WHERE id = ?", pr.id);
+    return { confirmed: true, sent: true, intakeId: rec.intakeId, next: welcomeIntakeStartedAnswer({ intakeId: rec.intakeId }, d.door as WelcomeDoor) };
+  });
 }
 
 // ---------- 2. The hub thread + the Welcome Hub's own admin back page ----------
