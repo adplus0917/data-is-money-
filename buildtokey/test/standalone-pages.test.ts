@@ -92,6 +92,23 @@ test('Studio standalone: Smart Design is presented, not dumped — cited check i
   assertScriptsParse(html);
 });
 
+test('CFO standalone: own route, company sub-nav, the books in the page, five generations', async (t) => {
+  const s = await bootPublic(t);
+  const { status, html } = await s.page('/cfo');
+  assert.equal(status, 200);
+  assert.equal(html, renderSite(s.a.db, 'public', 'cfo'), 'the route serves the standalone CFO renderer');
+  for (const needle of ['sa-subnav', '>Your Personal CFO<small>by BuildToKey</small>', 'href="#books"', 'href="#how"', 'id="cfApp"', 'Open the books',
+    'Five generations, one direction', 'lot anchor', 'Extra money has one door', 'Double-entry, append-only',
+    'trial-balance', '/ledger/journal', 'job-cost', '4211 W Waters Ave']) {
+    assert.ok(html.includes(needle), `CFO standalone is missing: ${needle}`);
+  }
+  assert.ok(!html.includes('CPH'), 'no CPH wording anywhere on the page');
+  assert.ok(!/\$\s?\d/.test(html.replace(/\$0/g, '')), 'no published pricing on the CFO page');
+  assertScriptsParse(html);
+  const sm = await s.page('/sitemap.xml');
+  assert.ok(sm.html.includes('https://buildtokey.com/cfo'), 'sitemap lists the CFO standalone');
+});
+
 test('the /land tab page and the public home page are unchanged by the standalone pages', async (t) => {
   const s = await bootPublic(t);
   const land = await s.page('/land');
