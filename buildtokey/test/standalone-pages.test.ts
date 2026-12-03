@@ -109,6 +109,21 @@ test('CFO standalone: own route, company sub-nav, the books in the page, five ge
   assert.ok(sm.html.includes('https://buildtokey.com/cfo'), 'sitemap lists the CFO standalone');
 });
 
+test('CFO tab lands on the standalone: nav points at /cfo and /accounting 301-redirects there', async (t) => {
+  const s = await bootPublic(t);
+  const home = await s.page('/');
+  assert.equal(home.status, 200);
+  assert.ok(home.html.includes('href="/cfo"'), 'the header tab / tiles point at the CFO standalone');
+  assert.ok(!home.html.includes('href="/accounting"'), 'no surface still links the retired accounting page');
+  assert.ok(home.html.includes('{name:"CFO · Accounting",href:"/cfo"}'), 'the Brain emblem hub opens the CFO standalone');
+  const res = await fetch(s.origin + '/accounting', { redirect: 'manual' });
+  assert.equal(res.status, 301, 'the old address permanently redirects');
+  assert.equal(res.headers.get('location'), '/cfo');
+  const followed = await s.page('/accounting');
+  assert.equal(followed.status, 200);
+  assert.ok(followed.html.includes('id="cfApp"'), 'following the redirect lands on the books');
+});
+
 test('the /land tab page and the public home page are unchanged by the standalone pages', async (t) => {
   const s = await bootPublic(t);
   const land = await s.page('/land');
