@@ -13,6 +13,12 @@
 // homepage, the wordmark's "Key" is gold again, and "One transparency
 // platform." is set at the same size as the BuildToKey wordmark (header
 // lockup + front-page hero). The pins below lock those new bytes.
+// UPDATED Dec 3 2026 (~8:20 AM ET) ON MIGUEL'S DIRECT ORDER on a live call:
+// the home hub panel row stretches to nine-across (repeat(9,1fr), max-width
+// 1852px) so all nine hub tiles fit on one line, and the Welcome Hub image is
+// served under a NEW asset name (tab-welcome-umbrella.jpg, same umbrella
+// bytes) so no browser cache can keep serving the old front-door photo that
+// was cached under tab-welcome.jpg. Pins re-locked to the new bytes.
 // (The DATA paths are served by the sibling
 // data-is-money service in this repo, not by this app — pinned as their
 // current 404 so a route change here is caught too.)
@@ -25,15 +31,15 @@ import { createHash } from 'node:crypto';
 import { createApp } from '../src/app.ts';
 
 const PINS: Record<string, string> = {
-  '/': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
-  '/land': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
-  '/lending': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
-  '/build': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
-  '/warranty': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
-  '/mission': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
-  '/pricing': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
-  '/contact': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
-  '/locations': '88c0faadf39f770dfa612d5f653b28ed37a4f3ac107bb05a69d4e8f74bd43c75',
+  '/': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/land': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/lending': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/build': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/warranty': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/mission': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/pricing': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/contact': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/locations': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
   '/data': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/patrimonio': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/screen': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',

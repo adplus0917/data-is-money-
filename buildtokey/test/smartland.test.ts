@@ -248,7 +248,7 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     const home = await (await fetch(`${base.replace('/api/v1', '')}/`)).text();
     const panelsAt = home.indexOf('<div class="panels">');
     assert.ok(panelsAt >= 0, 'hub squares present on the home page');
-    const welcomeAt = home.indexOf('tab-welcome.jpg', panelsAt);
+    const welcomeAt = home.indexOf('tab-welcome-umbrella.jpg', panelsAt);
     const landTileAt = home.indexOf('<strong>Smart Land</strong>', panelsAt);
     const designTileAt = home.indexOf('<strong>Studio Design</strong>', panelsAt);
     const lendingAt = home.indexOf('tab-lending.jpg', panelsAt);
