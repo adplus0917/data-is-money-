@@ -34,7 +34,7 @@ const BASE = `:root{--ink:#132033;--mute:#5d6878;--line:#e2e6eb;--soft:#f4f6f9;-
 const SITE = BASE + `
 .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
 .bar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--line)}.bar .wrap{display:flex;align-items:center;gap:26px;height:70px}
-.mark{font-weight:800;font-size:19px;color:var(--ink);white-space:nowrap}.mark span{color:var(--acc);font-weight:700;margin-left:6px}.mark:hover{text-decoration:none}
+.mark{display:flex;align-items:center;gap:8px;font-weight:800;font-size:19px;color:var(--ink);white-space:nowrap}.mark-logo{width:42px;height:42px;border-radius:50%;object-fit:cover;flex:none}.mark span{color:var(--acc);font-weight:700;padding-left:8px;border-left:1px solid var(--line)}.mark:hover{text-decoration:none}
 .links{display:flex;gap:2px;margin-left:12px}.links a{color:var(--ink);font-weight:600;font-size:15px;padding:8px 12px;border-radius:8px}.links a:hover{background:var(--soft);text-decoration:none}.links a[aria-current=page]{color:var(--acc)}
 .acts{display:flex;gap:12px;align-items:center;margin-left:auto}.login{font-weight:700;color:var(--ink)}
 .menu{display:none}.menu summary{list-style:none;cursor:pointer;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-weight:700}.menu summary::-webkit-details-marker{display:none}
@@ -69,7 +69,7 @@ function shell(page: RentalsPage, title: string, desc: string, body: string, scr
   const priv = process.env.CP_SITE_MODE !== 'public';
   const nav = NAV.map(([k, l, h]) => `<a href="${h}"${k === page ? ' aria-current="page"' : ''}>${l}</a>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · BuildToKey Rentals</title><meta name="description" content="${esc(desc)}">${priv ? '<meta name="robots" content="noindex,nofollow">' : ''}<style>${SITE}</style></head><body>
-<header class="bar"><div class="wrap"><a class="mark" href="/rentals">BuildToKey<span>Rentals</span></a><nav class="links" aria-label="Rentals">${nav}</nav>
+<header class="bar"><div class="wrap"><a class="mark" href="/" aria-label="BuildToKey — back to the homepage"><img class="mark-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey — one circle: Land, Lending, Design, Build and Warranty around the Brain">BuildToKey<span>Rentals</span></a><nav class="links" aria-label="Rentals">${nav}</nav>
 <div class="acts"><a class="login" href="/rentals/sign-in">Log in</a><a class="btn pri" href="/rentals/start">Get started</a><details class="menu"><summary aria-label="Menu">Menu</summary><nav>${nav}<a href="/rentals/sign-in">Log in</a></nav></details></div></div></header>
 ${priv ? '<div class="notice" role="note"><div class="wrap">Private preview for the BuildToKey team — not public and not indexed.</div></div>' : ''}<main>${body}</main>
 <footer><div class="wrap"><div class="cols"><nav><a href="/rentals">Rentals home</a>${NAV.map(([, l, h]) => `<a href="${h}">${l}</a>`).join('')}<a href="/rentals/start">Get started</a></nav><nav><a href="/">BuildToKey</a><a href="/build-hub">Build</a><a href="/lending">Lending</a><a href="/smart-land">Smart Land</a></nav></div>
