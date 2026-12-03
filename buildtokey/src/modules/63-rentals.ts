@@ -788,28 +788,89 @@ export function mount(app: App) {
       note: 'Every property on one page, as recorded. The Personal CFO hub reads this same statement for owners — rent income beside the rest of their money, never held by BuildToKey.' };
   });
 
-  app.get('/rentals/agent', 'any', (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
-    const asOf = c.url.searchParams.get('asOf') ?? today();
+  // The proposals engine, shared by the desk read and the chat shell: everything waiting,
+  // read off the live leases, ledger, deadlines, vacancies and requests of this company.
+  const proposalsFor = (db: any, tenantId: string, asOf: string) => {
     const proposals: any[] = [];
-    for (const l of all(c.db, "SELECT l.* FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ? AND l.status = 'active'", c.auth.tenantId)) {
-      const d = JSON.parse(l.json), b = balanceOf(c.db, l.id);
+    for (const l of all(db, "SELECT l.* FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ? AND l.status = 'active'", tenantId)) {
+      const d = JSON.parse(l.json), b = balanceOf(db, l.id);
       if (b.balanceCents > 0) proposals.push({ kind: 'rent_reminder', leaseId: l.id, unit: d.unitLabel, balanceCents: b.balanceCents,
         draft: `Hi ${d.residents[0]?.name ?? ''}, a friendly reminder: your balance for ${d.unitLabel} is $${(b.balanceCents / 100).toLocaleString('en-US')}. If you have already paid, thank you — please reply and we will check.`, sends: 'a person sends it' });
     }
-    for (const x of deadlines(c.db, c.auth.tenantId, asOf)) proposals.push({ kind: x.kind, leaseId: x.leaseId, unit: x.unit, dueOn: x.dueOn, overdue: x.overdue, what: x.what, rule: x.rule,
+    for (const x of deadlines(db, tenantId, asOf)) proposals.push({ kind: x.kind, leaseId: x.leaseId, unit: x.unit, dueOn: x.dueOn, overdue: x.overdue, what: x.what, rule: x.rule,
       ...(x.kind === 'lease_ending' ? { note: 'Renewal rent is the owner’s decision — no number is proposed.' } : {}) });
-    for (const u of all(c.db, "SELECT u.*, p.json AS pj FROM rental_units u JOIN rental_properties p ON p.id = u.property_id WHERE p.tenant_id = ? AND u.status = 'vacant'", c.auth.tenantId)) {
+    for (const u of all(db, "SELECT u.*, p.json AS pj FROM rental_units u JOIN rental_properties p ON p.id = u.property_id WHERE p.tenant_id = ? AND u.status = 'vacant'", tenantId)) {
       const days = daysBetween(u.status_since, asOf);
-      const listed = !!one(c.db, "SELECT 1 FROM rental_listings WHERE unit_id = ? AND status = 'open'", u.id);
+      const listed = !!one(db, "SELECT 1 FROM rental_listings WHERE unit_id = ? AND status = 'open'", u.id);
       if (days >= 7 || !listed) proposals.push({ kind: 'vacancy', unitId: u.id, unit: u.label, property: JSON.parse(u.pj).name, vacantDays: days, listed, what: listed ? `Vacant ${days} days and listed — review the listing` : 'Vacant and not listed — post a listing' });
     }
-    for (const r of all(c.db, "SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE p.tenant_id = ? AND r.status IN ('new','assigned')", c.auth.tenantId)) {
+    for (const r of all(db, "SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE p.tenant_id = ? AND r.status IN ('new','assigned')", tenantId)) {
       const d = JSON.parse(r.json), age = daysBetween(r.created_at.slice(0, 10), asOf);
       if (d.triage.urgency === 'emergency' || age >= 3) proposals.push({ kind: d.triage.urgency === 'emergency' ? 'maintenance_emergency' : 'maintenance_waiting', requestId: r.id, category: d.category, ageDays: age, warrantyCovered: !!d.warranty?.covered,
         what: d.warranty?.covered ? 'Covered by the builder’s warranty — send it to the warranty desk' : d.triage.urgency === 'emergency' ? 'Possible emergency — call it in now' : `Waiting ${age} days` });
     }
-    return { asOf, proposals, agent: { name: 'Rentals agent', decides: 'never — it drafts and flags; a person sends, approves, assigns and sets every price.' } };
+    return proposals;
+  };
+
+  app.get('/rentals/agent', 'any', (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    const asOf = c.url.searchParams.get('asOf') ?? today();
+    return { asOf, proposals: proposalsFor(c.db, c.auth.tenantId, asOf), agent: { name: 'Rentals agent', decides: 'never — it drafts and flags; a person sends, approves, assigns and sets every price.' } };
+  });
+
+  // ---------- The rentals chat shell (signed-in desk) ----------
+  // Same propose -> confirm discipline as module 21: "what's waiting?" answers from the live
+  // proposals engine above; a drafted reply is stored as a PENDING proposal and nothing is
+  // sent — the send happens only on POST /rentals/agent/proposals/:id/confirm, by the person.
+  app.post('/rentals/agent/command', 'any', async (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).slice(0, 4000);
+    const t = text.toLowerCase();
+    const asOf = isDate(c.body?.asOf) ? c.body.asOf : today();
+    if (/\bdraft\b/.test(t)) {
+      // A reply draft needs its lead (the recipient + the listing it asked about).
+      const leadId = String(c.body.leadId ?? text.match(/\blead\s+([A-Za-z0-9_-]+)/)?.[1] ?? '');
+      if (!leadId) throw bad('Name the lead to draft a reply for — e.g. "draft a reply to lead <id>: is it still available?"');
+      const lr = need(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', leadId), 'Lead');
+      const ld = JSON.parse(lr.json);
+      const lst = listingOf(c.db, lr.listing_id);
+      need_(c.db, c.auth, lst.property_id, ['manager']);
+      const question = String(c.body.question ?? text.split(':').slice(1).join(':').trim() ?? '').slice(0, 2000) || 'Is it still available?';
+      const d = replyDraft(lst.d, unitOf(c.db, lst.unit_id), question);
+      const id = newId('prop');
+      run(c.db, 'INSERT INTO agent_proposals (id, tenant_id, account_id, project_id, json, status, created_at) VALUES (?,?,?,?,?,?,?)',
+        id, c.auth.tenantId, c.auth.accountId, lr.id, JSON.stringify({ kind: 'rentals_reply', leadId: lr.id, listingId: lst.id, question, draft: d.draft, guarded: d.guarded }), 'pending', now());
+      run(c.db, 'INSERT INTO agent_messages (tenant_id, account_id, project_id, role, content, at) VALUES (?,?,?,?,?,?)', c.auth.tenantId, c.auth.accountId, lr.id, 'assistant', `Drafted a reply to ${ld.name ?? 'the lead'} — waiting for your confirm to send.`, now());
+      return { reply: `Draft ready for ${ld.name ?? 'the lead'} — review it, then confirm to send. Nothing has been sent.`, proposalId: id, draft: d.draft, guarded: d.guarded, needsConfirmation: true, sent: false, proposals: [] };
+    }
+    const proposals = proposalsFor(c.db, c.auth.tenantId, asOf);
+    const reply = proposals.length
+      ? `${proposals.length} thing(s) waiting: ${proposals.slice(0, 6).map((p: any) => p.what ?? (p.kind === 'rent_reminder' ? `Unit ${p.unit} — balance $${((p.balanceCents ?? 0) / 100).toLocaleString('en-US')}` : p.kind.replace(/_/g, ' '))).join('; ')}.`
+      : 'Nothing is waiting — every lease, deadline and request is clear right now.';
+    run(c.db, 'INSERT INTO agent_messages (tenant_id, account_id, project_id, role, content, at) VALUES (?,?,?,?,?,?)', c.auth.tenantId, c.auth.accountId, null, 'assistant', reply, now());
+    return { reply, proposals, sent: false };
+  });
+
+  // Only the person turns a drafted reply into a sent one (the module-21 R3 rule, rentals side).
+  app.post('/rentals/agent/proposals/:id/confirm', 'any', async (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    const pr = need(one(c.db, 'SELECT * FROM agent_proposals WHERE id = ?', c.params[0]), 'Proposal');
+    if (pr.tenant_id !== c.auth.tenantId) throw forbidden();
+    if (pr.status !== 'pending') throw new HttpError(409, `Proposal is ${pr.status}`);
+    const d = JSON.parse(pr.json);
+    if (d.kind !== 'rentals_reply') throw bad('That proposal is not a rentals reply draft');
+    const lr = need(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', d.leadId), 'Lead');
+    const ld = JSON.parse(lr.json);
+    const lst = listingOf(c.db, lr.listing_id);
+    need_(c.db, c.auth, lst.property_id, ['manager']);
+    let delivery: any = null;
+    if (ld.email) delivery = await sendEmail(c.db, ld.email, `About ${lst.d.title ?? 'your inquiry'}`, d.draft);
+    const entry = { from: 'manager', text: d.draft, at: now(), by: c.auth.accountId, delivery, via: 'rentals-agent' };
+    ld.messages = [...(ld.messages ?? []), entry];
+    run(c.db, 'UPDATE rental_leads SET json = ?, status = ? WHERE id = ?', JSON.stringify(ld), lr.status === 'new' ? 'contacted' : lr.status, lr.id);
+    run(c.db, "UPDATE agent_proposals SET status = 'confirmed' WHERE id = ?", pr.id);
+    return { confirmed: true, sent: true, delivery, leadId: lr.id, note: delivery ? (delivery.delivered ? 'Sent.' : 'Recorded on the lead thread; the mail is queued — no mail transport is configured, so it has not left yet.') : 'Recorded on the lead thread — this lead has no email address, so nothing left the platform.' };
   });
 }
 
