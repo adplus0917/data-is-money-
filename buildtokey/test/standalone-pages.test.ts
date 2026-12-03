@@ -224,3 +224,28 @@ test('Lending standalone doors are real: registration issues a key, and the chan
   assert.equal(programs.json.channelEnabled, false);
   assert.equal(programs.json.programs.length, 5, 'the page and the API serve the same five-program catalog');
 });
+test('Welcome Hub standalone: own route, three doors, the front desk, no invented pricing', async (t) => {
+  const s = await bootPublic(t);
+  const { status, html } = await s.page('/welcome');
+  assert.equal(status, 200);
+  assert.equal(html, renderSite(s.a.db, 'public', 'welcomehub'), 'the route serves the standalone renderer');
+  for (const needle of ['sa-subnav', 'Welcome Hub', 'buildtokey-logo.jpg', 'href="#doors"', 'href="#how"', 'href="#desk"', 'href="#platform"', 'href="#company"',
+    'Three doors. One record.', 'Enter as a homeowner', 'Enter as a builder', 'Straight to the Lending Hub', 'href="/lending"',
+    'How entry flows', 'Put the paper on the record', 'id="weApp"', 'Loading the front desk',
+    'What the Welcome Hub never does', 'Never lends or holds funds', 'Next stop: Smart Land', 'Home Record', '4211 W Waters Ave']) {
+    assert.ok(html.includes(needle), `Welcome Hub standalone is missing: ${needle}`);
+  }
+  assert.ok(!/\$\s?\d/.test(html), 'no dollar pricing anywhere on the page');
+  assertScriptsParse(html);
+});
+
+test('Welcome Hub tab lands on the standalone: nav, tile and Brain hub point at /welcome', async (t) => {
+  const s = await bootPublic(t);
+  const home = await s.page('/');
+  assert.equal(home.status, 200);
+  assert.ok(home.html.includes('href="/welcome"'), 'the header tab / tiles point at the Welcome Hub standalone');
+  assert.ok(home.html.includes('{name:"Welcome Hub",href:"/welcome"}'), 'the Brain emblem hub opens the Welcome Hub standalone');
+  const landed = await s.page('/welcome');
+  assert.equal(landed.status, 200);
+  assert.ok(landed.html.includes('id="weApp"'), 'the tab target is the standalone page with its front desk');
+});

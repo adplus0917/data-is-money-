@@ -6,9 +6,11 @@
 // dashboard. Signed in, the full home intake (live module 40) carries on from there. Each page works alone; the intake record is how they connect.
 
 import { all, one, run } from '../core/db.ts';
+import { emit } from '../core/events.ts';
 import { App, HttpError, bad, need, newId, now, requireFields, sha256 } from '../core/http.ts';
 import { projectsFor, type ProjectRole } from '../core/members.ts';
 import { journey } from './47-portals.ts';
+import { capCents, evaluateMatch, intakeStatus, preApprovalTotalCents, proofCoverage, type HomeIntake } from './40-home-intake.ts';
 import { randomBytes } from 'node:crypto';
 
 const KINDS = ['land', 'lending', 'design', 'role', 'warranty', 'contact'];
@@ -63,5 +65,123 @@ export function mount(app: App) {
     const hi = c.auth.isAdmin ? null : one(c.db, 'SELECT updated_at FROM home_intakes WHERE account_id = ?', c.auth.accountId);
     const start = !projects.length ? (intake[0] ? `Pick up where you left off: your ${intake[0].kind} from the public page` : 'Start with Smart Land: check your lot') : null;
     return { projects, intake, homeIntake: hi ? { started: true, updatedAt: hi.updated_at, open: 'GET /home-intake' } : { started: false }, unread, start };
+  });
+
+  mountWelcomeDesk(app);
+}
+
+// ---------- 2. The hub thread + the Welcome Hub's own admin back page ----------
+// (Miguel's per-hub admin rule, Dec 2 2026: every hub gets its own admin
+// back page — staff do the paperwork there, go through everything, and
+// talk to the customer through the hub. Lending's back page lives in
+// module 39; Warranty runs its desk in module 44; the Welcome Hub's lives
+// here, in the hub's own module.)
+//
+// The thread is the same mechanism as Lending's hub thread (module 39):
+// messages are events on the append-only log, keyed per entrant —
+// 'welcome:<accountId>' in the project_id slot, since an entrant may not
+// have a project yet. The entrant reads and writes only their own thread
+// (the key is derived from their sign-in, never sent by the client); the
+// admin back page reads and answers every thread.
+//
+// The queue is read off the records the front door already writes:
+// accounts (sign-ups), intake_records (door entries — what a visitor typed
+// on a public page before signing up), and home_intakes (module 40's
+// entry: side, stage, carried cap, and the proof / pre-approval letters
+// as the document queue). Stages and caps are module 40's own functions —
+// the back page never re-derives them.
+
+const WELCOME_THREAD_PREFIX = 'welcome:';
+export const welcomeThreadKey = (accountId: string) => WELCOME_THREAD_PREFIX + accountId;
+
+const readWelcomeThread = (db: any, key: string) => all(db, "SELECT id, payload_json, actor, at FROM project_events WHERE project_id = ? AND type = 'welcome.message' ORDER BY id", key)
+  .map((e) => { const p = JSON.parse(e.payload_json); return { id: e.id, from: p.from, text: p.text, at: e.at }; });
+
+function postWelcomeMessage(c: any, accountId: string, from: 'entrant' | 'staff') {
+  const text = String(c.body?.text ?? '').trim().slice(0, 2000);
+  if (!text) throw bad('Write the message first');
+  emit(c.db, welcomeThreadKey(accountId), 'welcome.message', { from, text }, from === 'staff' ? 'platform_admin' : accountId, 'welcome');
+  return { posted: true, thread: readWelcomeThread(c.db, welcomeThreadKey(accountId)) };
+}
+
+const DAY_MS = 864e5;
+const ageDays = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / DAY_MS));
+
+// One entrant row for the back page: who they are, which side they took,
+// where they are in the flow (module 40's own stage), the cap their own
+// documents set, and what paperwork is on file.
+function entrantRow(db: any, row: any) {
+  const i = JSON.parse(row.json) as HomeIntake;
+  const acct = one(db, 'SELECT email, role FROM accounts WHERE id = ?', row.account_id);
+  const coverage = proofCoverage(i);
+  return {
+    accountId: row.account_id,
+    email: acct?.email ?? null,
+    role: acct?.role ?? null,
+    side: i.ownsLand === null ? 'not answered' : i.ownsLand ? 'has a lot' : 'looking for a lot',
+    timeline: i.timeline,
+    payment: i.payment,
+    stage: intakeStatus(i),
+    capCents: capCents(i),
+    match: evaluateMatch(i),
+    proof: { count: i.proofs.length, totalCents: coverage.totalCents, covered: coverage.covered, floorCents: coverage.floorCents },
+    preApproval: { count: i.preApprovals.length, totalCents: preApprovalTotalCents(i) },
+    updatedAt: row.updated_at,
+    ageDays: ageDays(row.updated_at),
+  };
+}
+
+export function mountWelcomeDesk(app: App) {
+  // The entrant's own thread with the team, through this hub.
+  app.get('/welcome/thread', 'any', (c) => {
+    if (c.auth.isAdmin) throw bad('The entrant thread belongs to the entrant — the admin back page reads every thread');
+    return { thread: readWelcomeThread(c.db, welcomeThreadKey(c.auth.accountId)) };
+  });
+  app.post('/welcome/messages', 'any', (c) => {
+    if (c.auth.isAdmin) throw bad('The entrant thread belongs to the entrant — answer from the admin back page');
+    return postWelcomeMessage(c, c.auth.accountId, 'entrant');
+  });
+
+  // The back page itself: counts first, then the queues.
+  app.get('/admin/welcome/queue', 'admin', (c) => {
+    const entrants = all(c.db, 'SELECT account_id, json, updated_at FROM home_intakes ORDER BY updated_at DESC LIMIT 200').map((r) => entrantRow(c.db, r));
+    const documents: any[] = [];
+    for (const e of entrants) {
+      const row = one(c.db, 'SELECT json FROM home_intakes WHERE account_id = ?', e.accountId);
+      const i = JSON.parse(row.json) as HomeIntake;
+      for (const p of i.proofs) documents.push({ kind: 'proof_of_funds', accountId: e.accountId, email: e.email, fileName: p.fileName, amountCents: p.amountCents, uploadedAt: p.uploadedAt, covered: e.proof.covered, floorCents: e.proof.floorCents });
+      for (const p of i.preApprovals) documents.push({ kind: 'pre_approval_letter', accountId: e.accountId, email: e.email, fileName: p.fileName, amountCents: p.amountCents, uploadedAt: p.uploadedAt, covered: null, floorCents: null });
+    }
+    documents.sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
+    const open = entrants.filter((e) => !['ready_for_match', 'lot_picked'].includes(e.stage));
+    const stalled = (days: number) => open.filter((e) => e.ageDays >= days).length;
+    return {
+      counts: {
+        signUps: one(c.db, 'SELECT COUNT(*) AS n FROM accounts').n,
+        doorEntries: one(c.db, 'SELECT COUNT(*) AS n FROM intake_records').n,
+        unclaimedEntries: one(c.db, 'SELECT COUNT(*) AS n FROM intake_records WHERE claimed_by IS NULL').n,
+        entrants: entrants.length,
+        documents: documents.length,
+        waitingPreapproval: entrants.filter((e) => ['waiting_preapproval', 'lender_redirect'].includes(e.stage)).length,
+        stoppedShortfall: entrants.filter((e) => e.stage === 'stopped_shortfall').length,
+        readyForMatch: entrants.filter((e) => e.stage === 'ready_for_match').length,
+        stalled15: stalled(15), stalled30: stalled(30), stalled45: stalled(45),
+      },
+      signUps: all(c.db, 'SELECT id, email, role, created_at FROM accounts ORDER BY created_at DESC LIMIT 20')
+        .map((a) => ({ accountId: a.id, email: a.email, role: a.role, at: a.created_at })),
+      doorEntries: all(c.db, 'SELECT id, kind, email, claimed_by, created_at FROM intake_records ORDER BY created_at DESC LIMIT 50')
+        .map((r) => ({ intakeId: r.id, kind: r.kind, email: r.email, claimed: !!r.claimed_by, at: r.created_at })),
+      entrants,
+      documents,
+    };
+  });
+
+  app.get('/admin/welcome/entrants/:accountId/thread', 'admin', (c) => {
+    need(one(c.db, 'SELECT 1 FROM accounts WHERE id = ?', c.params[0]), 'Account');
+    return { accountId: c.params[0], messages: readWelcomeThread(c.db, welcomeThreadKey(c.params[0])) };
+  });
+  app.post('/admin/welcome/entrants/:accountId/messages', 'admin', (c) => {
+    need(one(c.db, 'SELECT 1 FROM accounts WHERE id = ?', c.params[0]), 'Account');
+    return postWelcomeMessage(c, c.params[0], 'staff');
   });
 }

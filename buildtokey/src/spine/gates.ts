@@ -67,7 +67,13 @@ export function assertNotProtectedSection(moduleId: string) {
 // standalone Warranty page (/warranty-service, module 44 desk) instead of
 // the old generic /warranty area page — the same wiring fix as the CFO tab
 // earlier tonight. Only the Warranty links changed on the home page.
-export const PUBLIC_HOME_SHA256 = 'f66476d64d59e2341e7fb8051de81027fede7eada28148e1ffa9fd04086f4e0b';
+// Re-locked again Dec 3, 2026 under Miguel's page-by-page build order (all
+// pages done by Friday Dec 4): the Welcome Hub tab, homepage tile and
+// Brain-emblem hub now point at the new standalone Welcome Hub page
+// (/welcome — three doors, the entry flow's front desk, the hub's own
+// admin back page) instead of the signed-in shell at /app. Only the
+// Welcome Hub links changed on the home page.
+export const PUBLIC_HOME_SHA256 = 'bc70d2a63418efcdeccc11022a2d43ff0c876929c12ecf4e4fc0a72bdc4dd510';
 export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
 export function assertPublicHomeUnchanged(html: string, expected: string = PUBLIC_HOME_SHA256) {
   if (sha256Hex(html) !== expected) throw new GateError('public_page_changed', 'the public first page rendered differently than the locked hash — Miguel approves public page changes, not the build');

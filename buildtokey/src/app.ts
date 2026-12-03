@@ -61,11 +61,12 @@ import * as m49 from './modules/49-admin.ts';
 import * as m50 from './modules/50-intake.ts';
 import * as m51 from './modules/51-workflow.ts';
 import * as m52 from './modules/52-walk.ts';
+import * as m60 from './modules/60-smart-land-site.ts';
 import { pump } from './core/events.ts';
 
 // 45 is intentionally absent: it is reserved for the NetSuite CFO plug on its own branch.
 // The v8 merge kit's modules landed at 46–52 (kit 43–49 renumbered — live main already owned 43/44).
-export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m46, m47, m48, m49, m50, m51, m52];
+export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m46, m47, m48, m49, m50, m51, m52, m60];
 
 // Smart Land tile proxy cache (see the /tiles route in createApp).
 const tileCache = new Map<string, Buffer>();
@@ -87,7 +88,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     const mode = process.env.CP_SITE_MODE === 'public' ? 'public' : 'private';
-    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/permitting': 'permitting', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations', '/smart-land': 'smartland', '/studio': 'studio', '/lending': 'lending', '/warranty-service': 'warrantyservice', '/cfo': 'cfo' };
+    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/permitting': 'permitting', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations', '/smart-land': 'smartland', '/studio': 'studio', '/lending': 'lending', '/warranty-service': 'warrantyservice', '/cfo': 'cfo', '/home-record': 'homerecord', '/welcome': 'welcomehub' };
     if (req.method === 'GET' && path === '/accounting') {
       // The old accounting tab page retired the night the CFO standalone
       // shipped (Dec 2 2026): the tab strip points at /cfo now, and this
@@ -105,9 +106,26 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
       res.end();
       return;
     }
+    if (req.method === 'GET' && ((path.replace(/\/$/, '') || '/') in m60.LAND_PATHS)) {
+      // Smart Land's own pages (module 60 — Miguel's Dec 3 2026 upload, merged
+      // from his v8.4 kit): a standalone section with its own top bar, served
+      // ahead of the 28-site pages. While the site is private it shows the
+      // same locked home page as every other path, unless CP_LAND_PREVIEW=1
+      // for the team (the pages themselves carry noindex then). Default off:
+      // the switch is Miguel's to turn on. The locked home page does not move.
+      const slPath = (path.replace(/\/$/, '') || '/') as keyof typeof m60.LAND_PATHS;
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'" });
+      res.end(m60.landVisible() ? m60.renderLand(db, m60.LAND_PATHS[slPath]) : m28.renderSite(db, mode, 'home'));
+      return;
+    }
     if (req.method === 'GET' && path in PAGES) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'" });
-      res.end(m28.renderSite(db, mode, mode === 'public' ? PAGES[path] : 'home'));
+      // Lending team-preview switch (one of Miguel's five lending decisions,
+      // Dec 3 2026): while the site is private every page stays locked —
+      // unless CP_LENDING_PREVIEW=1 is set, in which case /lending alone
+      // renders for the team's review. Default off: a private site stays
+      // locked until the switch is deliberately set.
+      res.end(m28.renderSite(db, mode, mode === 'public' ? PAGES[path] : (path === '/lending' && process.env.CP_LENDING_PREVIEW === '1' ? 'lending' : 'home')));
       return;
     }
     if (req.method === 'GET' && (path === '/app' || path === '/index.html')) {
@@ -194,6 +212,8 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
         + '<url><loc>https://buildtokey.com/cfo</loc></url>\n'
         + '<url><loc>https://buildtokey.com/lending</loc></url>\n'
         + '<url><loc>https://buildtokey.com/warranty-service</loc></url>\n'
+        + '<url><loc>https://buildtokey.com/welcome</loc></url>\n'
+        + '<url><loc>https://buildtokey.com/home-record</loc></url>\n'
         + '</urlset>\n');
       return;
     }
