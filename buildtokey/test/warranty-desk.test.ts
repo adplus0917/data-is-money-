@@ -254,3 +254,121 @@ test('44 warranty & service desk: intake, coverage, visits, backfill, closeout',
     });
   } finally { a.server.close(); setPaymentProvider(null); }
 });
+
+test('44 screenshot pass: SLA board, skill-matched trades, coverage card, renewals, package pick', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cph-desk2-'));
+  const a = createApp({ dbPath: join(dir, 'cph.db'), blobDir: join(dir, 'blobs'), adminKey: ADMIN });
+  await new Promise<void>((r) => a.server.listen(0, r));
+  const base = `http://127.0.0.1:${(a.server.address() as AddressInfo).port}/api/v1`;
+  const call = async (key: string | null, method: string, path: string, body?: unknown) => {
+    const headers: Record<string, string> = {};
+    if (key) headers.authorization = `Bearer ${key}`;
+    const res = await fetch(base + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, ...(body !== undefined ? { headers: { ...headers, 'content-type': 'application/json' } } : {}) });
+    const text = await res.text();
+    let json: any = text; try { json = JSON.parse(text); } catch { /* raw */ }
+    return { status: res.status, json };
+  };
+  const ok = (r: { status: number; json: any }, msg = '') => { assert.ok(r.status < 300, `${msg} ${r.status} ${JSON.stringify(r.json)}`); return r.json; };
+  const agree = async (key: string) => ok(await call(key, 'POST', '/consents', { consentKey: 'platform_terms', version: V }));
+  const events = async (key: string, homeId: string) => ok(await call(key, 'GET', `/homes/${homeId}`)).events.map((e: any) => e.type);
+
+  try {
+    const { ownerKey: O } = seedDemo(a.db);
+    await agree(O);
+    const p = ok(await call(O, 'POST', '/projects', { budgetCents: 100_000_000, area: 'south-tampa', contact: { name: 'Buyer', email: 'b@x.com', phone: '1' } }));
+    const pid = p.project.id;
+    ok(await call(O, 'POST', `/projects/${pid}/select`, { parcelId: 'p-a' }));
+    ok(await call(O, 'POST', `/projects/${pid}/select`, { planId: 'pl-1' }));
+    ok(await call(O, 'POST', `/projects/${pid}/configure`, { category: 'stairs', itemId: 'stairs-regular', confirm: true }));
+    ok(await call(O, 'POST', '/prices', { kind: 'plan', id: 'pl-1', priceCents: 60_000_000, specSheetRef: 'TEST spec' }));
+    ok(await call(O, 'POST', `/projects/${pid}/structure`, { system: 'stick_built' }));
+    const homeId = ok(await call(O, 'POST', `/projects/${pid}/approve`, {})).homeRecordId;
+    const ho = ok(await call(O, 'POST', '/accounts', { email: 'buyer2@home.demo', role: 'homeowner' }));
+    await agree(ho.apiKey);
+    ok(await call(O, 'POST', `/homes/${homeId}/owner`, { accountId: ho.id }));
+    ok(await call(O, 'POST', `/homes/${homeId}/service-program/preload`, { closingDate: '2026-06-01' }));
+
+    const mkVendor = async (name: string, email: string, services: string[]) => {
+      const v = ok(await call(ADMIN, 'POST', '/admin/tenants', { name, kind: 'vendor', ownerEmail: email }));
+      await agree(v.owner.apiKey);
+      ok(await call(v.owner.apiKey, 'PUT', '/vendor/profile', { services, areas: [], licenses: [] }));
+      ok(await call(ADMIN, 'PUT', `/admin/vendors/${v.tenantId}/contract`, { royaltyBps: 3333, contractRef: 'TEST service contract', payoutAccountRef: 'acct_x' }));
+      return v;
+    };
+    const hvacCo = await mkVendor('Cool Air Pros', 'hvac2@x.demo', ['maintenance_hvac']);
+    await mkVendor('Plumb Only Co', 'plumb@x.demo', ['maintenance_plumbing']);
+
+    await t.test('the desk carries the coverage card, both package families, and builder-only renewals', async () => {
+      const ownerDesk = ok(await call(ho.apiKey, 'GET', `/homes/${homeId}/warranty-desk`));
+      assert.ok(ownerDesk.program, 'the homeowner sees their own coverage card');
+      assert.ok(ownerDesk.program.coverages.some((x: any) => x.expiresOn === '2027-06-01'), 'the 1-year workmanship expiry is on the card');
+      assert.equal(ownerDesk.packages.length, 4, 'two families: the included 1-2-10 + three partner plans');
+      assert.equal(ownerDesk.packages.filter((x: any) => x.family === 'included').length, 1);
+      assert.equal(ownerDesk.packages.filter((x: any) => x.family === 'partner').length, 3);
+      assert.ok(ownerDesk.packages.every((x: any) => x.priceCents === null), 'no price lives in any package — Miguel sets prices');
+      assert.equal(ownerDesk.partner.name, null, 'the partner slot is a placeholder until Miguel signs one');
+      assert.equal(ownerDesk.packagePick, null);
+      assert.equal(ownerDesk.packageStats.totalPicks, 0);
+      assert.equal(ownerDesk.packageStats.popularKey, 'plan_appliances', 'at launch the MOST POPULAR marker sits on the middle paid plan');
+      assert.equal(ownerDesk.renewals, undefined, 'the renewals worklist is builder-side');
+      const builderDesk = ok(await call(O, 'GET', `/homes/${homeId}/warranty-desk`));
+      assert.ok(Array.isArray(builderDesk.renewals), 'the builder gets the renewals worklist');
+      assert.ok(builderDesk.renewals.some((x: any) => x.kind === 'coverage_expiry' && x.date === '2027-06-01'), 'the workmanship expiry is on the renewals list');
+    });
+
+    await t.test('the package pick: homeowner only, partner plans only, recorded on the record', async () => {
+      assert.equal((await call(O, 'POST', `/homes/${homeId}/warranty-package`, { packageKey: 'plan_everything' })).status, 403, 'the builder cannot pick for the homeowner');
+      assert.equal((await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-package`, { packageKey: 'builder_1210' })).status, 400, 'the included 1-2-10 is not pickable — it comes with the home');
+      assert.equal((await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-package`, { packageKey: 'nope' })).status, 400);
+      const r = ok(await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-package`, { packageKey: 'plan_everything' }));
+      assert.equal(r.pick.packageName, 'Everything');
+      assert.equal(r.pick.term, 'annual');
+      assert.equal(r.pick.priceCents, null, 'the pick records no price and moves no money');
+      const [y, m, d] = r.pick.startsOn.split('-').map(Number);
+      assert.equal(r.pick.termEndsOn, new Date(Date.UTC(y + 1, m - 1, d)).toISOString().slice(0, 10), 'an annual term — one year out');
+      assert.ok((await events(O, homeId)).includes('warranty_package_picked'), 'the pick is a Home Record event');
+      const desk = ok(await call(ho.apiKey, 'GET', `/homes/${homeId}/warranty-desk`));
+      assert.equal(desk.packagePick.packageKey, 'plan_everything', 'the desk shows the pick back');
+      assert.equal(desk.packageStats.totalPicks, 1);
+      assert.equal(desk.packageStats.popularKey, 'plan_everything', 'once real picks exist, the marker follows them — no fake numbers');
+    });
+
+    await t.test('the warranty agent: repeat patterns, renewal timing, and it never decides', async () => {
+      ok(await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-tickets`, { category: 'hvac', description: 'AC warm' }));
+      ok(await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-tickets`, { category: 'hvac', description: 'AC warm a second time' }));
+      const ag = ok(await call(ho.apiKey, 'GET', `/homes/${homeId}/warranty-agent`));
+      assert.match(ag.agent.decides, /never/);
+      const rep = ag.watch.find((w: any) => w.kind === 'repeat_issue' && w.category === 'hvac');
+      assert.ok(rep && rep.claims >= 2, 'two HVAC claims read as a repeat pattern, stated as its count');
+      assert.equal(ag.renewalsSoon.length, 0, 'no coverage ends inside 90 days of today');
+      const ag2 = ok(await call(ho.apiKey, 'GET', `/homes/${homeId}/warranty-agent?asOf=2027-05-15`));
+      assert.ok(ag2.renewalsSoon.some((r: any) => r.expiresOn === '2027-06-01'), 'the workmanship expiry enters the 90-day window');
+      assert.match(ag.learning, /proposals only/);
+    });
+
+    await t.test('skill-matched trades: only trades offering the claim’s service, builder only', async () => {
+      const tk = ok(await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-tickets`, { category: 'hvac', description: 'AC warm again' }));
+      assert.equal((await call(ho.apiKey, 'GET', `/warranty-tickets/${tk.id}/trades`)).status, 403, 'the trade list is the builder’s dispatch tool');
+      const tr = ok(await call(O, 'GET', `/warranty-tickets/${tk.id}/trades`));
+      assert.equal(tr.service, 'maintenance_hvac');
+      assert.deepEqual(tr.trades.map((x: any) => x.tenantId), [hvacCo.tenantId], 'the HVAC trade matches; the plumbing-only trade is not offered');
+    });
+
+    await t.test('the SLA board: stage clocks on the standing rule + measured first-decision time', async () => {
+      assert.equal((await call(ho.apiKey, 'GET', '/warranty/sla')).status, 403, 'the SLA board is builder-side');
+      const tk = ok(await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-tickets`, { category: 'plumbing', description: 'Drip under the sink' }));
+      const sla = ok(await call(O, 'GET', '/warranty/sla'));
+      const row = sla.rows.find((x: any) => x.ticketId === tk.id);
+      assert.ok(row, 'the open claim is on the board');
+      assert.equal(row.what, 'claim waiting for a decision');
+      assert.equal(row.level, 'on_track');
+      assert.match(sla.rule, /15 days flag/);
+      ok(await call(O, 'POST', `/warranty-tickets/${tk.id}/decision`, { decision: 'approved' }));
+      const sla2 = ok(await call(O, 'GET', '/warranty/sla'));
+      assert.ok(sla2.summary.decided >= 1, 'the decision is counted');
+      assert.ok(typeof sla2.summary.medianFirstDecisionHours === 'number', 'first-decision time is measured from the records');
+      const row2 = sla2.rows.find((x: any) => x.ticketId === tk.id);
+      assert.equal(row2.what, 'approved claim never dispatched', 'the clock moves to the next stage');
+    });
+  } finally { a.server.close(); }
+});

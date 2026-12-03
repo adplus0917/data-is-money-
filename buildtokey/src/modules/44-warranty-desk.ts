@@ -46,7 +46,7 @@ import { App, BUILDER_ROLES, HttpError, forbidden, isBuilder, need, newId, now, 
 import { appendHomeEvent, assertTenantHasBlob, observe, putBlob } from '../core/repo.ts';
 import { sendEmail, sendSms } from '../core/notify.ts';
 import { homeAccess } from './19-home-record.ts';
-import { SERVICE_ROYALTY_BPS, SERVICE_TEMPLATES } from './41-warranty-service.ts';
+import { SERVICE_ROYALTY_BPS, SERVICE_TEMPLATES, serviceCalendar, serviceForCategory } from './41-warranty-service.ts';
 import { K } from './20-brain.ts';
 
 // ---------------- Configuration (the undecided, kept as switches) ----------------
@@ -81,6 +81,79 @@ export function warrantyConfig(db: any, tenantId: string): WarrantyConfig {
 function saveWarrantyConfig(db: any, tenantId: string, cfg: WarrantyConfig) {
   run(db, 'INSERT INTO platform_settings (key, json, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at',
     `warranty_config:${tenantId}`, JSON.stringify(cfg), now());
+}
+
+// ---------------- Coverage packages (the homeowner's pick) ----------------
+// TWO families (Miguel, Dec 2 2026, ~11:33 PM): (a) the builder's 1-2-10
+// warranty that comes with the home — module 41's program, presented as
+// the included package; (b) PAID standard home-warranty plans the
+// homeowner can choose to buy — systems, appliances, electronics/TV and
+// everything — annual plans in the market's proven shape (American Home
+// Shield's systems / systems+appliances / top tier; Choice Home Warranty's
+// Basic / Total). The paid plans sit in a PARTNER SLOT: Miguel's direction
+// is to partner with a larger warranty company that carries both the
+// 2-10 and the standard warranties (2-10 Home Buyers Warranty is the
+// named candidate — it administers the builder 1-2-10 as a third-party,
+// insurance-backed program, builder insured / homeowner beneficiary,
+// coverage from closing, in the same three tiers used below). No partner
+// is signed and nobody has been contacted; the partner name renders as a
+// placeholder until Miguel signs one. STRUCTURE ONLY — no price lives
+// here: BuildToKey publishes no warranty price until Miguel sets one
+// (his standing rule). A pick records the homeowner's choice on the Home
+// Record; it sells nothing and moves no money — the platform never holds
+// funds, and any purchase completes with the partner once one is signed.
+export interface WarrantyPackage { key: string; name: string; family: 'included' | 'partner'; term: string; covers: string[]; priceCents: null; priceNote: string }
+
+export const WARRANTY_PARTNER: { name: string | null; note: string } = {
+  name: null,
+  note: 'Partner administrator to be announced — Miguel is choosing the partner. The named candidate (2-10 Home Buyers Warranty) carries both the builder 1-2-10 and standard home-warranty plans.',
+};
+
+export const WARRANTY_PACKAGES: WarrantyPackage[] = [
+  { key: 'builder_1210', name: 'Builder 1-2-10', family: 'included', term: '1 · 2 · 10 years', priceCents: null, priceNote: 'Included with the home — no separate price.', covers: [
+    'Workmanship — 1 year: fit, finish and materials (roof covering, cabinets, countertops, door panels, exterior siding, floors, ceramic tile, drywall, interior trim, carpet, paint, fireplace)',
+    'Distribution systems — 2 years: supply piping, waste piping, ductwork and electrical wiring',
+    'Structural — 10 years: the load-bearing elements (roof framing, load-bearing walls and partitions, beams, columns, footings and foundation systems, floor framing, girders, lintels, masonry arches)',
+    'Administered on the home’s own record: claims with the Coverage answer at filing, the visit chain, the final walk at 11.5 months and the Year-1 Closeout',
+  ] },
+  { key: 'plan_systems', name: 'Systems', family: 'partner', term: 'annual', priceCents: null, priceNote: 'Price to be set — not published.', covers: [
+    'The home’s major systems: heating and air conditioning, electrical system, plumbing system and water heater',
+    'Ductwork and plumbing stoppages',
+    'Claims run on this same desk — filed on the record, answered by Coverage, dispatched to a plugged-in trade',
+  ] },
+  { key: 'plan_appliances', name: 'Appliances', family: 'partner', term: 'annual', priceCents: null, priceNote: 'Price to be set — not published.', covers: [
+    'Kitchen: refrigerator, oven, range and cooktop, dishwasher, built-in microwave, garbage disposal',
+    'Laundry: clothes washer and clothes dryer',
+    'Garage door opener, ceiling and exhaust fans',
+  ] },
+  { key: 'plan_everything', name: 'Everything', family: 'partner', term: 'annual', priceCents: null, priceNote: 'Price to be set — not published.', covers: [
+    'Everything in Systems and Appliances',
+    'Electronics cover: televisions and home electronics',
+    'Roof-leak repairs, plus the add-on shelf (pool and spa, well pump, septic) as the partner offers them',
+  ] },
+];
+
+const addOneYear = (d: string) => { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y + 1, m - 1, dd)).toISOString().slice(0, 10); };
+
+export function packagePick(db: any, homeId: string) {
+  const row = one(db, 'SELECT json FROM platform_settings WHERE key = ?', `warranty_package_pick:${homeId}`);
+  return row ? JSON.parse(row.json) : null;
+}
+
+// The picker's MOST POPULAR marker (Miguel, Dec 2 2026): placed by the
+// page's AI agent. At launch it sits on the middle paid plan; the moment
+// real picks exist it follows them — the marker is computed from recorded
+// picks only, never from invented numbers.
+export function packageStats(db: any) {
+  const counts: Record<string, number> = {};
+  let total = 0;
+  for (const r of all(db, "SELECT json FROM platform_settings WHERE key LIKE 'warranty_package_pick:%'")) {
+    try { const p = JSON.parse(r.json); if (p?.packageKey) { counts[p.packageKey] = (counts[p.packageKey] ?? 0) + 1; total++; } } catch { /* a malformed row never breaks the marker */ }
+  }
+  let popularKey = 'plan_appliances';
+  let best = 0;
+  for (const p of WARRANTY_PACKAGES) if (p.family === 'partner' && (counts[p.key] ?? 0) > best) { best = counts[p.key]; popularKey = p.key; }
+  return { totalPicks: total, counts, popularKey, basis: total ? 'real picks recorded on Home Records' : 'launch default — the middle paid plan, until real picks exist' };
 }
 
 // ---------------- Guided troubleshooting (Intake's first move) ----------------
@@ -421,14 +494,136 @@ export function mount(app: App) {
       .map((r) => ticketView(c.db, c.auth, home, r, JSON.parse(r.json)));
     const visits = all(c.db, 'SELECT id, json, created_at FROM warranty_visits WHERE home_id = ? ORDER BY created_at', home.id).map((v) => visitView(v, JSON.parse(v.json)));
     const fin = one(c.db, "SELECT json, status FROM warranty_walks WHERE home_id = ? AND kind = 'final_warranty'", home.id);
+    const prog = one(c.db, 'SELECT json FROM warranty_programs WHERE home_id = ? ORDER BY created_at DESC LIMIT 1', home.id);
+    const progData = prog ? JSON.parse(prog.json) : null;
     return {
       homeId: home.id,
       agents: ['Intake', 'Coverage', 'Service Desk'],
       claims, visits,
+      // The homeowner's own coverage card (WarrantyHub's portal coverage
+      // lookup): the program on record, what it covers, and when each
+      // coverage ends. Visible to everyone who can see the home.
+      program: progData ? { name: progData.name, provider: progData.provider, startsOn: progData.startsOn, coverages: (progData.coverages ?? []).map((x: any) => ({ component: x.component, expiresOn: x.expiresOn })) } : null,
+      // The package picker: both families, the partner slot, and the pick.
+      packages: WARRANTY_PACKAGES,
+      partner: WARRANTY_PARTNER,
+      packagePick: packagePick(c.db, home.id),
+      packageStats: packageStats(c.db),
+      // Renewals worklist (builder side): coverage expiries and plan
+      // renewals coming due on this home, off the service calendar.
+      renewals: isBuilder ? serviceCalendar(c.db, home.id, now().slice(0, 10), 12).filter((i: any) => i.kind === 'coverage_expiry' || i.kind === 'plan_renewal') : undefined,
       waitingQueue: isBuilder ? waitingQueue(c.db, home.tenant_id) : undefined,
       finalWalk: fin ? { status: fin.status, ...JSON.parse(fin.json) } : null,
       config: isBuilder ? warrantyConfig(c.db, home.tenant_id) : undefined,
     };
+  });
+
+  // The homeowner picks their annual coverage package. The pick is
+  // recorded on the Home Record; it sells nothing and moves no money.
+  app.post('/homes/:id/warranty-package', 'any', (c) => {
+    requireFields(c.body, ['packageKey']);
+    const { home, isOwner } = homeAccess(c.db, c.auth, c.params[0]);
+    if (!isOwner) throw new HttpError(403, 'The homeowner picks the package on their own home');
+    const pkg = WARRANTY_PACKAGES.find((p) => p.key === c.body.packageKey);
+    if (!pkg) throw new HttpError(400, `Unknown package — one of: ${WARRANTY_PACKAGES.map((p) => p.key).join(', ')}`);
+    if (pkg.family === 'included') throw new HttpError(400, 'The Builder 1-2-10 comes with the home — it is already on the record; there is nothing to pick.');
+    const startsOn = now().slice(0, 10);
+    const pick = { packageKey: pkg.key, packageName: pkg.name, term: pkg.term, startsOn, termEndsOn: addOneYear(startsOn), pickedBy: c.auth.accountId, pickedAt: now(), priceCents: null, priceNote: pkg.priceNote };
+    run(c.db, 'INSERT INTO platform_settings (key, json, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at',
+      `warranty_package_pick:${home.id}`, JSON.stringify(pick), now());
+    appendHomeEvent(c.db, home.id, 'warranty_package_picked', { packageKey: pkg.key, packageName: pkg.name, term: pkg.term, termEndsOn: pick.termEndsOn }, c.auth.accountId, true);
+    return { pick, package: pkg };
+  });
+
+  // ---------- SLA board: every open claim on its clock ----------
+  // ServicePower's SLA monitoring and Zuper's appointment queue, on our
+  // standing rule: the same stage references the stall scan uses, plus the
+  // first-decision response time the desk actually produced, measured
+  // from the records. Nothing here promises a response time — the
+  // emergency promise, when a builder configures one, lives in the
+  // warranty configuration.
+  app.get('/warranty/sla', BUILDER_ROLES, (c) => {
+    const asOf = c.url.searchParams.get('asOf') ?? now().slice(0, 10);
+    const rows: any[] = [];
+    const decisionHours: number[] = [];
+    const tickets = all(c.db, 'SELECT id, home_id, json, status, updated_at FROM warranty_tickets WHERE tenant_id = ?', c.auth.tenantId);
+    for (const r of tickets) {
+      const data = JSON.parse(r.json);
+      if (data.decision?.at && data.createdAt) {
+        const h = (Date.parse(data.decision.at) - Date.parse(data.createdAt)) / 3_600_000;
+        if (Number.isFinite(h) && h >= 0) decisionHours.push(h);
+      }
+      if (!OPEN_STATUSES.includes(r.status)) continue;
+      let ref: string | null = null, what = '';
+      if (r.status === 'open' && !data.decision) { ref = String(data.createdAt ?? r.updated_at).slice(0, 10); what = 'claim waiting for a decision'; }
+      else if (r.status === 'approved') { ref = String(data.decision?.at ?? r.updated_at).slice(0, 10); what = 'approved claim never dispatched'; }
+      else if (r.status === 'dispatched' && !one(c.db, 'SELECT 1 AS x FROM warranty_visits WHERE ticket_id = ?', r.id)) { ref = String(data.dispatch?.at ?? r.updated_at).slice(0, 10); what = 'dispatched claim with no visit booked'; }
+      else if (r.status === 'dispatched') { ref = String(data.dispatch?.at ?? r.updated_at).slice(0, 10); what = 'visit booked — on the chain'; }
+      else if (r.status === 'routed') { ref = String(data.createdAt ?? r.updated_at).slice(0, 10); what = 'claim routed, waiting for a decision'; }
+      if (!ref) continue;
+      const days = daysBetween(ref, asOf);
+      rows.push({ ticketId: r.id, homeId: r.home_id, category: data.category, status: r.status, what, stageDays: days, ageDays: data.createdAt ? daysBetween(String(data.createdAt).slice(0, 10), asOf) : days, level: stallLevel(days) ?? 'on_track' });
+    }
+    rows.sort((a, b) => b.stageDays - a.stageDays);
+    decisionHours.sort((a, b) => a - b);
+    const median = decisionHours.length ? Math.round(decisionHours[Math.floor(decisionHours.length / 2)] * 10) / 10 : null;
+    return { asOf, rows, summary: { open: rows.length, flagged: rows.filter((x) => x.level !== 'on_track').length, decided: decisionHours.length, medianFirstDecisionHours: median },
+      rule: 'Stage clocks on the standing stall rule — 15 days flag · 30 problem · 45 abandoned-risk. First-decision time is measured from the records, never promised here.' };
+  });
+
+  // ---------- The Warranty Agent: learns, predicts, guides ----------
+  // The page's own AI agent (Miguel, Dec 2 2026). Its front door is
+  // Dyrect-style — troubleshoot, answer coverage questions, start a
+  // claim — and those doors already exist on this desk (guided
+  // troubleshooting, the Coverage answer, claim intake). What this
+  // endpoint adds is the agent's READ of the home, read off the records:
+  // repeat-issue patterns on this home, renewal timing inside 90 days,
+  // and maintenance coming due off the service calendar. The learning
+  // loop is the record itself: every claim, visit and pick is a Home
+  // Record event, and the Brain clusters repeat issues across the
+  // builder's homes as proposals only (/brain/warranty-clusters). The
+  // agent guides and predicts; it never decides — Coverage explains and
+  // the builder decides, exactly as everywhere else on this desk. No
+  // invented probabilities: a pattern is stated as the count behind it.
+  app.get('/homes/:id/warranty-agent', 'any', (c) => {
+    const { home } = homeAccess(c.db, c.auth, c.params[0]);
+    const asOf = c.url.searchParams.get('asOf') ?? now().slice(0, 10);
+    const claims = all(c.db, 'SELECT json, status FROM warranty_tickets WHERE home_id = ?', home.id).map((r) => ({ status: r.status, ...JSON.parse(r.json) }));
+    const byCat = new Map<string, number>();
+    for (const cl of claims) byCat.set(cl.category, (byCat.get(cl.category) ?? 0) + 1);
+    const watch = [...byCat.entries()].filter(([, n]) => n >= 2).map(([category, n]) => ({ kind: 'repeat_issue', category, claims: n, note: `${n} claims on this home for the same system — the pattern the Brain also clusters for the builder.` }));
+    const renewalsSoon: any[] = [];
+    const prog = one(c.db, 'SELECT json FROM warranty_programs WHERE home_id = ? ORDER BY created_at DESC LIMIT 1', home.id);
+    if (prog) {
+      const d = JSON.parse(prog.json);
+      for (const cov of d.coverages ?? []) {
+        const days = daysBetween(asOf, cov.expiresOn);
+        if (days >= 0 && days <= 90) renewalsSoon.push({ kind: 'renewal_timing', component: cov.component, expiresOn: cov.expiresOn, daysLeft: days, note: 'Coverage ends inside 90 days — the renewal timing the agent watches.' });
+      }
+    }
+    const maintenanceDue = serviceCalendar(c.db, home.id, asOf, 3).filter((i: any) => i.kind === 'maintenance').slice(0, 5)
+      .map((i: any) => ({ kind: 'maintenance_due', date: i.date, title: i.title, product: i.product }));
+    return { homeId: home.id, asOf,
+      agent: { name: 'Warranty Agent', doors: ['troubleshoot', 'coverage_questions', 'start_a_claim'], decides: 'never — the agent guides and predicts from the record; Coverage explains and the builder decides.' },
+      watch, renewalsSoon, maintenanceDue,
+      learning: 'Every claim, visit and pick on this home is a Home Record event; the Brain clusters repeat issues across the builder’s homes as proposals only. Predictions here are read off those records — no invented probabilities.' };
+  });
+
+  // Skill-matched trades for one claim (Salesforce's skill-based
+  // scheduling, Zuper's best-fit dispatch): the trades whose signed
+  // profiles offer the service this claim's category needs — the same
+  // list module 41's dispatch accepts, so the desk never offers a trade
+  // dispatch would refuse.
+  app.get('/warranty-tickets/:id/trades', 'any', (c) => {
+    const { row, data } = loadTicket(c.db, c.params[0]);
+    const { isBuilder } = homeAccess(c.db, c.auth, row.home_id);
+    if (!isBuilder) throw forbidden();
+    const service = serviceForCategory(data.category);
+    const trades = all(c.db, 'SELECT v.tenant_id, v.json, t.name FROM vendor_profiles v JOIN tenants t ON t.id = v.tenant_id')
+      .map((r) => ({ tenantId: r.tenant_id, name: r.name, ...JSON.parse(r.json) }))
+      .filter((v: any) => v.listed && v.contract && (v.services ?? []).includes(service))
+      .map((v: any) => ({ tenantId: v.tenantId, name: v.name, services: v.services, preferred: true }));
+    return { ticketId: row.id, service, trades };
   });
 
   // ---------- Service Desk: the visit chain ----------

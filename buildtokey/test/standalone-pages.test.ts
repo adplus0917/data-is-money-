@@ -149,6 +149,9 @@ test('Warranty & Service standalone: own route, both doors, the three agents, no
     'href="/app"', 'Login', 'Request service', 'id="request"', 'id="svc"',
     'Intake', 'Coverage', 'Service Desk', 'on my way', 'Year-1 Closeout', 'final warranty walk',
     'href="#desk"', 'href="#never"', 'id="wdApp"', 'Loading the desk', 'What it never does', 'It never dispatches before Coverage',
+    'Home Warranty Management Software', 'Renewals', 'Work order — HVAC system', 'Renewal workflow',
+    'href="#packages"', 'id="packages"', 'Builder 1-2-10', 'Partner administrator to be announced', 'Price to be set — not published',
+    'Talk to Your AI Agent', 'File a claim', 'id="agent"', 'Your Warranty AI Agent', 'Most popular', 'buildtokey-logo.jpg',
     'No service reviews yet', '4211 W Waters Ave']) {
     assert.ok(html.includes(needle), `Warranty & Service standalone is missing: ${needle}`);
   }
@@ -179,13 +182,27 @@ test('Lending standalone: program-led, all sections, honest reviews, no invented
   for (const needle of ['sa-subnav', 'BuildToKey Lending', 'href="#loan-types"', 'Loan Types', 'href="#draws"', 'How draws work', 'Draws follow verified work', 'The final 5% waits for the CO', 'Certificate of Occupancy', 'funding clock', 'Work done first is not drawable', 'Why BuildToKey', 'About', 'Partnerships', 'Reviews', 'Resources',
     'Get Started', 'id="ldForm"', 'href="/app"', 'Login',
     'Ground-Up Construction', 'Fix &amp; Flip', 'Bridge', 'Build-to-Rent', 'DSCR Rental',
-    'opens only after counsel clears the channel design', 'No lender reviews yet']) {
+    'opens only after counsel clears the channel design', 'No lender reviews yet',
+    // The Dec 2 late pass (Miguel, ~11:43–11:55 PM): the real logo in the
+    // corner, the AI-agent door, Kiavi's first question, the agent section,
+    // the lender directory, the working desk, Archwest product tabs.
+    'sa-logo', '/assets/buildtokey-logo.jpg', 'Talk to Your AI Agent',
+    'What kind of real estate investment are you considering?', 'data-intent="bridge_fix_flip"', 'data-intent="new_construction"', 'data-intent="rental_individual"', 'data-intent="not_sure"',
+    'Rental — Individual (1 property, 1 loan)', 'id="fqGo"', 'id="fqProject"',
+    'Your Lending AI Agent', 'Lender directory', 'Truly Investor Capital', 'Draw rules on file', 'Your lender here',
+    'id="lnApp"', 'The desk', 'data-filter="ground_up"', 'data-type="ground_up"', 'Ground-Up Investment Loans',
+    // The Dec 3 merge with Miguel's own landing build: the readiness check,
+    // the channel-off strip under the bar, the waitlist lead form, and the
+    // not-a-lender footer — his landing's strongest pieces, on our hub.
+    'id="readiness"', 'Readiness check', 'data-rd="lot"', 'data-rd="permit"', 'id="rdOut"', 'nothing is scored, and it is not a loan decision',
+    'no lender products are listed and applications are closed',
+    'id="waitlist"', 'id="wlForm"', 'Get on the list', 'ln-foot', 'It is not a lender, does not make loans', 'never holds or moves funds']) {
     assert.ok(html.includes(needle), `Lending standalone is missing: ${needle}`);
   }
   // No invented pricing: the loan-types section quotes no rate or leverage
   // figure (the two mechanism percentages in module 43's own catalog copy —
   // the final-5%-at-CO rule — are mechanics, not pricing).
-  const section = html.split('id="loan-types"')[1]?.split('id="how"')[0] ?? '';
+  const section = html.split('id="loan-types"')[1]?.split('id="get-started"')[0] ?? '';
   assert.ok(section.length > 500, 'loan-types section found');
   const scrubbed = section.replace(/final 5%/gi, '').replace(/5% of/gi, '');
   assert.ok(!/\b\d+(\.\d+)?\s?%/.test(scrubbed), 'no rate or leverage percentages are quoted');
