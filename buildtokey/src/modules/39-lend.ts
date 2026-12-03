@@ -132,6 +132,60 @@ function tierFor(product: any, completed: number) {
   return ok.length ? ok.reduce((a: any, b: any) => (b.minCompletedProjects > a.minCompletedProjects ? b : a)) : null;
 }
 
+
+// ---------- Lending agent: ONE read, shared by the desk route and chat ----------
+// The /lend/agent read, extracted from the route (Dec 3, 2026): the chat
+// never runs a second, weaker read — it explains this one.
+export const LENDING_FIRST_QUESTION = 'What kind of real estate investment are you considering?';
+export function firstQuestionAnswer(): string {
+  const opts = LENDING_INTENTS.map((i) => `${i.label} (routes to ${i.programTypes.length ? i.programTypes.join(', ') : 'an agent walk-through'})`).join('; ');
+  return `The first question is: "${LENDING_FIRST_QUESTION}" Your answers: ${opts}. Answer it on this page and it routes your file to the loan type that fits — recording an answer is not an application and moves no money.`;
+}
+export function lendingAgentRead(db: any, auth: any, projectId: string) {
+  const p = loadProject(db, auth, projectId);
+  const { record, score, missing } = assembleRecord(db, auth, p.id);
+  const intentEv = one(db, "SELECT payload_json, at FROM project_events WHERE project_id = ? AND type = 'lending.intent_recorded' ORDER BY id DESC LIMIT 1", p.id);
+  const rawIntent = intentEv ? JSON.parse(intentEv.payload_json) : null;
+  const intent = rawIntent ? { key: rawIntent.intent, label: rawIntent.label, programTypes: rawIntent.programTypes, at: intentEv.at } : null;
+  const applications = all(db, 'SELECT id, state, created_at FROM lend_applications WHERE project_id = ? ORDER BY created_at', p.id)
+    .map((a) => ({ applicationId: a.id, state: a.state, stall: stallFor(a.created_at) }));
+  const loans = all(db, 'SELECT id, state, json, created_at FROM lend_loans WHERE project_id = ? ORDER BY created_at', p.id).map((r) => {
+    const d = JSON.parse(r.json);
+    const drawn = drawnTotal({ data: d });
+    const verifiedWeighted = Object.entries(d.budget as Record<string, number>).reduce((s, [k, b]) => s + (b * (d.verifiedPct[k] ?? 0)) / 100, 0);
+    const openDraws = all(db, "SELECT id, state, json, created_at FROM lend_draws WHERE loan_id = ? AND state NOT IN ('FUNDED','REJECTED') ORDER BY created_at", r.id)
+      .map((dr) => ({ drawId: dr.id, state: dr.state, amountCents: JSON.parse(dr.json).amountCents ?? null, stall: stallFor(dr.created_at) }));
+    return { loanId: r.id, state: r.state, commitmentCents: d.commitmentCents, drawnCents: drawn,
+      drawnPct: d.holdbackCents > 0 ? Math.round((drawn / d.holdbackCents) * 1000) / 10 : 0,
+      verifiedPct: d.holdbackCents > 0 ? Math.round((verifiedWeighted / d.holdbackCents) * 1000) / 10 : 0,
+      permittedSqFt: d.permittedSqFt ?? null, maturityDate: d.maturityDate, openDraws };
+  });
+  const flags: string[] = [];
+  if (!intent) flags.push('no_intent_recorded: the first question has not been answered on this record yet');
+  for (const a of applications) if (a.stall.level !== 'ok' && !['CLOSED', 'PAID_OFF', 'DECLINED'].includes(a.state)) flags.push(`application_${a.stall.level}:${a.applicationId}`);
+  for (const l of loans) for (const dr of l.openDraws) if (dr.stall.level !== 'ok') flags.push(`draw_${dr.stall.level}:${dr.drawId}`);
+  for (const l of loans) if (l.drawnPct > l.verifiedPct) flags.push(`drawn_ahead_of_verified:${l.loanId}`);
+  return { projectId: p.id, intent, recordScore: score, recordMissing: missing, land: record.land, applications, loans, flags,
+    note: 'The lending agent reads the record and explains it — which loan type the recorded intent points at, what the file still needs, where a draw stands against verified work. It proposes; the lender decides. BuildToKey never lends and never holds funds.' };
+}
+
+// The real read in plain words for the chat: the first question, the
+// recorded intent, the file's completeness and its REAL missing items —
+// never an item the read does not carry.
+export function lendingAgentAnswer(read: any): string {
+  const parts = [firstQuestionAnswer()];
+  if (read.intent) parts.push(`On your file, the first question is already answered: "${read.intent.label}" — routes to ${read.intent.programTypes?.length ? read.intent.programTypes.join(', ') : 'an agent walk-through'}.`);
+  else parts.push('On your file, the first question has not been answered yet — answer it and the file routes to its loan type.');
+  parts.push(`Your file's record score is ${read.recordScore} of 100.`);
+  if (read.recordMissing?.length) parts.push(`Missing from your file: ${read.recordMissing.join('; ')}.`);
+  else parts.push('Nothing is missing from your file — the assembled record is complete.');
+  for (const l of read.loans ?? []) parts.push(`Loan ${l.loanId}: ${l.state}, drawn ${l.drawnPct}% against ${l.verifiedPct}% verified work.`);
+  const otherFlags = (read.flags ?? []).filter((f: string) => !f.startsWith('no_intent_recorded'));
+  if (otherFlags.length) parts.push(`Flags on the file: ${otherFlags.join('; ')}.`);
+  parts.push('BuildToKey never lends and never holds funds — the agent reads the record and explains it; the lender decides.');
+  return parts.join(' ');
+}
+
 export function mount(app: App) {
   // Status answers even (especially) while gated off.
   // channel_enabled is the snake_case alias the /app test-mode shell has read
@@ -813,33 +867,54 @@ export function mount(app: App) {
   });
 
   // ---------- 3. the page's AI agent ----------
-  app.get('/lend/agent/:projectId', 'any', (c) => {
-    const p = loadProject(c.db, c.auth, c.params[0]);
-    const { record, score, missing } = assembleRecord(c.db, c.auth, p.id);
-    const intentEv = one(c.db, "SELECT payload_json, at FROM project_events WHERE project_id = ? AND type = 'lending.intent_recorded' ORDER BY id DESC LIMIT 1", p.id);
-    const rawIntent = intentEv ? JSON.parse(intentEv.payload_json) : null;
-    const intent = rawIntent ? { key: rawIntent.intent, label: rawIntent.label, programTypes: rawIntent.programTypes, at: intentEv.at } : null;
-    const applications = all(c.db, 'SELECT id, state, created_at FROM lend_applications WHERE project_id = ? ORDER BY created_at', p.id)
-      .map((a) => ({ applicationId: a.id, state: a.state, stall: stallFor(a.created_at) }));
-    const loans = all(c.db, 'SELECT id, state, json, created_at FROM lend_loans WHERE project_id = ? ORDER BY created_at', p.id).map((r) => {
-      const d = JSON.parse(r.json);
-      const drawn = drawnTotal({ data: d });
-      const verifiedWeighted = Object.entries(d.budget as Record<string, number>).reduce((s, [k, b]) => s + (b * (d.verifiedPct[k] ?? 0)) / 100, 0);
-      const openDraws = all(c.db, "SELECT id, state, json, created_at FROM lend_draws WHERE loan_id = ? AND state NOT IN ('FUNDED','REJECTED') ORDER BY created_at", r.id)
-        .map((dr) => ({ drawId: dr.id, state: dr.state, amountCents: JSON.parse(dr.json).amountCents ?? null, stall: stallFor(dr.created_at) }));
-      return { loanId: r.id, state: r.state, commitmentCents: d.commitmentCents, drawnCents: drawn,
-        drawnPct: d.holdbackCents > 0 ? Math.round((drawn / d.holdbackCents) * 1000) / 10 : 0,
-        verifiedPct: d.holdbackCents > 0 ? Math.round((verifiedWeighted / d.holdbackCents) * 1000) / 10 : 0,
-        permittedSqFt: d.permittedSqFt ?? null, maturityDate: d.maturityDate, openDraws };
-    });
-    const flags: string[] = [];
-    if (!intent) flags.push('no_intent_recorded: the first question has not been answered on this record yet');
-    for (const a of applications) if (a.stall.level !== 'ok' && !['CLOSED', 'PAID_OFF', 'DECLINED'].includes(a.state)) flags.push(`application_${a.stall.level}:${a.applicationId}`);
-    for (const l of loans) for (const dr of l.openDraws) if (dr.stall.level !== 'ok') flags.push(`draw_${dr.stall.level}:${dr.drawId}`);
-    for (const l of loans) if (l.drawnPct > l.verifiedPct) flags.push(`drawn_ahead_of_verified:${l.loanId}`);
-    return { projectId: p.id, intent, recordScore: score, recordMissing: missing, land: record.land, applications, loans, flags,
-      note: 'The lending agent reads the record and explains it — which loan type the recorded intent points at, what the file still needs, where a draw stands against verified work. It proposes; the lender decides. BuildToKey never lends and never holds funds.' };
+  app.get('/lend/agent/:projectId', 'any', (c) => lendingAgentRead(c.db, c.auth, c.params[0]));
+
+  // ---------- 3b. the Lending chat command (signed-in shell) ----------
+  // The shell's signed-in Lending talk runs on the SAME read as the desk
+  // agent above (lendingAgentRead) — one engine, no copy. Read questions
+  // answer from the real file; joining the waitlist is propose -> confirm:
+  // the command stores a PENDING proposal and writes NO lead; only
+  // POST /lend/agent/proposals/:id/confirm writes the lending lead.
+  app.post('/lend/agent/command', 'any', (c) => {
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).slice(0, 4000);
+    const t = text.toLowerCase();
+    if (/\b(join|get on|sign up for|add me to)\b[^.]*\b(list|waitlist)\b|\bwaitlist\b/.test(t)) {
+      const projectId = c.body.projectId ? String(c.body.projectId) : '';
+      const id = newId('prop');
+      run(c.db, 'INSERT INTO agent_proposals (id, tenant_id, account_id, project_id, json, status, created_at) VALUES (?,?,?,?,?,?,?)',
+        id, c.auth.tenantId, c.auth.accountId, projectId, JSON.stringify({ kind: 'lending_waitlist', program: c.body.program ? String(c.body.program).slice(0, 40) : null }), 'pending', now());
+      return { reply: 'I can put you on the lending list — review, then confirm. Nothing has been sent or saved yet.', proposalId: id, needsConfirmation: true, sent: false };
+    }
+    let projectId = c.body.projectId ? String(c.body.projectId) : '';
+    if (!projectId) {
+      const rows = all(c.db, 'SELECT id FROM projects WHERE tenant_id = ? ORDER BY updated_at DESC LIMIT 2', c.auth.tenantId);
+      if (rows.length === 1) projectId = rows[0].id;
+      else if (!rows.length) return { reply: `${firstQuestionAnswer()} You have no project file on this record yet, so there are no file items to name — start a project and the Lending agent will read its real missing items here.`, sent: false, noFile: true };
+      else return { reply: `${firstQuestionAnswer()} You have more than one project file — name the project and I will read that file's real missing items. Nothing was guessed.`, sent: false, needsProject: true };
+    }
+    const read = lendingAgentRead(c.db, c.auth, projectId);
+    return { reply: lendingAgentAnswer(read), read, sent: false };
   });
+
+  app.post('/lend/agent/proposals/:id/confirm', 'any', (c) => {
+    const pr = need(one(c.db, 'SELECT * FROM agent_proposals WHERE id = ?', c.params[0]), 'Proposal');
+    if (pr.tenant_id !== c.auth.tenantId) throw forbidden();
+    if (pr.status !== 'pending') throw new HttpError(409, `Proposal is ${pr.status}`);
+    const d = JSON.parse(pr.json);
+    if (d.kind !== 'lending_waitlist') throw bad('That proposal is not a lending waitlist join');
+    const acct = one(c.db, 'SELECT name, email FROM accounts WHERE id = ?', c.auth.accountId);
+    const id = newId('lead');
+    run(c.db, 'INSERT INTO leads (id, json, created_at) VALUES (?,?,?)', id, JSON.stringify({
+      source: 'lending', role: (BUILDER_ROLES as string[]).includes(c.auth.role) ? 'builder' : c.auth.role,
+      name: String(c.body.name ?? acct?.name ?? '').slice(0, 120), email: String(c.body.email ?? acct?.email ?? '').toLowerCase().slice(0, 200),
+      company: String(c.body.company ?? '').slice(0, 200), program: d.program ?? null, state: null,
+      note: 'Joined from the Lending agent chat (propose -> confirm).', channelOpen: channelEnabled(),
+    }), now());
+    run(c.db, "UPDATE agent_proposals SET status = 'confirmed' WHERE id = ?", pr.id);
+    return { confirmed: true, sent: true, leadId: id, next: channelEnabled() ? 'The lending team has your note — watch your email.' : 'You are on the list — lending opens after its legal review, and the list hears first.' };
+  });
+
 
   // ---------- the hub thread: talk to the customer through the hub ----------
   const threadAccess = (c: any, projectId: string) => {

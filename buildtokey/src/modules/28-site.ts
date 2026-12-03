@@ -21,7 +21,7 @@ import { lookup } from './01-land.ts';
 import { censusByAddress, layerPolygonsInView, parcelsInView, pickSource, type BBox, type LandIntel, type Layer } from './land-providers/registry.ts';
 import { evaluateForParcel, loadRulePacks, type EvalResult } from './smartland/engine.ts';
 import { LENDER_JOURNEY, LOAN_PROGRAMS, PLATFORM_RULES } from './43-lender-access.ts';
-import { channelEnabled } from './39-lend.ts';
+import { channelEnabled, firstQuestionAnswer } from './39-lend.ts';
 import { BRAIN_EMBLEM_JS } from '../brain-emblem.ts';
 
 export function siteConfig(db: any) {
@@ -353,8 +353,20 @@ async function agent(q){
     return true;
   }catch(_){return false;}
 }
+async function lendAgent(q){
+  const K=key();if(!K)return false;
+  try{
+    const r=await fetch('/api/v1/lend/agent/command',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+K},body:JSON.stringify({text:q})});
+    if(!r.ok)return false;
+    const j=await r.json();
+    if(j.reply)add('bot',j.reply);
+    if(j.proposalId&&j.needsConfirmation){const d=add('bot','This is proposed only — nothing is saved or sent until you confirm it.');const b=document.createElement('button');b.type='button';b.className='brain-chip';b.textContent='Confirm — join the list';b.addEventListener('click',async()=>{b.disabled=true;try{const cr=await fetch('/api/v1/lend/agent/proposals/'+j.proposalId+'/confirm',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key()},body:'{}'});const cj=await cr.json();add('bot',cr.ok?('Confirmed — '+(cj.next||'you are on the list.')):(cj.error||'That proposal could not be confirmed.'));}catch(_){add('bot','Could not confirm just now — try again in a moment.');}});d.appendChild(document.createElement('br'));d.appendChild(b);}
+    return true;
+  }catch(_){return false;}
+}
 form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value.trim();if(!q)return;add('me',q);input.value='';chips.innerHTML='';
   try{
+    if(hubKey==='lending'&&key()){if(await lendAgent(q))return;}
     if((hubKey==='warranty'||hubKey==='homerecord'||hubKey==='build'||hubKey==='design')&&key()){if(await agent(q))return;}
     await guide(q);
   }catch(_){add('bot','I could not answer just now — please try the Contact page.');}});}
@@ -2773,6 +2785,19 @@ export function mount(app: App) {
           if (e instanceof HttpError && e.status === 429) throw e;
           return { answer: 'The parcel check could not reach the records just now — try again in a moment, or use the parcel check on this page.', hub };
         }
+      }
+    }
+    // Lending agent tools (Dec 3, 2026): on the Lending pages, a question
+    // about the first question / which loan fits / what a file still needs
+    // answers from the REAL first question (module 39's LENDING_INTENTS,
+    // the same data GET /lend/first-question serves). Signed out, the
+    // missing-items part is answered honestly: brain-chat is public and
+    // cannot see a file — signed in, the shell routes to
+    // POST /lend/agent/command, which reads the real /lend/agent read.
+    if (hub === 'lending' || page === 'lending') {
+      const q = String(c.body.question ?? '');
+      if (/first question|which loan|loan (type )?fits|what.*missing|missing.*(file|items)|file.*(need|missing)|still need/i.test(q)) {
+        return { answer: `${firstQuestionAnswer()} For your own file's missing items: sign in and ask me here — signed in, I read your real file on the Lending record and name exactly what it still needs. Signed out, I cannot see your file, so I will not guess at its items.`, hub };
       }
     }
     return { answer: brainAnswer(c.body.question, page), hub };
