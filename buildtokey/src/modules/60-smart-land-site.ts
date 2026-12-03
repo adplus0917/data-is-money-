@@ -95,6 +95,13 @@ a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
 @media (max-width:480px){.mark span{display:none}.acts .btn{padding:9px 14px}}
 .notice{background:#fff8ec;border-bottom:1px solid #f1dfbf;color:#6b4a12;font-size:14px}.notice .wrap{padding:10px 24px}
 .hero{padding:64px 0 40px;text-align:center}
+.hero-brand{display:inline-flex;align-items:center;gap:16px;color:var(--ink);margin:0 auto 30px;text-align:left}
+.hero-brand:hover{text-decoration:none}
+.hero-brand img{width:68px;height:68px;border-radius:50%;object-fit:cover;flex:none}
+.hero-brand .hb-wm{display:block;font-size:27px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.hero-brand .hb-key{color:var(--warn)}
+.hero-brand .hb-tag{display:block;font-size:27px;font-weight:700;letter-spacing:-.01em;color:var(--acc);line-height:1.15}
+@media (max-width:480px){.hero-brand{gap:12px}.hero-brand img{width:54px;height:54px}.hero-brand .hb-wm,.hero-brand .hb-tag{font-size:21px}}
 .hero h1{font-size:clamp(32px,4.6vw,50px);line-height:1.12;letter-spacing:-.02em;margin:0 auto 22px;max-width:820px}
 .checks{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 32px;margin:0 0 48px;padding:0;list-style:none;font-size:17px}
 .checks li{display:flex;align-items:center;gap:8px}
@@ -189,6 +196,7 @@ ${priv ? '<div class="notice" role="note"><div class="wrap">Private preview for 
 function overview() {
   const g = (k: string) => ({ Verified: 'v', Source: 's', 'Data only': 'd', 'No source': 'n' } as any)[k];
   return `<div class="hero"><div class="wrap">
+<a class="hero-brand" href="/" aria-label="BuildToKey — back to the homepage"><img src="/assets/buildtokey-logo.jpg" alt="BuildToKey — one circle: Land, Lending, Design, Build and Warranty around the Brain"><span><span class="hb-wm">BuildTo<span class="hb-key">Key</span></span><span class="hb-tag">One transparency platform.</span></span></a>
 <h1>Know what a lot allows before you buy it</h1>
 <ul class="checks"><li>Any U.S. address</li><li>Every answer shows its source</li><li>No source? We say so</li></ul>
 <div class="stage">
