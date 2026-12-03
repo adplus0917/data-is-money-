@@ -709,7 +709,8 @@ if(document.getElementById('slAutoMap'))openMap();
 .ld-note{background:rgba(233,209,147,.16);border:1px solid var(--gold);border-radius:12px;padding:14px 18px;max-width:860px;color:var(--ink)}
 .ld-key{background:rgba(255,255,255,.12);border:1.5px dashed var(--teal);border-radius:12px;padding:14px 18px;font-family:ui-monospace,monospace;font-size:15px;word-break:break-all;max-width:640px}
 .ld-form{display:grid;gap:10px;max-width:520px}.ld-form input{font:16px system-ui;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}</style>`;
-  const lendingStyle = `<style>.ld-hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:22px;align-items:start}
+  const lendingStyle = `<style>.hero{max-width:1480px;margin:0 auto}
+.ld-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
 .ld-notecard{border:1.5px solid var(--gold,#E9D193);border-radius:12px;padding:13px 15px;margin-top:16px;background:rgba(233,209,147,.10);font-weight:550;max-width:560px}
 .ld-fqcard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:14px;box-shadow:0 12px 32px rgba(10,22,33,.25)}
 .ld-fqcard h2{margin:0 0 6px;font-size:22px;color:var(--ink)}
