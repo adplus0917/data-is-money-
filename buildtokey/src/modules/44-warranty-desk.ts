@@ -43,8 +43,11 @@
 
 import { all, one, run } from '../core/db.ts';
 import { App, BUILDER_ROLES, HttpError, forbidden, isBuilder, need, newId, now, requireFields } from '../core/http.ts';
-import { appendHomeEvent, assertTenantHasBlob, observe, putBlob } from '../core/repo.ts';
+import { appendHomeEvent, assertTenantHasBlob, loadCatalog, observe, putBlob, readBlob, tenantSettings } from '../core/repo.ts';
+import { distanceMeters, readPhotoStamp } from '../core/exif.ts';
+import { DEFAULT_RADIUS_M } from './23-proof.ts';
 import { sendEmail, sendSms } from '../core/notify.ts';
+import { emit } from '../core/events.ts';
 import { homeAccess } from './19-home-record.ts';
 import { SERVICE_ROYALTY_BPS, SERVICE_TEMPLATES, serviceCalendar, serviceForCategory } from './41-warranty-service.ts';
 import { K } from './20-brain.ts';
@@ -59,6 +62,8 @@ export interface WarrantyConfig {
   manufacturerFiling: 'handoff' | 'file_for_homeowner';
   peerCostVisibleToHomeowner: boolean;
   extendedCoverageOffers: boolean;
+  /** Warranty stall ladder in days: flag, problem, abandoned-risk. One setting, read by the scan and the Brain. */
+  stallDays: [number, number, number];
 }
 
 export const WARRANTY_CONFIG_DEFAULTS: WarrantyConfig = {
@@ -69,6 +74,7 @@ export const WARRANTY_CONFIG_DEFAULTS: WarrantyConfig = {
   manufacturerFiling: 'handoff',
   peerCostVisibleToHomeowner: false,
   extendedCoverageOffers: false,
+  stallDays: [15, 30, 45],
 };
 
 export function warrantyConfig(db: any, tenantId: string): WarrantyConfig {
@@ -76,6 +82,12 @@ export function warrantyConfig(db: any, tenantId: string): WarrantyConfig {
   if (!row) return structuredClone(WARRANTY_CONFIG_DEFAULTS);
   const saved = JSON.parse(row.json);
   return { ...structuredClone(WARRANTY_CONFIG_DEFAULTS), ...saved, emergency: { ...WARRANTY_CONFIG_DEFAULTS.emergency, ...(saved.emergency ?? {}) } };
+}
+
+function validStallDays(v: any[]): [number, number, number] {
+  const n = v.map(Number);
+  if (n.length !== 3 || !n.every((x) => Number.isInteger(x) && x > 0) || !(n[0] < n[1] && n[1] < n[2])) throw new HttpError(400, 'stallDays: three rising whole days, e.g. [15, 30, 45]');
+  return [n[0], n[1], n[2]];
 }
 
 function saveWarrantyConfig(db: any, tenantId: string, cfg: WarrantyConfig) {
@@ -144,16 +156,23 @@ export function packagePick(db: any, homeId: string) {
 // page's AI agent. At launch it sits on the middle paid plan; the moment
 // real picks exist it follows them — the marker is computed from recorded
 // picks only, never from invented numbers.
+/** Picks needed before any plan is called MOST POPULAR. Below it, no plan is called popular. */
+export const POPULAR_MIN_PICKS = 5;
 export function packageStats(db: any) {
   const counts: Record<string, number> = {};
   let total = 0;
   for (const r of all(db, "SELECT json FROM platform_settings WHERE key LIKE 'warranty_package_pick:%'")) {
     try { const p = JSON.parse(r.json); if (p?.packageKey) { counts[p.packageKey] = (counts[p.packageKey] ?? 0) + 1; total++; } } catch { /* a malformed row never breaks the marker */ }
   }
-  let popularKey = 'plan_appliances';
-  let best = 0;
-  for (const p of WARRANTY_PACKAGES) if (p.family === 'partner' && (counts[p.key] ?? 0) > best) { best = counts[p.key]; popularKey = p.key; }
-  return { totalPicks: total, counts, popularKey, basis: total ? 'real picks recorded on Home Records' : 'launch default — the middle paid plan, until real picks exist' };
+  // "Most popular" is a claim to the homeowner, so it must be true: it is shown only once enough real
+  // picks exist, on the plan that leads them outright. No launch default, no tie-break by us.
+  let popularKey: string | null = null;
+  if (total >= POPULAR_MIN_PICKS) {
+    const ranked = WARRANTY_PACKAGES.filter((p) => p.family === 'partner').map((p) => [p.key, counts[p.key] ?? 0] as const).sort((x, y) => y[1] - x[1]);
+    if (ranked[0][1] > 0 && ranked[0][1] > (ranked[1]?.[1] ?? 0)) popularKey = ranked[0][0];
+  }
+  return { totalPicks: total, counts, popularKey, minPicks: POPULAR_MIN_PICKS,
+    basis: popularKey ? 'real picks recorded on Home Records' : `not shown — fewer than ${POPULAR_MIN_PICKS} real picks, or no clear leader` };
 }
 
 // ---------------- Guided troubleshooting (Intake's first move) ----------------
@@ -241,12 +260,18 @@ function manufacturerFor(db: any, homeId: string, data: any) {
 // Peer-cost band: what dispatched repairs in this category have actually cost
 // on the platform (the dispatch amounts module 41 recorded). Fewer than 3
 // samples is not a band. Amounts only — no home, no builder, no names.
-function peerBand(db: any, category: string) {
-  const rows = all(db, `SELECT CAST(json_extract(json,'$.dispatch.payment.amountCents') AS INTEGER) AS amt FROM warranty_tickets
+function peerBand(db: any, category: string, tenantId: string) {
+  const rows = all(db, `SELECT tenant_id, CAST(json_extract(json,'$.dispatch.payment.amountCents') AS INTEGER) AS amt FROM warranty_tickets
     WHERE json_extract(json,'$.category') = ? AND json_extract(json,'$.dispatch.payment.amountCents') IS NOT NULL`, category)
-    .map((r) => Number(r.amt)).filter((n) => n > 0).sort((a, b) => a - b);
-  if (rows.length < 3) return null;
-  return { samples: rows.length, lowCents: rows[0], medianCents: rows[Math.floor(rows.length / 2)], highCents: rows[rows.length - 1], basis: 'Amounts from dispatched claims in this category across the platform. A band, never a quote.' };
+    .map((r) => ({ t: r.tenant_id as string, amt: Number(r.amt) })).filter((r) => r.amt > 0);
+  // Another builder's prices never leak: the platform band needs samples from at least K builders;
+  // otherwise only this builder's own dispatches make the band.
+  const builders = new Set(rows.map((r) => r.t)).size;
+  const platform = builders >= K;
+  const use = (platform ? rows : rows.filter((r) => r.t === tenantId)).map((r) => r.amt).sort((a, b) => a - b);
+  if (use.length < 3) return null;
+  return { samples: use.length, scope: platform ? `platform (${builders} builders)` : 'your own dispatches', lowCents: use[0], medianCents: use[Math.floor(use.length / 2)], highCents: use[use.length - 1],
+    basis: platform ? 'Amounts from dispatched claims in this category across the platform. A band, never a quote.' : 'Amounts from your own dispatched claims in this category. A band, never a quote.' };
 }
 
 // ---------------- Coverage: the explained recommendation ----------------
@@ -260,7 +285,7 @@ export function evaluateCoverage(db: any, home: any, data: any, asOf: string) {
     .map((r) => ({ id: r.id, status: r.status, data: JSON.parse(r.json) }))
     .find((t) => t.data.category === data.category && OPEN_STATUSES.includes(t.status));
   const suspect = suspectRow ? { ticketId: suspectRow.id, status: suspectRow.status, note: 'Another claim for this same system is still open on this home — a person confirms this is a new problem, not the same one twice.' } : null;
-  const band = peerBand(db, data.category);
+  const band = peerBand(db, data.category, home.tenant_id);
 
   let verdict: 'approve' | 'deny' | 'needs_look';
   let coverageVerdict: 'covered' | 'not_covered' | 'needs_look';
@@ -365,6 +390,35 @@ function createVisit(db: any, home: any, ticketId: string, vendorTenantId: strin
   return { id, ticketId, homeId: home.id, ...data };
 }
 
+function assertWindow(db: any, vendorTenantId: string, start: string, end: string, exceptVisitId = '') {
+  const s0 = Date.parse(start), e0 = Date.parse(end);
+  if (Number.isNaN(s0) || Number.isNaN(e0)) throw new HttpError(400, 'windowStart and windowEnd are date-times, e.g. 2026-12-10T09:00');
+  if (e0 <= s0) throw new HttpError(400, 'windowEnd must be after windowStart');
+  const clash = all(db, `SELECT id, json FROM warranty_visits WHERE status IN ('booked','in_progress') AND id <> ?`, exceptVisitId)
+    .map((r) => ({ id: r.id, ...JSON.parse(r.json) }))
+    .find((v) => v.vendorTenantId === vendorTenantId && Date.parse(v.windowStart) < e0 && Date.parse(v.windowEnd) > s0);
+  if (clash) throw new HttpError(409, `The trade is already booked in that window (visit ${clash.id})`);
+}
+
+// Completion evidence is GPS-locked to the home's lot, like every other proof on the platform:
+// at least one photo whose own GPS sits inside the lot radius. A file without a position, or taken
+// elsewhere, is kept on the visit but does not count.
+export function lockEvidence(db: any, blobDir: string, home: any, shas: string[]) {
+  const parcel: any = home.parcel_id ? loadCatalog(db, home.tenant_id, [home.parcel_id]).parcels.get(home.parcel_id) : null;
+  const centroid = parcel?.centroid ?? null;
+  const radiusM = Number(tenantSettings(db, home.tenant_id).photoLock?.radiusM ?? DEFAULT_RADIUS_M);
+  const items = shas.map((sha) => {
+    let stamp: any = { lat: null, lon: null, capturedAt: null };
+    try { stamp = readPhotoStamp(readBlob(blobDir, sha)); } catch { /* not a readable photo */ }
+    if (stamp.lat === null || stamp.lon === null) return { sha256: sha, locked: false, reason: 'no GPS position in the file' };
+    if (!centroid) return { sha256: sha, locked: false, reason: 'this lot has no map position yet' };
+    const distanceM = Math.round(distanceMeters({ lat: stamp.lat, lon: stamp.lon }, centroid));
+    return distanceM <= radiusM ? { sha256: sha, locked: true, distanceM, capturedAt: stamp.capturedAt }
+      : { sha256: sha, locked: false, distanceM, reason: `taken ${distanceM} m from this lot (limit ${radiusM} m)` };
+  });
+  return { items, radiusM, lockedCount: items.filter((x) => x.locked).length, lotHasPosition: !!centroid };
+}
+
 function visitView(row: any, data: any) { return { id: row.id, homeId: row.home_id, ticketId: row.ticket_id, createdAt: row.created_at, ...data }; }
 
 // Who may move a visit: the builder of the home's tenant, the visit's own
@@ -396,7 +450,97 @@ export function waitingQueue(db: any, tenantId: string) {
 }
 
 const daysBetween = (a: string, b: string) => Math.floor((Date.parse(b) - Date.parse(a)) / 86_400_000);
-const stallLevel = (days: number) => days >= 45 ? 'abandoned_risk' : days >= 30 ? 'problem' : days >= 15 ? 'flag' : null;
+const LIVE_VISIT = ['booked', 'in_progress', 'awaiting_verification', 'verified', 'closed'];
+/** Where a claim stands on its clock: the reference date and what it is waiting for. One rule for
+ * the stall scan and the SLA board, so the two can never disagree. A cancelled visit does not count. */
+export function claimStage(db: any, r: any, data: any): { ref: string | null; what: string; onChain: boolean } {
+  const d10 = (x: any) => String(x ?? r.updated_at).slice(0, 10);
+  if ((r.status === 'open' || r.status === 'routed') && !data.decision) return { ref: d10(data.createdAt), what: r.status === 'routed' ? 'claim routed, waiting for a decision' : 'claim waiting for a decision', onChain: false };
+  if (r.status === 'approved') return { ref: d10(data.decision?.at), what: 'approved claim never dispatched', onChain: false };
+  if (r.status === 'dispatched') {
+    const live = one(db, `SELECT 1 FROM warranty_visits WHERE ticket_id = ? AND status IN (${LIVE_VISIT.map(() => '?').join(',')})`, r.id, ...LIVE_VISIT);
+    if (!live) return { ref: d10(data.rebookFirst?.since ?? data.dispatch?.at), what: data.rebookFirst ? 'visit cancelled, waiting to be rebooked' : 'dispatched claim with no visit booked', onChain: false };
+    return { ref: d10(data.dispatch?.at), what: 'visit booked — on the chain', onChain: true };
+  }
+  return { ref: null, what: '', onChain: false };
+}
+
+const stallLevel = (days: number, l: [number, number, number]) => days >= l[2] ? 'abandoned_risk' : days >= l[1] ? 'problem' : days >= l[0] ? 'flag' : null;
+
+/** The warranty stall scan for one builder: claims and visits whose chain stopped moving, on the
+ * builder's ladder, plus emergency claims that missed the promised response time. `write` records
+ * new flags on the claim/visit and the Home Record (the event log hears it); a read never writes. */
+/** Coverage-ending notices: each coverage on a builder's homes that ends inside 90 days gets a notice
+ * to the homeowner at 90 days and again at 30, once each. `write` sends them (a Home Record event and an
+ * inbox notice); a read only lists what is due. The Brain's stall watcher reads this and tells the
+ * builder notices are due -- it never sends them itself. */
+export function coverageEndingNotices(db: any, tenantId: string, asOf: string, actor: string, write: boolean) {
+  const due: any[] = [];
+  for (const r of all(db, 'SELECT p.id, p.home_id, p.json, h.project_id FROM warranty_programs p JOIN home_records h ON h.id = p.home_id WHERE p.tenant_id = ?', tenantId)) {
+    const d = JSON.parse(r.json);
+    let changed = false;
+    for (const cov of d.coverages ?? []) {
+      const days = daysBetween(asOf, cov.expiresOn);
+      if (days < 0 || days > 90) continue;
+      const mark = days <= 30 ? 30 : 90;
+      const key = `${cov.component}|${mark}`;
+      if (d.notices?.[key]) continue;
+      const item = { homeId: r.home_id, programId: r.id, component: cov.component, expiresOn: cov.expiresOn, daysLeft: days, mark };
+      due.push(item);
+      if (!write) continue;
+      (d.notices ??= {})[key] = now(); changed = true;
+      appendHomeEvent(db, r.home_id, 'coverage_ending_notice', item, actor, true);
+      emit(db, r.project_id ?? `home:${r.home_id}`, 'warranty.coverage_ending', item, actor, 'warranty');
+    }
+    if (changed) run(db, 'UPDATE warranty_programs SET json = ? WHERE id = ?', JSON.stringify(d), r.id);
+  }
+  return { asOf, due, sent: write, rule: 'Each coverage ending inside 90 days: one notice at 90 days, one at 30. Notices only — the coverage terms never change here.' };
+}
+
+export function scanWarrantyStalls(db: any, tenantId: string, asOf: string, actor: string, write: boolean) {
+  const cfg = warrantyConfig(db, tenantId);
+  const L = cfg.stallDays;
+  const flags: any[] = [];
+  const mark = (table: 'warranty_tickets' | 'warranty_visits', id: string, homeId: string, data: any, level: string, days: number, what: string, extra: Record<string, unknown>) => {
+    if (!write || data.stall?.level === level) return;
+    data.stall = { level, days, at: now() };
+    run(db, `UPDATE ${table} SET json = ? WHERE id = ?`, JSON.stringify(data), id);
+    appendHomeEvent(db, homeId, 'stall_flag', { ...extra, what, days, level }, actor, false);
+  };
+  for (const r of all(db, 'SELECT id, home_id, json, status, updated_at FROM warranty_tickets WHERE tenant_id = ?', tenantId)) {
+    const data = JSON.parse(r.json);
+    const st = claimStage(db, r, data);
+    const ref = st.onChain ? null : st.ref, what = st.what;
+    if (ref) {
+      const days = daysBetween(ref, asOf), level = stallLevel(days, L);
+      if (level) { flags.push({ kind: 'claim', ticketId: r.id, homeId: r.home_id, what, days, level }); mark('warranty_tickets', r.id, r.home_id, data, level, days, what, { ticketId: r.id }); }
+    }
+    // Emergency promise: no visit booked inside the builder's stated response time.
+    const hrs = data.emergency?.flagged ? Number(data.emergency.responseHours) : NaN;
+    if (Number.isFinite(hrs) && ['open', 'approved', 'dispatched'].includes(r.status)) {
+      const first = one(db, 'SELECT MIN(created_at) AS t FROM warranty_visits WHERE ticket_id = ?', r.id)?.t ?? null;
+      const deadline = Date.parse(data.createdAt ?? r.updated_at) + hrs * 3600e3;
+      const late = first ? Date.parse(first) > deadline : Date.parse(asOf.length === 10 ? asOf + 'T23:59:59Z' : asOf) > deadline;
+      if (late) {
+        const what = `emergency claim: no visit booked within the promised ${hrs} hours`;
+        flags.push({ kind: 'emergency', ticketId: r.id, homeId: r.home_id, what, level: 'emergency_late' });
+        if (write && !data.emergency.lateFlaggedAt) { data.emergency.lateFlaggedAt = now(); run(db, 'UPDATE warranty_tickets SET json = ? WHERE id = ?', JSON.stringify(data), r.id); appendHomeEvent(db, r.home_id, 'stall_flag', { ticketId: r.id, what, level: 'emergency_late' }, actor, false); }
+      }
+    }
+  }
+  for (const v of all(db, 'SELECT id, home_id, ticket_id, json, status, updated_at FROM warranty_visits WHERE tenant_id = ?', tenantId)) {
+    const data = JSON.parse(v.json);
+    let ref: string | null = null, what = '';
+    if (data.status === 'booked' && data.windowEnd) { ref = String(data.windowEnd).slice(0, 10); what = 'visit window passed and the chain never moved'; }
+    else if (data.status === 'awaiting_verification') { ref = (data.steps?.completed?.at ?? v.updated_at).slice(0, 10); what = 'work completed, homeowner verification outstanding'; }
+    if (!ref) continue;
+    const days = daysBetween(ref, asOf), level = stallLevel(days, L);
+    if (!level) continue;
+    flags.push({ kind: 'visit', visitId: v.id, ticketId: v.ticket_id, homeId: v.home_id, what, days, level });
+    mark('warranty_visits', v.id, v.home_id, data, level, days, what, { visitId: v.id, ticketId: v.ticket_id });
+  }
+  return { asOf, flags, ladder: L, wrote: write, rule: `${L[0]} days flag · ${L[1]} days problem · ${L[2]} days abandoned-risk — the builder's warranty ladder (configurable).` };
+}
 
 export function mount(app: App) {
   // ---------- Configuration ----------
@@ -416,6 +560,7 @@ export function mount(app: App) {
       manufacturerFiling: b.manufacturerFiling === 'file_for_homeowner' ? 'file_for_homeowner' : b.manufacturerFiling === 'handoff' ? 'handoff' : cur.manufacturerFiling,
       peerCostVisibleToHomeowner: typeof b.peerCostVisibleToHomeowner === 'boolean' ? b.peerCostVisibleToHomeowner : cur.peerCostVisibleToHomeowner,
       extendedCoverageOffers: typeof b.extendedCoverageOffers === 'boolean' ? b.extendedCoverageOffers : cur.extendedCoverageOffers,
+      stallDays: Array.isArray(b.stallDays) ? validStallDays(b.stallDays) : cur.stallDays,
     };
     saveWarrantyConfig(c.db, c.auth.tenantId, cfg);
     return { config: cfg, note: 'Configuration only — defaults keep every decision with the builder.' };
@@ -527,11 +672,16 @@ export function mount(app: App) {
     const pkg = WARRANTY_PACKAGES.find((p) => p.key === c.body.packageKey);
     if (!pkg) throw new HttpError(400, `Unknown package — one of: ${WARRANTY_PACKAGES.map((p) => p.key).join(', ')}`);
     if (pkg.family === 'included') throw new HttpError(400, 'The Builder 1-2-10 comes with the home — it is already on the record; there is nothing to pick.');
-    const startsOn = now().slice(0, 10);
-    const pick = { packageKey: pkg.key, packageName: pkg.name, term: pkg.term, startsOn, termEndsOn: addOneYear(startsOn), pickedBy: c.auth.accountId, pickedAt: now(), priceCents: null, priceNote: pkg.priceNote };
+    // No partner is signed, so nothing can be bought: the pick records INTEREST only -- no start date,
+    // no term end, never counted as coverage. Once a partner is set, a pick records the plan chosen;
+    // the purchase and its term still complete with the partner.
+    const partnerSigned = !!WARRANTY_PARTNER.name;
+    const pick = { packageKey: pkg.key, packageName: pkg.name, term: pkg.term, status: partnerSigned ? 'chosen' : 'interest',
+      coverageActive: false, startsOn: null, termEndsOn: null, pickedBy: c.auth.accountId, pickedAt: now(), priceCents: null, priceNote: pkg.priceNote,
+      note: partnerSigned ? `Chosen. The plan starts when the purchase completes with ${WARRANTY_PARTNER.name}.` : 'Interest recorded. These plans are not on sale yet — you are not covered by this plan, and nothing was charged.' };
     run(c.db, 'INSERT INTO platform_settings (key, json, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at',
       `warranty_package_pick:${home.id}`, JSON.stringify(pick), now());
-    appendHomeEvent(c.db, home.id, 'warranty_package_picked', { packageKey: pkg.key, packageName: pkg.name, term: pkg.term, termEndsOn: pick.termEndsOn }, c.auth.accountId, true);
+    appendHomeEvent(c.db, home.id, 'warranty_package_picked', { packageKey: pkg.key, packageName: pkg.name, term: pkg.term, status: pick.status, coverageActive: false }, c.auth.accountId, true);
     return { pick, package: pkg };
   });
 
@@ -544,6 +694,7 @@ export function mount(app: App) {
   // warranty configuration.
   app.get('/warranty/sla', BUILDER_ROLES, (c) => {
     const asOf = c.url.searchParams.get('asOf') ?? now().slice(0, 10);
+    const ladder = warrantyConfig(c.db, c.auth.tenantId).stallDays;
     const rows: any[] = [];
     const decisionHours: number[] = [];
     const tickets = all(c.db, 'SELECT id, home_id, json, status, updated_at FROM warranty_tickets WHERE tenant_id = ?', c.auth.tenantId);
@@ -554,21 +705,20 @@ export function mount(app: App) {
         if (Number.isFinite(h) && h >= 0) decisionHours.push(h);
       }
       if (!OPEN_STATUSES.includes(r.status)) continue;
-      let ref: string | null = null, what = '';
-      if (r.status === 'open' && !data.decision) { ref = String(data.createdAt ?? r.updated_at).slice(0, 10); what = 'claim waiting for a decision'; }
-      else if (r.status === 'approved') { ref = String(data.decision?.at ?? r.updated_at).slice(0, 10); what = 'approved claim never dispatched'; }
-      else if (r.status === 'dispatched' && !one(c.db, 'SELECT 1 AS x FROM warranty_visits WHERE ticket_id = ?', r.id)) { ref = String(data.dispatch?.at ?? r.updated_at).slice(0, 10); what = 'dispatched claim with no visit booked'; }
-      else if (r.status === 'dispatched') { ref = String(data.dispatch?.at ?? r.updated_at).slice(0, 10); what = 'visit booked — on the chain'; }
-      else if (r.status === 'routed') { ref = String(data.createdAt ?? r.updated_at).slice(0, 10); what = 'claim routed, waiting for a decision'; }
-      if (!ref) continue;
-      const days = daysBetween(ref, asOf);
-      rows.push({ ticketId: r.id, homeId: r.home_id, category: data.category, status: r.status, what, stageDays: days, ageDays: data.createdAt ? daysBetween(String(data.createdAt).slice(0, 10), asOf) : days, level: stallLevel(days) ?? 'on_track' });
+      const st = claimStage(c.db, r, data);
+      if (!st.ref) continue;
+      const days = daysBetween(st.ref, asOf);
+      // A claim whose visit is on the chain is timed by the visit (the stall scan flags a visit
+      // that stops moving); the claim itself is on track.
+      const level = st.onChain ? 'on_track' : stallLevel(days, ladder) ?? 'on_track';
+      rows.push({ ticketId: r.id, homeId: r.home_id, category: data.category, status: r.status, what: st.what, stageDays: days, ageDays: data.createdAt ? daysBetween(String(data.createdAt).slice(0, 10), asOf) : days, level });
     }
     rows.sort((a, b) => b.stageDays - a.stageDays);
     decisionHours.sort((a, b) => a - b);
-    const median = decisionHours.length ? Math.round(decisionHours[Math.floor(decisionHours.length / 2)] * 10) / 10 : null;
+    const n = decisionHours.length, mid = Math.floor(n / 2);
+    const median = n ? Math.round((n % 2 ? decisionHours[mid] : (decisionHours[mid - 1] + decisionHours[mid]) / 2) * 10) / 10 : null;
     return { asOf, rows, summary: { open: rows.length, flagged: rows.filter((x) => x.level !== 'on_track').length, decided: decisionHours.length, medianFirstDecisionHours: median },
-      rule: 'Stage clocks on the standing stall rule — 15 days flag · 30 problem · 45 abandoned-risk. First-decision time is measured from the records, never promised here.' };
+      ladder, rule: `Stage clocks on the builder's warranty ladder — ${ladder[0]} days flag · ${ladder[1]} problem · ${ladder[2]} abandoned-risk. First-decision time is measured from the records, never promised here.` };
   });
 
   // ---------- The Warranty Agent: learns, predicts, guides ----------
@@ -622,7 +772,7 @@ export function mount(app: App) {
     const trades = all(c.db, 'SELECT v.tenant_id, v.json, t.name FROM vendor_profiles v JOIN tenants t ON t.id = v.tenant_id')
       .map((r) => ({ tenantId: r.tenant_id, name: r.name, ...JSON.parse(r.json) }))
       .filter((v: any) => v.listed && v.contract && (v.services ?? []).includes(service))
-      .map((v: any) => ({ tenantId: v.tenantId, name: v.name, services: v.services, preferred: true }));
+      .map((v: any) => ({ tenantId: v.tenantId, name: v.name, services: v.services, dispatched: v.tenantId === data.dispatch?.vendorTenantId }));
     return { ticketId: row.id, service, trades };
   });
 
@@ -633,8 +783,12 @@ export function mount(app: App) {
     const { home, isBuilder } = homeAccess(c.db, c.auth, row.home_id);
     if (!isBuilder) throw forbidden();
     if (row.status !== 'dispatched') throw new HttpError(409, 'Book a visit on a dispatched claim — dispatch names the trade first');
-    const vendorTenantId = String(c.body.vendorTenantId ?? data.dispatch?.vendorTenantId ?? '');
+    const vendorTenantId = String(data.dispatch?.vendorTenantId ?? '');
     if (!vendorTenantId) throw new HttpError(400, 'No vendor on the dispatch to book');
+    // The visit goes to the trade the claim was dispatched to (skill-checked and contracted there).
+    // A different trade means a new dispatch, not a quiet swap on the visit.
+    if (c.body.vendorTenantId && String(c.body.vendorTenantId) !== vendorTenantId) throw new HttpError(409, 'That trade is not the one this claim was dispatched to — dispatch it again to change trades');
+    assertWindow(c.db, vendorTenantId, String(c.body.windowStart), String(c.body.windowEnd));
     const visit = createVisit(c.db, home, row.id, vendorTenantId, String(c.body.windowStart), String(c.body.windowEnd));
     if (data.rebookFirst) { delete data.rebookFirst; saveTicket(c.db, row, data); }
     appendHomeEvent(c.db, home.id, 'dispatch_assigned', { ticketId: row.id, visitId: visit.id, vendorTenantId, windowStart: visit.windowStart, windowEnd: visit.windowEnd }, c.auth.accountId, true);
@@ -692,10 +846,14 @@ export function mount(app: App) {
     if (!isBuilder && !isVendor) throw forbidden();
     if (!['booked', 'in_progress'].includes(data.status)) throw new HttpError(409, `Only a booked or working visit completes — this one is ${data.status}`);
     const evidence = Array.isArray(c.body?.evidenceSha256) ? c.body.evidenceSha256.slice(0, 12).map((s: any) => { const sha = String(s); assertTenantHasBlob(c.db, c.auth.tenantId, sha); return sha; }) : [];
+    const lock = lockEvidence(c.db, c.blobDir, home, evidence);
+    if (!lock.lockedCount) throw new HttpError(409, lock.lotHasPosition
+      ? `Completion needs at least one photo taken at the home (GPS within ${lock.radiusM} m of the lot): ${lock.items.map((x) => x.reason).filter(Boolean).join('; ') || 'no photo sent'}`
+      : 'This lot has no map position yet, so completion photos cannot be checked — import the parcel from a county source first');
     data.status = 'awaiting_verification';
-    data.steps.completed = { at: now(), by: c.auth.accountId, evidenceSha256: evidence, note: c.body?.note ? String(c.body.note).slice(0, 500) : null };
+    data.steps.completed = { at: now(), by: c.auth.accountId, evidenceSha256: evidence, evidence: lock.items, note: c.body?.note ? String(c.body.note).slice(0, 500) : null };
     saveVisit(c.db, row, data);
-    appendHomeEvent(c.db, home.id, 'visit_completed', { visitId: row.id, ticketId: row.ticket_id, evidence: evidence.length }, c.auth.accountId, true);
+    appendHomeEvent(c.db, home.id, 'visit_completed', { visitId: row.id, ticketId: row.ticket_id, evidence: evidence.length, lockedToLot: lock.lockedCount }, c.auth.accountId, true);
     return visitView(row, data);
   });
 
@@ -715,6 +873,23 @@ export function mount(app: App) {
       saveTicket(c.db, t.row, t.data, 'completed');
       appendHomeEvent(c.db, home.id, 'warranty_completed', { ticketId: t.row.id, via: 'visit_chain' }, c.auth.accountId, true);
     }
+    return visitView(row, data);
+  });
+
+  // Not fixed: the homeowner says so instead of verifying. The visit is marked disputed, the claim
+  // stays open and goes to the HEAD of the waiting queue for a return visit, and the builder is told.
+  app.post('/warranty-visits/:id/dispute', 'any', (c) => {
+    requireFields(c.body, ['reason']);
+    const { row, data } = loadVisit(c.db, c.params[0]);
+    const { home, isOwner } = visitAccess(c, row);
+    if (!isOwner) throw forbidden();
+    if (data.status !== 'awaiting_verification') throw new HttpError(409, `A dispute follows completed work — this visit is ${data.status}`);
+    data.status = 'disputed';
+    data.steps.disputed = { at: now(), by: c.auth.accountId, reason: String(c.body.reason).slice(0, 500) };
+    saveVisit(c.db, row, data);
+    const t = loadTicket(c.db, row.ticket_id);
+    if (t.row.status === 'dispatched') { t.data.rebookFirst = { since: now(), fromVisitId: row.id, why: 'disputed' }; saveTicket(c.db, t.row, t.data); }
+    appendHomeEvent(c.db, home.id, 'visit_disputed', { visitId: row.id, ticketId: row.ticket_id, reason: data.steps.disputed.reason }, c.auth.accountId, true);
     return visitView(row, data);
   });
 
@@ -738,12 +913,14 @@ export function mount(app: App) {
   // next waiting claim.
   app.post('/warranty-visits/:id/cancel', 'any', (c) => {
     const { row, data } = loadVisit(c.db, c.params[0]);
-    const { home, isOwner, isBuilder } = visitAccess(c, row);
-    if (!isOwner && !isBuilder) throw forbidden();
-    if (!['booked', 'in_progress', 'awaiting_verification'].includes(data.status)) throw new HttpError(409, `A ${data.status} visit cannot be cancelled`);
+    const { home, isOwner, isBuilder, isVendor } = visitAccess(c, row);
+    if (!isOwner && !isBuilder && !isVendor) throw forbidden();
+    if (data.status === 'awaiting_verification') throw new HttpError(409, 'The work is done — the homeowner verifies it or disputes it; it is not cancelled');
+    if (!['booked', 'in_progress'].includes(data.status)) throw new HttpError(409, `A ${data.status} visit cannot be cancelled`);
+    const wasBooked = data.status === 'booked';
     const reason = c.body?.reason ? String(c.body.reason).slice(0, 300) : 'No reason given';
     data.status = 'cancelled';
-    data.cancelled = { reason, at: now(), by: c.auth.accountId };
+    data.cancelled = { reason, at: now(), by: c.auth.accountId, side: isVendor ? 'trade' : isOwner ? 'homeowner' : 'builder' };
     saveVisit(c.db, row, data);
     appendHomeEvent(c.db, home.id, 'visit_cancelled', { visitId: row.id, ticketId: row.ticket_id, reason }, c.auth.accountId, true);
 
@@ -751,6 +928,7 @@ export function mount(app: App) {
     let rebooked: any = null;
     if (t.row.status === 'dispatched') {
       if (c.body?.rebookWindow?.start && c.body?.rebookWindow?.end) {
+        assertWindow(c.db, data.vendorTenantId, String(c.body.rebookWindow.start), String(c.body.rebookWindow.end));
         rebooked = createVisit(c.db, home, t.row.id, data.vendorTenantId, String(c.body.rebookWindow.start), String(c.body.rebookWindow.end), { rebookedFromVisitId: row.id });
         appendHomeEvent(c.db, home.id, 'visit_rebooked', { ticketId: t.row.id, fromVisitId: row.id, visitId: rebooked.id, windowStart: rebooked.windowStart }, c.auth.accountId, true);
       } else {
@@ -760,12 +938,16 @@ export function mount(app: App) {
       }
     }
 
+    // The freed slot is the TRADE's time: it backfills only when the trade is still coming (the
+    // homeowner or builder cancelled), only for a booked visit that has not started, and only to
+    // the next waiting claim dispatched to that same trade.
     let backfilled: any = null;
-    const next = waitingQueue(c.db, home.tenant_id).find((q) => q.ticketId !== t.row.id);
+    const slotFree = !isVendor && wasBooked && Date.parse(data.windowStart) > Date.now();
+    const next = slotFree ? waitingQueue(c.db, home.tenant_id).find((q) => q.ticketId !== t.row.id && q.vendorTenantId === data.vendorTenantId) : undefined;
     if (next) {
       const nHomeRow = one(c.db, 'SELECT * FROM home_records WHERE id = ?', next.homeId);
       const nHome = { id: nHomeRow.id, tenant_id: nHomeRow.tenant_id, owner_account_id: nHomeRow.owner_account_id, project_id: nHomeRow.project_id, parcel_id: nHomeRow.parcel_id };
-      const bv = createVisit(c.db, nHome, next.ticketId, next.vendorTenantId ?? data.vendorTenantId, data.windowStart, data.windowEnd, { backfilledFromVisitId: row.id });
+      const bv = createVisit(c.db, nHome, next.ticketId, data.vendorTenantId, data.windowStart, data.windowEnd, { backfilledFromVisitId: row.id });
       appendHomeEvent(c.db, nHome.id, 'visit_backfilled', { ticketId: next.ticketId, visitId: bv.id, fromVisitId: row.id, windowStart: data.windowStart }, c.auth.accountId, true);
       backfilled = { ticketId: next.ticketId, visitId: bv.id, windowStart: data.windowStart, windowEnd: data.windowEnd };
     }
@@ -774,47 +956,12 @@ export function mount(app: App) {
 
   app.get('/warranty/waiting-queue', BUILDER_ROLES, (c) => ({ queue: waitingQueue(c.db, c.auth.tenantId) }));
 
-  // ---------- Stall scan: chain breaks on the 15 / 30 / 45 rule ----------
-  app.get('/warranty/stalls', BUILDER_ROLES, (c) => {
-    const asOf = c.url.searchParams.get('asOf') ?? now().slice(0, 10);
-    const flags: any[] = [];
-    const tickets = all(c.db, 'SELECT id, home_id, json, status, updated_at FROM warranty_tickets WHERE tenant_id = ?', c.auth.tenantId);
-    for (const r of tickets) {
-      const data = JSON.parse(r.json);
-      let ref: string | null = null, what = '';
-      if (r.status === 'open' && !data.decision) { ref = (data.createdAt ?? r.updated_at).slice(0, 10); what = 'claim waiting for a decision'; }
-      else if (r.status === 'approved') { ref = (data.decision?.at ?? r.updated_at).slice(0, 10); what = 'approved claim never dispatched'; }
-      else if (r.status === 'dispatched' && !one(c.db, 'SELECT 1 FROM warranty_visits WHERE ticket_id = ?', r.id)) { ref = (data.dispatch?.at ?? r.updated_at).slice(0, 10); what = 'dispatched claim with no visit booked'; }
-      if (!ref) continue;
-      const days = daysBetween(ref, asOf);
-      const level = stallLevel(days);
-      if (!level) continue;
-      flags.push({ kind: 'claim', ticketId: r.id, homeId: r.home_id, what, days, level });
-      if (data.stall?.level !== level) {
-        data.stall = { level, days, at: now() };
-        run(c.db, 'UPDATE warranty_tickets SET json = ? WHERE id = ?', JSON.stringify(data), r.id);
-        appendHomeEvent(c.db, r.home_id, 'stall_flag', { ticketId: r.id, what, days, level }, c.auth.accountId, false);
-      }
-    }
-    const visits = all(c.db, 'SELECT id, home_id, ticket_id, json, status, updated_at FROM warranty_visits WHERE tenant_id = ?', c.auth.tenantId);
-    for (const v of visits) {
-      const data = JSON.parse(v.json);
-      let ref: string | null = null, what = '';
-      if (data.status === 'booked' && data.windowEnd) { ref = String(data.windowEnd).slice(0, 10); what = 'visit window passed and the chain never moved'; }
-      else if (data.status === 'awaiting_verification') { ref = (data.steps?.completed?.at ?? v.updated_at).slice(0, 10); what = 'work completed, homeowner verification outstanding'; }
-      if (!ref) continue;
-      const days = daysBetween(ref, asOf);
-      const level = stallLevel(days);
-      if (!level) continue;
-      flags.push({ kind: 'visit', visitId: v.id, ticketId: v.ticket_id, homeId: v.home_id, what, days, level });
-      if (data.stall?.level !== level) {
-        data.stall = { level, days, at: now() };
-        run(c.db, 'UPDATE warranty_visits SET json = ? WHERE id = ?', JSON.stringify(data), v.id);
-        appendHomeEvent(c.db, v.home_id, 'stall_flag', { visitId: v.id, ticketId: v.ticket_id, what, days, level }, c.auth.accountId, false);
-      }
-    }
-    return { asOf, flags, rule: '15 days flag · 30 days problem · 45 days abandoned-risk — the standing stall rule.' };
-  });
+  // ---------- Stall scan: chain breaks on the builder's ladder (default 15 / 30 / 45) ----------
+  // GET only reads; POST /warranty/stalls/scan (and the Brain's daily stall watch) writes the flags.
+  app.get('/warranty/stalls', BUILDER_ROLES, (c) => scanWarrantyStalls(c.db, c.auth.tenantId, c.url.searchParams.get('asOf') ?? now().slice(0, 10), c.auth.accountId, false));
+  app.get('/warranty/renewal-notices', BUILDER_ROLES, (c) => coverageEndingNotices(c.db, c.auth.tenantId, c.url.searchParams.get('asOf') ?? now().slice(0, 10), c.auth.accountId, false));
+  app.post('/warranty/renewal-notices/send', BUILDER_ROLES, (c) => coverageEndingNotices(c.db, c.auth.tenantId, c.body?.asOf ?? now().slice(0, 10), c.auth.accountId, true));
+  app.post('/warranty/stalls/scan', BUILDER_ROLES, (c) => scanWarrantyStalls(c.db, c.auth.tenantId, c.body?.asOf ?? now().slice(0, 10), c.auth.accountId, true));
 
   // ---------- The final walk + the Year-1 Closeout (benchmark §5.3) ----------
   app.post('/homes/:id/final-walk/schedule', BUILDER_ROLES, (c) => {

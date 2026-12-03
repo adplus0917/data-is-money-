@@ -12,13 +12,14 @@ import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.ts';
 import { seedDemo } from '../src/demo.ts';
 import { setPaymentProvider } from '../src/core/payments.ts';
+import { jpegWithExif } from '../src/testkit/jpeg.ts';
 
 const ADMIN = 'test-admin-key-0123456789';
 const V = '2026-11-29';
 
 test('44 warranty & service desk: intake, coverage, visits, backfill, closeout', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'cph-desk-'));
-  const a = createApp({ dbPath: join(dir, 'cph.db'), blobDir: join(dir, 'blobs'), adminKey: ADMIN });
+  const dir = mkdtempSync(join(tmpdir(), 'btk-desk-'));
+  const a = createApp({ dbPath: join(dir, 'buildtokey.db'), blobDir: join(dir, 'blobs'), adminKey: ADMIN });
   await new Promise<void>((r) => a.server.listen(0, r));
   const base = `http://127.0.0.1:${(a.server.address() as AddressInfo).port}/api/v1`;
   const call = async (key: string | null, method: string, path: string, body?: unknown, raw?: { data: Buffer; type: string; headers?: Record<string, string> }) => {
@@ -44,6 +45,9 @@ test('44 warranty & service desk: intake, coverage, visits, backfill, closeout',
 
   try {
     const { ownerKey: O } = seedDemo(a.db);
+    // The demo lot gets a map position, as a county import gives it, so completion photos can be GPS-locked.
+    const LOT = { lat: 27.9378, lon: -82.5136 };
+    { const r: any = a.db.prepare("SELECT json FROM parcels WHERE id = 'p-a'").get(); const j = JSON.parse(r.json); j.centroid = LOT; a.db.prepare("UPDATE parcels SET json = ? WHERE id = 'p-a'").run(JSON.stringify(j)); }
     await agree(O);
     const p = ok(await call(O, 'POST', '/projects', { budgetCents: 100_000_000, area: 'south-tampa', contact: { name: 'Buyer', email: 'b@x.com', phone: '1' } }));
     const pid = p.project.id;
@@ -158,14 +162,17 @@ test('44 warranty & service desk: intake, coverage, visits, backfill, closeout',
 
     await t.test('the visit chain is law: booked → reminder → on my way → working → evidence → verified → review', async () => {
       const tkId = chainTicket;
-      const visit = ok(await call(O, 'POST', `/warranty-tickets/${tkId}/visits`, { windowStart: '2026-12-10T09:00', windowEnd: '2026-12-10T12:00' }));
+      const visit = ok(await call(O, 'POST', `/warranty-tickets/${tkId}/visits`, { windowStart: '2030-12-10T09:00', windowEnd: '2030-12-10T12:00' }));
       assert.equal(visit.status, 'booked');
       const reminded = ok(await call(hv.owner.apiKey, 'POST', `/warranty-visits/${visit.id}/remind`, {}));
       assert.ok(reminded.steps.reminder, 'the day-before reminder is a chain step');
       const omw = ok(await call(hv.owner.apiKey, 'POST', `/warranty-visits/${visit.id}/on-my-way`, {}));
       assert.ok(omw.steps.onMyWay);
       ok(await call(hv.owner.apiKey, 'POST', `/warranty-visits/${visit.id}/start`, {}));
-      const ev = ok(await call(hv.owner.apiKey, 'POST', '/files', undefined, { data: Buffer.from('fixed unit photo'), type: 'image/jpeg', headers: { 'x-file-name': 'fixed.jpg' } }));
+      // A photo with no GPS does not close the visit; one taken at the lot does.
+      const plain = ok(await call(hv.owner.apiKey, 'POST', '/files', undefined, { data: Buffer.from('fixed unit photo'), type: 'image/jpeg', headers: { 'x-file-name': 'fixed.jpg' } }));
+      assert.equal((await call(hv.owner.apiKey, 'POST', `/warranty-visits/${visit.id}/complete`, { evidenceSha256: [plain.sha256] })).status, 409, 'evidence must be GPS-locked to the lot');
+      const ev = ok(await call(hv.owner.apiKey, 'POST', '/files', undefined, { data: jpegWithExif({ lat: LOT.lat + 0.0002, lon: LOT.lon, gpsUtc: '2030-12-10T10:30:00Z', salt: 'fixed' }), type: 'image/jpeg', headers: { 'x-file-name': 'fixed.jpg' } }));
       const done = ok(await call(hv.owner.apiKey, 'POST', `/warranty-visits/${visit.id}/complete`, { evidenceSha256: [ev.sha256], note: 'Contactor replaced' }));
       assert.equal(done.status, 'awaiting_verification');
       assert.equal((await call(ho.apiKey, 'POST', `/warranty-visits/${visit.id}/review`, { rating: 5 })).status, 409, 'no review before the homeowner verifies');
@@ -191,23 +198,23 @@ test('44 warranty & service desk: intake, coverage, visits, backfill, closeout',
       const bTk = await mk('Claim B — waiting for a slot');
       const queue0 = ok(await call(O, 'GET', '/warranty/waiting-queue'));
       assert.ok(queue0.queue.some((q: any) => q.ticketId === bTk.id), 'B waits in the queue');
-      const aVisit = ok(await call(O, 'POST', `/warranty-tickets/${aTk.id}/visits`, { windowStart: '2026-12-12T09:00', windowEnd: '2026-12-12T12:00' }));
+      const aVisit = ok(await call(O, 'POST', `/warranty-tickets/${aTk.id}/visits`, { windowStart: '2030-12-12T09:00', windowEnd: '2030-12-12T12:00' }));
       // The next waiting claim is the head of the queue that is not A — the
       // paid repairs from the band test are dispatched and still waiting.
       const expected = queue0.queue.find((q: any) => q.ticketId !== aTk.id);
-      const res = ok(await call(O, 'POST', `/warranty-visits/${aVisit.id}/cancel`, { reason: 'Homeowner travelling', rebookWindow: { start: '2026-12-15T09:00', end: '2026-12-15T12:00' } }));
+      const res = ok(await call(O, 'POST', `/warranty-visits/${aVisit.id}/cancel`, { reason: 'Homeowner travelling', rebookWindow: { start: '2030-12-15T09:00', end: '2030-12-15T12:00' } }));
       assert.equal(res.visit.status, 'cancelled');
-      assert.equal(res.rebooked?.windowStart, '2026-12-15T09:00', 'the displaced homeowner is rebooked first');
+      assert.equal(res.rebooked?.windowStart, '2030-12-15T09:00', 'the displaced homeowner is rebooked first');
       assert.equal(res.rebooked?.rebookedFromVisitId, aVisit.id);
       assert.equal(res.backfilled?.ticketId, expected.ticketId, 'the freed slot backfills to the next waiting claim');
-      assert.equal(res.backfilled?.windowStart, '2026-12-12T09:00', 'into the freed window');
+      assert.equal(res.backfilled?.windowStart, '2030-12-12T09:00', 'into the freed window');
       const types = await events(O, homeId);
       assert.ok(types.indexOf('visit_rebooked') < types.indexOf('visit_backfilled'), 'rebook is written before the backfill');
       assert.ok(types.includes('visit_backfilled'));
 
       // Without a rebook window, the displaced claim heads the waiting queue.
       const cTk = await mk('Claim C — cancelled without a window');
-      const cVisit = ok(await call(O, 'POST', `/warranty-tickets/${cTk.id}/visits`, { windowStart: '2026-12-13T09:00', windowEnd: '2026-12-13T12:00' }));
+      const cVisit = ok(await call(O, 'POST', `/warranty-tickets/${cTk.id}/visits`, { windowStart: '2030-12-13T09:00', windowEnd: '2030-12-13T12:00' }));
       const res2 = ok(await call(ho.apiKey, 'POST', `/warranty-visits/${cVisit.id}/cancel`, { reason: 'Gate code changed' }));
       assert.equal(res2.rebooked, null);
       const queue = ok(await call(O, 'GET', '/warranty/waiting-queue'));
@@ -219,11 +226,11 @@ test('44 warranty & service desk: intake, coverage, visits, backfill, closeout',
       const tk = ok(await call(ho.apiKey, 'POST', `/homes/${homeId}/warranty-tickets`, { category: 'general', description: 'Squeaky door hinge' }));
       const created = String(tk.createdAt).slice(0, 10);
       const plus = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
-      const scan = ok(await call(O, 'GET', `/warranty/stalls?asOf=${plus(created, 40)}`));
+      const scan = ok(await call(O, 'POST', '/warranty/stalls/scan', { asOf: plus(created, 40) }));
       const flag = scan.flags.find((f: any) => f.ticketId === tk.id);
       assert.ok(flag, 'the idle claim is flagged');
       assert.equal(flag.level, 'problem', '40 days idle = the 30-day problem level');
-      const scan2 = ok(await call(O, 'GET', `/warranty/stalls?asOf=${plus(created, 50)}`));
+      const scan2 = ok(await call(O, 'POST', '/warranty/stalls/scan', { asOf: plus(created, 50) }));
       assert.equal(scan2.flags.find((f: any) => f.ticketId === tk.id).level, 'abandoned_risk');
       assert.ok((await events(O, homeId)).includes('stall_flag'));
     });
@@ -256,8 +263,8 @@ test('44 warranty & service desk: intake, coverage, visits, backfill, closeout',
 });
 
 test('44 screenshot pass: SLA board, skill-matched trades, coverage card, renewals, package pick', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'cph-desk2-'));
-  const a = createApp({ dbPath: join(dir, 'cph.db'), blobDir: join(dir, 'blobs'), adminKey: ADMIN });
+  const dir = mkdtempSync(join(tmpdir(), 'btk-desk2-'));
+  const a = createApp({ dbPath: join(dir, 'buildtokey.db'), blobDir: join(dir, 'blobs'), adminKey: ADMIN });
   await new Promise<void>((r) => a.server.listen(0, r));
   const base = `http://127.0.0.1:${(a.server.address() as AddressInfo).port}/api/v1`;
   const call = async (key: string | null, method: string, path: string, body?: unknown) => {
@@ -309,7 +316,7 @@ test('44 screenshot pass: SLA board, skill-matched trades, coverage card, renewa
       assert.equal(ownerDesk.partner.name, null, 'the partner slot is a placeholder until Miguel signs one');
       assert.equal(ownerDesk.packagePick, null);
       assert.equal(ownerDesk.packageStats.totalPicks, 0);
-      assert.equal(ownerDesk.packageStats.popularKey, 'plan_appliances', 'at launch the MOST POPULAR marker sits on the middle paid plan');
+      assert.equal(ownerDesk.packageStats.popularKey, null, 'no plan is called MOST POPULAR before real picks say so');
       assert.equal(ownerDesk.renewals, undefined, 'the renewals worklist is builder-side');
       const builderDesk = ok(await call(O, 'GET', `/homes/${homeId}/warranty-desk`));
       assert.ok(Array.isArray(builderDesk.renewals), 'the builder gets the renewals worklist');
@@ -324,13 +331,15 @@ test('44 screenshot pass: SLA board, skill-matched trades, coverage card, renewa
       assert.equal(r.pick.packageName, 'Everything');
       assert.equal(r.pick.term, 'annual');
       assert.equal(r.pick.priceCents, null, 'the pick records no price and moves no money');
-      const [y, m, d] = r.pick.startsOn.split('-').map(Number);
-      assert.equal(r.pick.termEndsOn, new Date(Date.UTC(y + 1, m - 1, d)).toISOString().slice(0, 10), 'an annual term — one year out');
+      assert.equal(r.pick.status, 'interest', 'no partner is signed: the pick is interest only');
+      assert.equal(r.pick.coverageActive, false);
+      assert.equal(r.pick.termEndsOn, null, 'no term dates — nothing was bought, so nothing is covered');
+      assert.match(r.pick.note, /not covered/);
       assert.ok((await events(O, homeId)).includes('warranty_package_picked'), 'the pick is a Home Record event');
       const desk = ok(await call(ho.apiKey, 'GET', `/homes/${homeId}/warranty-desk`));
       assert.equal(desk.packagePick.packageKey, 'plan_everything', 'the desk shows the pick back');
       assert.equal(desk.packageStats.totalPicks, 1);
-      assert.equal(desk.packageStats.popularKey, 'plan_everything', 'once real picks exist, the marker follows them — no fake numbers');
+      assert.equal(desk.packageStats.popularKey, null, 'one pick is not enough to call a plan MOST POPULAR');
     });
 
     await t.test('the warranty agent: repeat patterns, renewal timing, and it never decides', async () => {
