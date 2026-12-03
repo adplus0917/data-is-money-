@@ -43,6 +43,17 @@ CREATE TABLE IF NOT EXISTS inbox (
 );
 CREATE INDEX IF NOT EXISTS inbox_acct ON inbox(account_id, id);
 
+-- Home Record hub messages (Home Record pass, Dec 3 2026): the conversation
+-- between the home's people and the builder's staff, held inside the hub —
+-- per-hub admin rule (Miguel, Dec 2 2026). Messages are correspondence, not
+-- record events: they never enter the tamper-evident home_events chain.
+CREATE TABLE IF NOT EXISTS home_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, home_id TEXT NOT NULL REFERENCES home_records(id),
+  tenant_id TEXT NOT NULL, from_account_id TEXT NOT NULL, from_role TEXT NOT NULL,
+  body TEXT NOT NULL, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS home_messages_home ON home_messages(home_id, id);
+
 CREATE TABLE IF NOT EXISTS intake_records (
   id TEXT PRIMARY KEY, claim_hash TEXT NOT NULL, kind TEXT NOT NULL, data_json TEXT NOT NULL,
   email TEXT, created_at TEXT NOT NULL, claimed_by TEXT, claimed_at TEXT
@@ -122,4 +133,29 @@ CREATE TRIGGER IF NOT EXISTS tap_warranty_status AFTER UPDATE OF status ON warra
 CREATE TRIGGER IF NOT EXISTS tap_warranty_coverage AFTER UPDATE OF json ON warranty_tickets
   WHEN json_extract(NEW.json, '$.coverage') IS NOT NULL AND json_extract(OLD.json, '$.coverage') IS NULL
   BEGIN INSERT INTO project_events (project_id, type, payload_json, source, at) SELECT COALESCE(h.project_id, 'home:' || h.id), 'warranty.coverage_checked', json_object('ticketId', NEW.id, 'covered', json_extract(NEW.json, '$.coverage.covered')), 'warranty', strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM home_records h WHERE h.id = NEW.home_id; END;
+-- Build operations (module 61): bids, daily logs, RFIs, submittals, drawing versions.
+CREATE TABLE IF NOT EXISTS bid_packages (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, tenant_id TEXT NOT NULL, json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open','awarded','cancelled')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bids (id TEXT PRIMARY KEY, package_id TEXT NOT NULL, project_id TEXT NOT NULL, sub_account_id TEXT NOT NULL, json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('invited','submitted','declined','awarded','lost')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (package_id, sub_account_id));
+CREATE TABLE IF NOT EXISTS daily_logs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, tenant_id TEXT NOT NULL, log_date TEXT NOT NULL, json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('draft','submitted')), created_by TEXT NOT NULL, created_at TEXT NOT NULL, submitted_at TEXT, UNIQUE (project_id, log_date));
+-- A submitted daily log is the record of that day: it is never changed or deleted.
+CREATE TRIGGER IF NOT EXISTS daily_logs_locked BEFORE UPDATE ON daily_logs WHEN OLD.status = 'submitted'
+  BEGIN SELECT RAISE(ABORT, 'A submitted daily log is locked — add a note to the next day instead'); END;
+CREATE TRIGGER IF NOT EXISTS daily_logs_no_delete BEFORE DELETE ON daily_logs WHEN OLD.status = 'submitted'
+  BEGIN SELECT RAISE(ABORT, 'A submitted daily log is kept'); END;
+CREATE TABLE IF NOT EXISTS rfis (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, tenant_id TEXT NOT NULL, number INTEGER NOT NULL, json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open','answered','closed')), ball_in_court TEXT, due_on TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (project_id, number));
+CREATE TABLE IF NOT EXISTS submittals (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, tenant_id TEXT NOT NULL, number INTEGER NOT NULL, revision INTEGER NOT NULL, json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('submitted','approved','approved_as_noted','revise_resubmit','rejected')), submitted_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (project_id, number));
+CREATE TABLE IF NOT EXISTS drawings (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, tenant_id TEXT NOT NULL, sheet TEXT NOT NULL, revision INTEGER NOT NULL, json TEXT NOT NULL, sha256 TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('current','superseded')), issued_by TEXT NOT NULL, issued_at TEXT NOT NULL, UNIQUE (project_id, sheet, revision));
+-- A drawing revision is never edited or deleted; the only change is current -> superseded, once.
+CREATE TRIGGER IF NOT EXISTS drawings_append_only BEFORE UPDATE ON drawings
+  WHEN NOT (OLD.status = 'current' AND NEW.status = 'superseded' AND NEW.json IS OLD.json AND NEW.sha256 IS OLD.sha256 AND NEW.revision IS OLD.revision AND NEW.sheet IS OLD.sheet)
+  BEGIN SELECT RAISE(ABORT, 'Drawing revisions are append-only — issue a new revision'); END;
+CREATE TRIGGER IF NOT EXISTS drawings_no_delete BEFORE DELETE ON drawings BEGIN SELECT RAISE(ABORT, 'Drawing revisions are kept'); END;
+
 `;
+

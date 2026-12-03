@@ -20,14 +20,15 @@ const starts = (prefixes: string[]) => (t: string) => prefixes.some((p) => t ===
 export const VISIBLE: Record<ProjectRole, (type: string, payload: any, accountId: string) => boolean> = {
   admin: () => true,
   builder: () => true,
-  lender: (t) => starts(['loan.', 'lot.', 'budget.', 'permit.', 'photo.', 'inspection.', 'draw.', 'co.', 'walk.', 'element.', 'punch.', 'stall.', 'work.verified', 'schedule.moved', 'billing.'])(t),
-  homeowner: (t) => starts(['land.determined', 'design.', 'budget.frozen', 'permit.', 'inspection.passed', 'work.verified', 'draw.funded', 'co.', 'warranty.', 'walk.captured', 'member.joined'])(t),
-  sub: (t, p, me) => (t.startsWith('workorder.') && p?.subAccountId === me) || ['permit.issued', 'inspection.passed'].includes(t),
+  lender: (t) => starts(['loan.', 'lot.', 'budget.', 'permit.', 'photo.', 'inspection.', 'draw.', 'co.', 'walk.', 'element.', 'punch.', 'stall.', 'work.verified', 'schedule.moved', 'billing.', 'build.dailylog_submitted'])(t),
+  homeowner: (t) => starts(['land.determined', 'design.', 'budget.frozen', 'permit.', 'inspection.passed', 'work.verified', 'draw.funded', 'co.', 'warranty.', 'walk.captured', 'member.joined', 'build.dailylog_submitted', 'build.drawing_issued'])(t),
+  sub: (t, p, me) => (t.startsWith('workorder.') && p?.subAccountId === me) || ['permit.issued', 'inspection.passed', 'build.drawing_issued'].includes(t)
+    || ((t.startsWith('build.bid_') || t.startsWith('build.rfi_') || t.startsWith('build.submittal_')) && (p?.subAccountId === me || (Array.isArray(p?.parties) && p.parties.includes(me)))),
   viewer: (t) => starts(['design.', 'permit.issued', 'co.'])(t),
 };
 
 // Who gets a notice in their inbox, per event type.
-const NOTIFY: Record<string, { roles: ProjectRole[]; title: string; toSub?: boolean }> = {
+const NOTIFY: Record<string, { roles: ProjectRole[]; title: string; toSub?: boolean; toParties?: boolean }> = {
   'loan.approved': { roles: ['builder', 'homeowner'], title: 'Loan approved' },
   'budget.frozen': { roles: ['builder', 'lender', 'homeowner'], title: 'Budget frozen — the anchor is set' },
   'permit.issued': { roles: ['builder', 'homeowner', 'lender', 'sub'], title: 'Permit issued — Day 0' },
@@ -46,6 +47,25 @@ const NOTIFY: Record<string, { roles: ProjectRole[]; title: string; toSub?: bool
   'warranty.visit_scheduled': { roles: ['homeowner'], title: 'Warranty visit scheduled' },
   'warranty.slot_backfilled': { roles: ['homeowner'], title: 'An earlier warranty visit opened up' },
   'warranty.completed': { roles: ['builder'], title: 'Warranty work verified by the homeowner' },
+  'warranty.visit_rebooked': { roles: ['homeowner'], title: 'Your warranty visit was moved to a new time' },
+  'warranty.on_my_way': { roles: ['homeowner'], title: 'The technician is on the way' },
+  'warranty.visit_awaiting_verification': { roles: ['homeowner'], title: 'Warranty work finished — please verify it or say it is not fixed' },
+  'warranty.visit_cancelled': { roles: ['homeowner', 'builder'], title: 'A warranty visit was cancelled' },
+  'warranty.coverage_ending': { roles: ['homeowner', 'builder'], title: 'Warranty coverage on your home ends soon' },
+  'warranty.visit_disputed': { roles: ['builder'], title: 'Homeowner says the warranty repair is not fixed' },
+  'build.bid_invited': { roles: [], title: 'You are invited to bid', toSub: true },
+  'build.bid_submitted': { roles: ['builder'], title: 'A bid came in' },
+  'build.bid_awarded': { roles: [], title: 'Your bid was awarded', toSub: true },
+  'build.bid_not_awarded': { roles: [], title: 'A bid package was awarded to another company', toSub: true },
+  'build.rfi_opened': { roles: ['builder'], title: 'New RFI', toParties: true },
+  'build.rfi_answered': { roles: ['builder'], title: 'RFI answered', toParties: true },
+  'build.submittal_submitted': { roles: ['builder'], title: 'Submittal waiting for review' },
+  'build.submittal_reviewed': { roles: [], title: 'Your submittal was reviewed', toParties: true },
+  'build.drawing_issued': { roles: ['builder', 'sub'], title: 'New drawing revision issued' },
+  'build.dailylog_submitted': { roles: ['homeowner'], title: 'Today’s job log is in' },
+  'build.delivery_confirmed': { roles: ['builder'], title: 'Supplier confirmed a delivery date' },
+  'build.delivery_late': { roles: ['builder'], title: 'A delivery is promised after the date it is needed' },
+  'build.delivery_made': { roles: ['builder'], title: 'Supplier marked a delivery made' },
   'punch.opened': { roles: ['builder'], title: 'Punch item opened from the job walk' },
   'stall.flagged': { roles: ['builder', 'lender'], title: 'Job flagged as stalled' },
 };
@@ -67,6 +87,7 @@ export function pump(db: DB): number {
     const to = new Set<string>();
     for (const r of n.roles) for (const a of accountsWithRole(db, e.project_id, r)) to.add(a);
     if (n.toSub && payload.subAccountId) to.add(payload.subAccountId);
+    if (n.toParties && Array.isArray(payload.parties)) for (const a of payload.parties) if (a && a !== payload.by) to.add(a);
     for (const a of to) run(db, 'INSERT INTO inbox (account_id, project_id, event_id, title, body, created_at) VALUES (?,?,?,?,?,?)', a, e.project_id, e.id, n.title, '', ts());
   }
   run(db, "INSERT INTO event_cursor (name, last_id) VALUES ('inbox', ?) ON CONFLICT(name) DO UPDATE SET last_id = excluded.last_id", evs.at(-1).id);

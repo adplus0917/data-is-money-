@@ -62,11 +62,13 @@ import * as m50 from './modules/50-intake.ts';
 import * as m51 from './modules/51-workflow.ts';
 import * as m52 from './modules/52-walk.ts';
 import * as m60 from './modules/60-smart-land-site.ts';
+import * as m61 from './modules/61-build-ops.ts';
+import * as m62 from './modules/62-build-site.ts';
 import { pump } from './core/events.ts';
 
 // 45 is intentionally absent: it is reserved for the NetSuite CFO plug on its own branch.
 // The v8 merge kit's modules landed at 46–52 (kit 43–49 renumbered — live main already owned 43/44).
-export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m46, m47, m48, m49, m50, m51, m52, m60];
+export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m46, m47, m48, m49, m50, m51, m52, m60, m61, m62];
 
 // Smart Land tile proxy cache (see the /tiles route in createApp).
 const tileCache = new Map<string, Buffer>();
@@ -116,6 +118,15 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
       const slPath = (path.replace(/\/$/, '') || '/') as keyof typeof m60.LAND_PATHS;
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'" });
       res.end(m60.landVisible() ? m60.renderLand(db, m60.LAND_PATHS[slPath]) : m28.renderSite(db, mode, 'home'));
+      return;
+    }
+    // BuildToKey Build: its own pages (private until launch), its sign-in and the signed-in Build desk (module 62, merged from Miguel's v8.5 kit Dec 3 2026 by manual diff).
+    const buildPath = path.length > 10 && path.endsWith('/') ? path.slice(0, -1) : path;
+    if (req.method === 'GET' && buildPath in m62.BUILD_PATHS) {
+      const page = m62.BUILD_PATHS[buildPath];
+      const show = m62.ALWAYS_SERVED.includes(page) || m62.buildVisible();
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', ...(mode === 'private' || m62.ALWAYS_SERVED.includes(page) ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'" });
+      res.end(show ? m62.renderBuild(page) : m28.renderSite(db, mode, 'home'));
       return;
     }
     if (req.method === 'GET' && path in PAGES) {
