@@ -222,7 +222,7 @@ const toEngineInput = a => ({ revenueBand: a.revenue_band, recordYears: a.record
    --------------------------------------------------------------------------- */
 const BOOKING_WINDOWS = ["afternoon"];
 const BOOKING_SLOT = { window: "afternoon", time: "14:00", label: "2:00 PM", tz: "America/New_York", duration_min: 30, meeting_type: "zoom" };
-const BOOKING_STATUSES = ["pending", "confirmed", "done"];
+const BOOKING_STATUSES = ["pending", "confirmed", "done", "cancelled"];
 const BOOKING_DAYS = Math.max(1, Math.min(14, parseInt(process.env.BOOKING_DAYS || "10", 10) || 10));
 const BOOKING_EVERY_DAY = process.env.BOOKING_EVERY_DAY === "true";
 const BOOKING_TZ = "America/New_York";

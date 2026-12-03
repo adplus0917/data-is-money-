@@ -35,6 +35,8 @@ const TAB_RULES = [
   [/^\/vault(\/|$)/, "vault"],
   [/^\/console\/leads/, "leads"],
   [/^\/console\//, "crm"],
+  [/^\/approvals/, "ceo"],            // Phase E queue (Dec 3 2026): account approval is a CEO-lane act
+  [/^\/agreement-documents/, "ceo"],  // D1 registry: registering final paper is a CEO-lane act
 ];
 const STAMPS = [
   ["PATCH", /^\/submissions\/([^/]+)$/, "status_change", m => m[1]],
@@ -45,6 +47,9 @@ const STAMPS = [
   ["POST", /^\/console\/files\/([^/]+)\/assign$/, "file_assign", m => m[1]],
   ["POST", /^\/vault\/corpora\/([^/]+)\/(verify|reject)$/, "vault_corpus", m => m[1]],
   ["POST", /^\/vault\/engagements$/, "vault_engagement_create", () => "engagements"],
+  ["POST", /^\/approvals\/(customer|affiliate)\/([^/]+)\/(approve|decline)$/, "account_approval", m => `${m[1]}:${m[2]}:${m[3]}`],
+  ["POST", /^\/agreement-documents$/, "agreement_registered", () => "agreement-documents"],
+  ["POST", /^\/console\/affiliates\/([^/]+)\/documents$/, "affiliate_document_filed", m => `affiliate:${m[1]}`],
 ];
 
 module.exports = function mountAccess(app, { db }) {

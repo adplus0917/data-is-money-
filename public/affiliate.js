@@ -47,6 +47,11 @@
       docsEmpty: "No documents on file yet. Documents DATA issues or receives for your account will appear here.",
       w9OnFile: "On file", w9Missing: "Not on file yet — required before your first payout",
       payStateNone: "Not on file yet — DATA will collect your payment details securely before your first payout.",
+      agreeOnFile: (title, version) => `${title}${version ? ` (version ${version})` : ""} — on file for your account.`,
+      agreeOpen: "View agreement", agreeAccept: "Accept agreement",
+      agreeAccepted: when => `Accepted ${when}.`,
+      docRowKind: { agreement: "Agreement", tax: "Tax", payment: "Payment", other: "Document" },
+      pendingMsg: "Request received. A person on the DATA team reviews every new account — we'll email you from hola@dataismoney.ai as soon as yours is approved.",
       totalsLine: (owed, payable, paid) => `Owed to you: ${owed} · Payable now: ${payable} · Paid to date: ${paid}`,
       dealWord: "Closed deal",
     },
@@ -68,6 +73,11 @@
       docsEmpty: "Aún no hay documentos en archivo. Los documentos que DATA emita o reciba para tu cuenta aparecerán aquí.",
       w9OnFile: "En archivo", w9Missing: "Aún no está en archivo — requerido antes de tu primer pago",
       payStateNone: "Aún no está en archivo — DATA recogerá tus datos de pago de forma segura antes de tu primer pago.",
+      agreeOnFile: (title, version) => `${title}${version ? ` (versión ${version})` : ""} — en archivo para tu cuenta.`,
+      agreeOpen: "Ver acuerdo", agreeAccept: "Aceptar acuerdo",
+      agreeAccepted: when => `Aceptado el ${when}.`,
+      docRowKind: { agreement: "Acuerdo", tax: "Impuestos", payment: "Pago", other: "Documento" },
+      pendingMsg: "Solicitud recibida. Una persona del equipo de DATA revisa cada cuenta nueva — te escribiremos desde hola@dataismoney.ai en cuanto la tuya quede aprobada.",
       totalsLine: (owed, payable, paid) => `Se te debe: ${owed} · Por pagar ahora: ${payable} · Pagado a la fecha: ${paid}`,
       dealWord: "Trato cerrado",
     },
@@ -130,8 +140,11 @@
     return String(x.status || "—");
   }
 
+  let docView = null; // paperwork vault: the document currently open (P2)
+
   async function showDash() {
     const d = await api("/api/affiliates/dashboard");
+    const vault = await api("/api/affiliates/documents").catch(() => ({ documents: [] }));
     $("authCard").classList.add("hidden"); $("pitch").classList.add("hidden"); $("dash").classList.remove("hidden");
     paint();
     const aff = d.affiliate || {};
@@ -165,16 +178,27 @@
     $("dSheetTotals").textContent = p().totalsLine(usd(owed), usd(d.totals.payable_cents), usd(d.totals.paid_cents));
     $("dPayoutRows").innerHTML = d.payouts.length ? d.payouts.map(x =>
       `<div class="row"><span>${esc(x.period_month)}</span><span>${usd(x.total_cents)} · ${esc(payoutPortalStatus(x))}</span></div>`).join("") : `<p class="muted">—</p>`;
-    /* My Paperwork — honest states from what the API exposes.
-       The dashboard response carries NO agreement record and NO
-       document list, so the agreement shows the empty state (never
-       a claimed "on file"). The one document/payment fact the API
-       does expose is affiliate.w9_on_file. No payment method is
-       exposed, so payment details show the not-on-file state. */
-    $("dAgreement").textContent = p().agreeEmpty;
-    const docs = [];
-    if (aff.w9_on_file) docs.push("W-9");
-    $("dDocRows").innerHTML = docs.length ? docs.map(n => `<div class="row"><span>${esc(n)}</span><span>${esc(p().w9OnFile)}</span></div>`).join("") : `<p class="muted">${esc(p().docsEmpty)}</p>`;
+    /* My Paperwork — now backed by the referrer's own vault
+       (P2, Dec 3 2026): GET /api/affiliates/documents. The
+       agreement line shows the filed agreement once legal issues
+       it and the empty state until then — never a claimed
+       "on file" without a document behind it. W-9 state still
+       comes from affiliate.w9_on_file; no payment method is
+       exposed by any API, so payment details stay not-on-file. */
+    const vdocs = vault.documents || [];
+    const agreement = vdocs.find(x => x.kind === "agreement");
+    if (agreement) {
+      $("dAgreement").innerHTML = `${esc(p().agreeOnFile(agreement.title, agreement.version))}
+        ${agreement.accepted ? `<span class="badge">${esc(p().agreeAccepted(String(agreement.accepted.at).slice(0, 10)))}</span>`
+          : `<button type="button" class="badge" data-docview="${esc(agreement.id)}">${esc(p().agreeOpen)}</button>`}
+        ${docView && docView.id === agreement.id ? `<div class="card" style="margin-top:10px;white-space:pre-wrap;text-align:left">${esc(docView.body || "")}</div>
+          ${agreement.accepted ? "" : `<button type="button" class="badge" data-docaccept="${esc(agreement.id)}">${esc(p().agreeAccept)}</button>`}` : ""}`;
+    } else {
+      $("dAgreement").textContent = p().agreeEmpty;
+    }
+    const docs = vdocs.map(x => ({ name: `${p().docRowKind[x.kind] || x.kind} — ${x.title}`, state: x.accepted ? p().agreeAccepted(String(x.accepted.at).slice(0, 10)) : (x.has_text ? "" : "") }));
+    if (aff.w9_on_file) docs.push({ name: "W-9", state: p().w9OnFile });
+    $("dDocRows").innerHTML = docs.length ? docs.map(n => `<div class="row"><span>${esc(n.name)}</span><span>${esc(n.state)}</span></div>`).join("") : `<p class="muted">${esc(p().docsEmpty)}</p>`;
     $("dW9State").textContent = aff.w9_on_file ? p().w9OnFile : p().w9Missing;
     $("dPayState").textContent = p().payStateNone;
   }
@@ -182,7 +206,10 @@
   $("suBtn").onclick = async () => {
     $("suErr").textContent = "";
     try {
-      await api("/api/affiliates/signup", { method: "POST", body: JSON.stringify({ name: $("suName").value, email: $("suEmail").value, password: $("suPass").value, code: $("suCode").value.trim() || undefined }) });
+      const r = await api("/api/affiliates/signup", { method: "POST", body: JSON.stringify({ name: $("suName").value, email: $("suEmail").value, password: $("suPass").value, code: $("suCode").value.trim() || undefined }) });
+      // Phase E: with the approval switch on, no session is issued
+      // yet — say so plainly instead of failing into the dashboard.
+      if (r && r.pending) { $("suErr").textContent = p().pendingMsg; return; }
       await showDash();
     } catch (e) { $("suErr").textContent = errText(e); }
   };
@@ -203,6 +230,22 @@
     else { try { await navigator.clipboard.writeText(url); $("dShare").textContent = t().affCopied; setTimeout(paint, 1200); } catch (e) { $("dLink").select(); } }
   };
   $("dLogout").onclick = async () => { await api("/api/affiliates/logout", { method: "POST" }).catch(() => {}); location.reload(); };
+
+  /* Paperwork vault actions (P2): view the issued agreement text,
+     then accept it — the acceptance is recorded server-side with
+     who/when/version, like the seller Agreement stage. */
+  document.addEventListener("click", async e => {
+    const view = e.target.closest("[data-docview]");
+    const accept = e.target.closest("[data-docaccept]");
+    if (view) {
+      try { const r = await api("/api/affiliates/documents/" + encodeURIComponent(view.dataset.docview)); docView = r.document; await showDash(); } catch (x) { /* keep the current view */ }
+    }
+    if (accept) {
+      accept.disabled = true;
+      try { await api("/api/affiliates/documents/" + encodeURIComponent(accept.dataset.docaccept) + "/accept", { method: "POST", body: "{}" }); docView = null; await showDash(); }
+      catch (x) { accept.disabled = false; }
+    }
+  });
 
   paint();
   api("/api/affiliates/me").then(m => { if (m.signedIn) showDash().catch(() => {}); }).catch(() => {});

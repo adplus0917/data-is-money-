@@ -33,7 +33,7 @@ const linkFor = (req, code) => {
   return `${base}/screen?ref=${encodeURIComponent(code)}`;
 };
 
-module.exports = function mount(app, { db, limiter, log }) {
+module.exports = function mount(app, { db, limiter, log, approvals }) {
   const audit = entry => (log ? log(entry) : Promise.resolve());
   const limit = typeof limiter === "function" ? limiter : ((req, res, next) => next());
 
@@ -68,6 +68,11 @@ module.exports = function mount(app, { db, limiter, log }) {
     }
     const a = await db.createAffiliate({ id: crypto.randomUUID(), name, email, code, password_hash: staff.hashPassword(b.password), w9_on_file: !!b.w9_on_file });
     audit({ actor: `affiliate:${a.code}`, action: "affiliate.signup", detail: { email, code, custom: !!(b.code && String(b.code).trim()) } });
+    // Phase E hook (Dec 3 2026): the referrer door is gated by the
+    // SAME approval switch as the seller door — with it on, the new
+    // referrer waits as pending and gets NO session until approved.
+    const gate = approvals ? await approvals.onSignup("affiliate", a) : { pending: false };
+    if (gate.pending) return res.status(201).json({ ok: true, pending: true, approval_state: "pending", affiliate: pub(a), link: linkFor(req, a.code) });
     affAuth.issue(res, a);
     res.status(201).json({ ok: true, affiliate: pub(a), link: linkFor(req, a.code) });
   });
@@ -80,6 +85,9 @@ module.exports = function mount(app, { db, limiter, log }) {
       audit({ actor: `affiliate-login@${req.ip}`, action: "affiliate.login_failed", detail: { email } });
       return res.status(401).json({ error: "wrong email or password" });
     }
+    // Phase E login gate (Dec 3 2026): pending/declined referrers
+    // are refused after the password check, like sellers.
+    if (approvals) { const block = await approvals.loginGate("affiliate", a.id); if (block) return res.status(block.status).json(block); }
     audit({ actor: `affiliate:${a.code}`, action: "affiliate.login" });
     affAuth.issue(res, a);
     res.json({ ok: true, affiliate: pub(a), link: linkFor(req, a.code) });

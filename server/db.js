@@ -323,6 +323,61 @@ function postgres(url) {
         : await pool.query(`SELECT * FROM affiliate_payouts ORDER BY id DESC LIMIT 1000`);
       return rows;
     },
+    /* ----- affiliate documents / paperwork vault (P2, additions) ----- */
+    async listAffiliateDocuments(affiliateId) {
+      const { rows } = await pool.query(
+        `SELECT id, affiliate_id, kind, title, version, note, (body IS NOT NULL) AS has_text, created_by, created_at, accepted_by, accepted_at
+         FROM affiliate_documents WHERE affiliate_id=$1 ORDER BY created_at DESC`, [affiliateId]);
+      return rows;
+    },
+    async getAffiliateDocument(id) {
+      const { rows } = await pool.query(`SELECT * FROM affiliate_documents WHERE id=$1`, [id]);
+      return rows[0] || null;
+    },
+    async addAffiliateDocument(d) {
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO affiliate_documents (id, affiliate_id, kind, title, version, note, body, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [d.id, d.affiliate_id, d.kind, d.title, d.version || null, d.note || null, d.body || null, d.created_by || null]);
+      return r;
+    },
+    async acceptAffiliateDocument(id, by) {
+      const { rows: [r] } = await pool.query(
+        `UPDATE affiliate_documents SET accepted_by=$2, accepted_at=now()
+         WHERE id=$1 AND accepted_at IS NULL RETURNING *`, [id, by]);
+      return r || null;
+    },
+    /* ----- account approval state (Phase E / P3, Dec 3 2026) -----
+       One state machine over BOTH self-serve doors. Table names are
+       fixed by the kind map — never from request input. A missing
+       column value (rows created before the migration) reads as
+       'approved': nobody who exists today is ever gated. */
+    async getAccountApproval(kind, id) {
+      const table = kind === "affiliate" ? "affiliates" : "customer_accounts";
+      const { rows } = await pool.query(`SELECT approval_state FROM ${table} WHERE id=$1`, [id]);
+      return rows[0] ? (rows[0].approval_state || "approved") : null;
+    },
+    async setAccountPending(kind, id) {
+      const table = kind === "affiliate" ? "affiliates" : "customer_accounts";
+      const { rows: [r] } = await pool.query(
+        `UPDATE ${table} SET approval_state='pending', approval_requested_at=now() WHERE id=$1 RETURNING id, email, name`, [id]);
+      return r || null;
+    },
+    async decideAccountApproval(kind, id, state, by, note) {
+      const table = kind === "affiliate" ? "affiliates" : "customer_accounts";
+      const { rows: [r] } = await pool.query(
+        `UPDATE ${table} SET approval_state=$2, approval_decided_by=$3, approval_decided_at=now(), approval_note=$4
+         WHERE id=$1 AND coalesce(approval_state,'approved') <> $2 RETURNING id, email, name`, [id, state, by, note || null]);
+      return r || null;
+    },
+    async listAccountApprovals(kind, state) {
+      const table = kind === "affiliate" ? "affiliates" : "customer_accounts";
+      const { rows } = await pool.query(
+        `SELECT id, email, name, coalesce(approval_state,'approved') AS approval_state, approval_requested_at, approval_decided_by, approval_decided_at, approval_note
+         FROM ${table} WHERE coalesce(approval_state,'approved') = $1
+         ORDER BY coalesce(approval_requested_at, approval_decided_at) DESC NULLS LAST LIMIT 500`, [state]);
+      return rows;
+    },
     /* ----- appointment bookings (screening profile rides along) ----- */
     async createBooking(bk) {
       const q = bk.qualifiers || {};
@@ -642,6 +697,26 @@ function postgres(url) {
          JOIN customer_accounts a ON a.id = p.account_id ORDER BY p.updated_at DESC`);
       return rows;
     },
+    /* ----- agreement document registry (Dec 3 2026, D1) ----- */
+    async getAgreementDocument(key) {
+      const { rows } = await pool.query(`SELECT * FROM agreement_documents WHERE key=$1`, [key]);
+      return rows[0] || null;
+    },
+    async listAgreementDocuments() {
+      const { rows } = await pool.query(`SELECT * FROM agreement_documents ORDER BY key`);
+      return rows;
+    },
+    async upsertAgreementDocument(rec) {
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO agreement_documents (key, title, version, text, final, registered_by, sha256, approved_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (key) DO UPDATE SET title=EXCLUDED.title, version=EXCLUDED.version,
+           text=EXCLUDED.text, final=EXCLUDED.final, registered_by=EXCLUDED.registered_by,
+           sha256=EXCLUDED.sha256, approved_by=EXCLUDED.approved_by, updated_at=now()
+         RETURNING *`,
+        [rec.key, rec.title, rec.version, rec.text, rec.final === true, rec.registered_by || null, rec.sha256 || null, rec.approved_by || null]);
+      return r;
+    },
     async close() { await pool.end(); },
   };
 }
@@ -652,7 +727,7 @@ function jsonFile(dir) {
   let chain = Promise.resolve();
   const locked = fn => (chain = chain.then(fn, fn));            // one write at a time
   const load = () => { let d; try { d = JSON.parse(fs.readFileSync(file, "utf8")); } catch { d = {}; }
-    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [], customerAccounts: [], customerRecovery: [], sellerPipelines: [] }, d); };
+    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [], customerAccounts: [], customerRecovery: [], sellerPipelines: [], agreementDocuments: [], affiliateDocuments: [] }, d); };
   const save = d => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(d, null, 1)); fs.renameSync(file + ".tmp", file); };
   const strip = s => { const { upload_token_hash, ...r } = s; return r; };
   const jsonResolve = async (d, code) => {
@@ -850,6 +925,50 @@ function jsonFile(dir) {
     }),
     async listAffiliatePayouts(affiliateId) {
       return (load().affiliatePayouts || []).filter(x => !affiliateId || x.affiliate_id === affiliateId).slice().reverse();
+    },
+    /* ----- affiliate documents / paperwork vault (P2, JSON mirrors) ----- */
+    async listAffiliateDocuments(affiliateId) {
+      return (load().affiliateDocuments || []).filter(x => x.affiliate_id === affiliateId)
+        .map(({ body, ...r }) => ({ ...r, has_text: !!body })).slice().reverse();
+    },
+    async getAffiliateDocument(id) { return (load().affiliateDocuments || []).find(x => x.id === id) || null; },
+    addAffiliateDocument: d => locked(() => {
+      const data = load(); data.affiliateDocuments = data.affiliateDocuments || [];
+      const row = { accepted_by: null, accepted_at: null, created_at: new Date().toISOString(), ...d };
+      data.affiliateDocuments.push(row); save(data); return row;
+    }),
+    acceptAffiliateDocument: (id, by) => locked(() => {
+      const data = load(), r = (data.affiliateDocuments || []).find(x => x.id === id);
+      if (!r || r.accepted_at) return null;
+      r.accepted_by = by; r.accepted_at = new Date().toISOString(); save(data); return r;
+    }),
+    /* ----- account approval state (Phase E / P3, JSON mirrors) ----- */
+    async getAccountApproval(kind, id) {
+      const rows = kind === "affiliate" ? (load().affiliates || []) : (load().customerAccounts || []);
+      const a = rows.find(x => x.id === id);
+      return a ? (a.approval_state || "approved") : null;
+    },
+    setAccountPending: (kind, id) => locked(() => {
+      const d = load(), rows = kind === "affiliate" ? (d.affiliates = d.affiliates || []) : (d.customerAccounts = d.customerAccounts || []);
+      const a = rows.find(x => x.id === id);
+      if (!a) return null;
+      a.approval_state = "pending"; a.approval_requested_at = new Date().toISOString(); save(d);
+      return { id: a.id, email: a.email, name: a.name };
+    }),
+    decideAccountApproval: (kind, id, state, by, note) => locked(() => {
+      const d = load(), rows = kind === "affiliate" ? (d.affiliates = d.affiliates || []) : (d.customerAccounts = d.customerAccounts || []);
+      const a = rows.find(x => x.id === id);
+      if (!a || (a.approval_state || "approved") === state) return null;
+      a.approval_state = state; a.approval_decided_by = by; a.approval_decided_at = new Date().toISOString(); a.approval_note = note || null; save(d);
+      return { id: a.id, email: a.email, name: a.name };
+    }),
+    async listAccountApprovals(kind, state) {
+      const rows = kind === "affiliate" ? (load().affiliates || []) : (load().customerAccounts || []);
+      return rows.filter(x => (x.approval_state || "approved") === state)
+        .map(x => ({ id: x.id, email: x.email, name: x.name, approval_state: x.approval_state || "approved",
+          approval_requested_at: x.approval_requested_at || null, approval_decided_by: x.approval_decided_by || null,
+          approval_decided_at: x.approval_decided_at || null, approval_note: x.approval_note || null }))
+        .slice().reverse().slice(0, 500);
     },
     /* ----- appointment bookings (JSON-file mirrors) ----- */
     createBooking: bk => locked(() => {
@@ -1071,6 +1190,17 @@ function jsonFile(dir) {
         return { ...p, account_email: a.email || null, account_name: a.name || null };
       });
     },
+    /* ----- agreement document registry (JSON-file mirrors, Dec 3 2026, D1) ----- */
+    async getAgreementDocument(key) { return (load().agreementDocuments || []).find(x => x.key === key) || null; },
+    async listAgreementDocuments() { return (load().agreementDocuments || []).slice(); },
+    upsertAgreementDocument: (rec) => locked(() => {
+      const d = load();
+      let r = (d.agreementDocuments = d.agreementDocuments || []).find(x => x.key === rec.key);
+      const now = new Date().toISOString();
+      if (!r) { r = { key: rec.key, registered_at: now }; d.agreementDocuments.push(r); }
+      Object.assign(r, { title: rec.title, version: rec.version, text: rec.text, final: rec.final === true, registered_by: rec.registered_by || null, sha256: rec.sha256 || null, approved_by: rec.approved_by || null, updated_at: now });
+      save(d); return r;
+    }),
     async close() {},
   };
 }

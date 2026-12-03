@@ -46,6 +46,12 @@ const API = {
   affiliatePayoutPay(id) { return this.call("POST", "/api/admin/console/affiliates/payouts/" + encodeURIComponent(id) + "/pay", {}); },
   affiliateDeactivate(id) { return this.call("POST", "/api/admin/console/affiliates/" + encodeURIComponent(id) + "/deactivate", {}); },
   affiliateReactivate(id) { return this.call("POST", "/api/admin/console/affiliates/" + encodeURIComponent(id) + "/reactivate", {}); },
+  sellerPipeline() { return this.call("GET", "/api/admin/seller-pipeline"); },
+  sellerPipelineStatus(accountId, body) { return this.call("POST", "/api/admin/seller-pipeline/" + encodeURIComponent(accountId) + "/status", body); },
+  affiliateDocuments(id) { return this.call("GET", "/api/admin/console/affiliates/" + encodeURIComponent(id) + "/documents"); },
+  affiliateDocumentAdd(id, body) { return this.call("POST", "/api/admin/console/affiliates/" + encodeURIComponent(id) + "/documents", body); },
+  approvals(state) { return this.call("GET", "/api/admin/approvals?state=" + encodeURIComponent(state || "pending")); },
+  approvalDecide(kind, id, decision, body) { return this.call("POST", "/api/admin/approvals/" + encodeURIComponent(kind) + "/" + encodeURIComponent(id) + "/" + decision, body); },
   staffList() { return this.call("GET", "/api/admin/staff"); },
   setLead(id, patch) { return this.call("PATCH", "/api/admin/console/leads/" + encodeURIComponent(id), patch); },
   setStatus(folio, status) { return this.call("PATCH", "/api/admin/submissions/" + encodeURIComponent(folio), { status }); },
@@ -56,10 +62,13 @@ const API = {
 let signedIn = false, rows = [], frows = [], crows = [], mrows = [], brows = [], lrows = [], srows = [], tab = "subs", timer = null, err = "", vaultOn = false;
 let leadScoreFilter = "", leadSort = "score", crmTier = "", crmSort = "score";
 let affrows = [], affDetail = null; // Affiliates tab (Idea #16): its own tab, never mixed into leads/CRM
+let piperows = [], pipeDetail = null; // Pipeline tab (P1): board over the seller_pipeline API
+let affDocs = []; // Paperwork vault rows for the open affiliate (P2)
+let apprData = null; // Approvals tab (Phase E): { switch_on, state, items }
 fetch("/api/config").then(r => r.json()).then(j => { vaultOn = !!j.vault; if (signedIn) render(); }).catch(() => {});
 
 async function load() {
-  try { [rows, frows, crows, mrows, brows, lrows, srows] = await Promise.all([API.submissions(), API.feedback(), API.chats(), API.contactMessages(), API.bookings(), API.leads(), API.staffList().catch(() => [])]); if (vaultOn && tab === "vault") await VAULT_TAB.load(); if (tab === "aff") { affrows = await API.affiliates().catch(() => []); if (affDetail) affDetail = await API.affiliateDetail(affDetail.affiliate.id).catch(() => affDetail); } err = ""; }
+  try { [rows, frows, crows, mrows, brows, lrows, srows] = await Promise.all([API.submissions(), API.feedback(), API.chats(), API.contactMessages(), API.bookings(), API.leads(), API.staffList().catch(() => [])]); if (vaultOn && tab === "vault") await VAULT_TAB.load(); if (tab === "aff") { affrows = await API.affiliates().catch(() => []); if (affDetail) { affDetail = await API.affiliateDetail(affDetail.affiliate.id).catch(() => affDetail); affDocs = await API.affiliateDocuments(affDetail.affiliate.id).catch(() => []); } } if (tab === "pipe") { piperows = await API.sellerPipeline().catch(() => []); } if (tab === "appr") { apprData = await API.approvals("pending").catch(() => apprData); } err = ""; }
   catch (e) { if (e.status === 401) { signedIn = false; clearInterval(timer); } else err = L().netErr; }
   render();
 }
@@ -76,7 +85,7 @@ function panelHTML() {
   const l = L();
   const dt = x => { const d = new Date(x); return isNaN(d) ? "—" : d.toLocaleString(lang === "es" ? "es-US" : "en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
   const pipe = rows.filter(r => r.status !== "Pagado").reduce((s, r) => s + (+r.estimate_high || 0), 0);
-  const tbs = [["subs", l.tabSubs], ["fb", l.tabFb], ["chats", l.tabChats], ["contact", l.tabContact], ["bookings", l.tabBookings], ["leads", l.tabLeads], ["crm", l.tabCRM], ["aff", l.admTabAff], ...(vaultOn ? [["vault", VAULT_TAB.label(lang)]] : []), ["how", l.tabHow], ["eng", l.tabEng]].map(([k, t]) => `<button type="button" class="pill" data-tab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("");
+  const tbs = [["subs", l.tabSubs], ["fb", l.tabFb], ["chats", l.tabChats], ["contact", l.tabContact], ["bookings", l.tabBookings], ["leads", l.tabLeads], ["crm", l.tabCRM], ["aff", l.admTabAff], ["pipe", l.admTabPipe], ["appr", l.admTabAppr], ...(vaultOn ? [["vault", VAULT_TAB.label(lang)]] : []), ["how", l.tabHow], ["eng", l.tabEng]].map(([k, t]) => `<button type="button" class="pill" data-tab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("");
   let body = "";
   if (tab === "subs") body = `<div class="nav" style="margin:0 0 14px"><a class="btn" href="/api/admin/export.csv">${l.exCsv}</a><a class="btn" href="/api/admin/export.csv?table=feedback">CSV · ${l.tabFb}</a><a class="btn" href="/api/admin/export.json">${l.exJson}</a></div>` +
     (rows.length ? `<div class="scroll"><table class="stack"><thead><tr>${l.cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>
@@ -178,8 +187,56 @@ function panelHTML() {
         <div class="nav"><button class="btn go" type="submit">${esc(l.admAffCloseBtn)}</button></div></form>
       <h3>${esc(l.admAffPayouts)}</h3>` + (affDetail.payouts.length ? `<div class="scroll"><table class="stack"><tbody>${affDetail.payouts.map(p => `<tr><td>${esc(p.period_month)}</td><td class="n">${esc(mc(p.total_cents))}</td><td>${esc(p.status)}</td><td>${p.status === "pending" ? `<button type="button" class="pill" data-affpay="${esc(p.id)}">${esc(l.admAffPayBtn)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">—</p>`) + `
       <form id="affPayout" class="card" style="margin-top:14px"><div class="f"><label>${esc(l.admAffPayoutMonth)}</label><input id="affMonth" placeholder="YYYY-MM" required></div>
-        <div class="nav"><button class="btn go" type="submit">${esc(l.admAffPayoutBtn)}</button></div></form>`;
+        <div class="nav"><button class="btn go" type="submit">${esc(l.admAffPayoutBtn)}</button></div></form>` + `
+      <h3>${esc(l.admAffDocs)}</h3>` + (affDocs.length ? `<div class="scroll"><table class="stack"><tbody>${affDocs.map(d => `<tr><td>${esc(d.kind)}</td><td>${esc(d.title)}${d.version ? ` · ${esc(d.version)}` : ""}</td><td>${esc(d.accepted ? `${l.admAffDocAccepted} ${dt(d.accepted.at)}` : "—")}</td><td style="white-space:nowrap">${dt(d.created_at)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">${l.admAffDocsEmpty}</p>`) + `
+      <form id="affDocAdd" class="card" style="margin-top:14px"><h3>${esc(l.admAffDocAdd)}</h3>
+        <div class="f"><label>${esc(l.admAffDocKind)}</label><select id="affDocKind"><option value="agreement">agreement</option><option value="tax">tax</option><option value="payment">payment</option><option value="other">other</option></select></div>
+        <div class="f"><label>${esc(l.admAffDocTitle)}</label><input id="affDocTitle" required></div>
+        <div class="f"><label>${esc(l.admAffDocVersion)}</label><input id="affDocVersion"></div>
+        <div class="f"><label>${esc(l.admAffDocNote)}</label><input id="affDocNote"></div>
+        <div class="f"><label>${esc(l.admAffDocBody)}</label><textarea id="affDocBody" rows="8"></textarea></div>
+        <div class="nav"><button class="btn go" type="submit">${esc(l.admAffDocAdd)}</button></div></form>`;
     }
+  }
+  if (tab === "pipe") {
+    // Pipeline board (P1, roadmap 03 §1): one row per seller, the
+    // six stages exactly as computeStages() reports them — the
+    // same states the seller's own dashboard shows. Clicking a
+    // row opens the status form that drives Extraction/Payout
+    // through the existing endpoint; saving queues the seller's
+    // "Your file has moved" email server-side.
+    const chip = s => s.state === "done" ? `<span class="pill" style="border-color:var(--gold,#c9a227)">${esc(l.admPipeDone)}</span>`
+      : s.state === "current" ? `<span class="pill" aria-pressed="true">${esc(l.admPipeCurrent)}</span>`
+      : `<span class="pill" style="opacity:.55">${esc(l.admPipeLocked)}</span>`;
+    if (!pipeDetail) {
+      body = `<h3 style="font-size:20px">${esc(l.admPipeTitle)}</h3>` + (piperows.length ? `<div class="scroll"><table class="stack"><thead><tr>${[l.admPipeCols[0], l.admPipeCols[1], l.admPipeCols[2], ...l.admPipeStages, l.admPipeCols[3]].map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${piperows.map(r => `<tr>
+        <td><button type="button" class="pill" data-pipeopen="${esc(r.account_id)}"><b>${esc(r.name || "—")}</b></button></td><td>${esc(r.email || "")}</td><td>${esc(r.ref_code || "—")}</td>
+        ${r.stages.map(s => `<td>${chip(s)}</td>`).join("")}
+        <td style="white-space:nowrap">${dt(r.updated_at)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">${l.admPipeEmpty}</p>`);
+    } else {
+      const r = pipeDetail;
+      body = `<div class="nav" style="margin:0 0 14px"><button type="button" class="pill" data-pipeback>${esc(l.admAffBack)}</button></div>
+      <h3 style="font-size:20px">${esc(r.name || "—")} · <span style="color:var(--gold,#c9a227)">${esc(r.email || "")}</span></h3>
+      <p class="sub">${r.stages.map(s => `${esc(s.label)}: ${esc(s.state)}${s.reason ? ` (${esc(s.reason)})` : ""}`).join(" · ")}</p>
+      <form id="pipeStatus" class="card" style="margin-top:14px"><h3>${esc(l.admPipeTitle)}</h3>
+        <div class="f"><label>${esc(l.admPipeExtStatus)}</label><input id="pipeExtStatus"></div>
+        <div class="f"><label>${esc(l.admPipeExtNote)}</label><input id="pipeExtNote"></div>
+        <div class="f"><label>${esc(l.admPipePayStatus)}</label><input id="pipePayStatus"></div>
+        <div class="f"><label>${esc(l.admPipePayNote)}</label><input id="pipePayNote"></div>
+        <div class="nav"><button class="btn go" type="submit">${esc(l.admPipeSave)}</button></div></form>`;
+    }
+  }
+  if (tab === "appr") {
+    // Approvals queue (Phase E): pending seller + referrer signups.
+    // Decisions are admin-role on the server and email the person
+    // from hola@; the switch state is shown honestly either way.
+    const d = apprData || { switch_on: false, items: [] };
+    body = `<h3 style="font-size:20px">${esc(l.admApprTitle)}</h3>
+    <p class="sub">${esc(d.switch_on ? l.admApprOn : l.admApprOff)}</p>` + (d.items.length ? `<div class="scroll"><table class="stack"><thead><tr>${l.admApprCols.map(c => `<th>${c}</th>`).join("")}<th></th></tr></thead><tbody>${d.items.map(a => `<tr>
+      <td>${esc(a.kind_label || a.kind)}</td><td>${esc(a.name || "")}</td><td>${esc(a.email || "")}</td><td style="white-space:nowrap">${dt(a.approval_requested_at)}</td>
+      <td><input data-apprnote="${esc(a.kind)}:${esc(a.id)}" placeholder="${esc(l.admApprNote)}" maxlength="500">
+      <button type="button" class="pill" data-apprapprove="${esc(a.kind)}:${esc(a.id)}">${esc(l.admApprApprove)}</button>
+      <button type="button" class="pill" data-apprdecline="${esc(a.kind)}:${esc(a.id)}">${esc(l.admApprDecline)}</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="sub">${l.admApprEmpty}</p>`);
   }
   if (tab === "vault") body = VAULT_TAB.render(lang);
   if (tab === "how") body = `<h3 style="font-size:20px">${l.pipeT}</h3><div class="hg">${l.pipe.map((h, n) => `<div><i>${n + 1}</i><h3>${h[0]}</h3><p>${h[1]}</p></div>`).join("")}</div>`;
@@ -217,9 +274,12 @@ new MutationObserver(() => { for (const c of document.querySelectorAll(".stack t
 document.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.lang) { lang = b.dataset.lang; try { localStorage.setItem("dp.lang", lang) } catch (x) {} render(); return; }
-  if (b.dataset.tab) { tab = b.dataset.tab; render(); if (tab === "vault") { await VAULT_TAB.load(); render(); } if (tab === "aff") { await load(); } return; }
-  if (b.dataset.affopen) { try { affDetail = await API.affiliateDetail(b.dataset.affopen); } catch (x) { err = L().netErr; } render(); return; }
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); if (tab === "vault") { await VAULT_TAB.load(); render(); } if (tab === "aff" || tab === "pipe" || tab === "appr") { await load(); } return; }
+  if (b.dataset.affopen) { try { affDetail = await API.affiliateDetail(b.dataset.affopen); affDocs = affDetail ? await API.affiliateDocuments(affDetail.affiliate.id).catch(() => []) : []; } catch (x) { err = L().netErr; } render(); return; }
   if (b.dataset.affback !== undefined) { affDetail = null; await load(); return; }
+  if (b.dataset.pipeopen) { pipeDetail = piperows.find(r => r.account_id === b.dataset.pipeopen) || null; render(); return; }
+  if (b.dataset.pipeback !== undefined) { pipeDetail = null; await load(); return; }
+  if (b.dataset.apprapprove || b.dataset.apprdecline) { const [kind, id] = (b.dataset.apprapprove || b.dataset.apprdecline).split(/:(.+)/).filter(Boolean); const note = (document.querySelector(`[data-apprnote="${kind}:${id}"]`) || {}).value || undefined; b.disabled = true; try { await API.approvalDecide(kind, id, b.dataset.apprapprove ? "approve" : "decline", { note }); await load(); } catch (x) { err = L().netErr; render(); } return; }
   if (b.dataset.affpay) { b.disabled = true; try { await API.affiliatePayoutPay(b.dataset.affpay); await load(); } catch (x) { err = L().netErr; render(); } return; }
   if (b.dataset.affdeact) { b.disabled = true; try { await API.affiliateDeactivate(b.dataset.affdeact); await load(); } catch (x) { err = L().netErr; render(); } return; }
   if (b.dataset.affreact) { b.disabled = true; try { await API.affiliateReactivate(b.dataset.affreact); await load(); } catch (x) { err = L().netErr; render(); } return; }
@@ -236,6 +296,22 @@ document.addEventListener("submit", async e => {
       else await API.affiliatePayout({ affiliate_id: affDetail.affiliate.id, month: $("affMonth").value.trim() });
       err = ""; await load();
     } catch (x) { err = x.message || L().netErr; render(); }
+    return;
+  }
+  if (e.target.id === "pipeStatus") {
+    e.preventDefault();
+    const ext = { status: $("pipeExtStatus").value.trim(), note: $("pipeExtNote").value.trim() };
+    const pay = { status: $("pipePayStatus").value.trim(), note: $("pipePayNote").value.trim() };
+    const body = {}; if (ext.status || ext.note) body.extraction = ext; if (pay.status || pay.note) body.payout = pay;
+    try { await API.sellerPipelineStatus(pipeDetail.account_id, body); err = L().admPipeSaved; pipeDetail = null; await load(); }
+    catch (x) { err = x.message || L().netErr; render(); }
+    return;
+  }
+  if (e.target.id === "affDocAdd") {
+    e.preventDefault();
+    const docBody = $("affDocBody").value;
+    try { await API.affiliateDocumentAdd(affDetail.affiliate.id, { kind: $("affDocKind").value, title: $("affDocTitle").value.trim(), version: $("affDocVersion").value.trim() || undefined, note: $("affDocNote").value.trim() || undefined, body: docBody ? docBody : undefined }); err = ""; await load(); }
+    catch (x) { err = x.message || L().netErr; render(); }
     return;
   }
   if (e.target.id !== "login") return;

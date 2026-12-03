@@ -770,3 +770,74 @@ CREATE TABLE IF NOT EXISTS seller_pipeline (
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- ============================================================
+-- Agreement document registry (Dec 3 2026, D1 ruling).
+-- The built-in texts in server/seller-documents.js are DRAFT
+-- placeholders. A seller may ACCEPT a document only when a
+-- registered record here is explicitly marked final by an
+-- admin action (final = true). No row, or final = false, means
+-- acceptance is blocked and the seller sees "Your agreement
+-- will appear here once it is issued."
+-- ============================================================
+CREATE TABLE IF NOT EXISTS agreement_documents (
+  key           text PRIMARY KEY,            -- 'nda' | 'purchase'
+  title         text NOT NULL,
+  version       text NOT NULL,
+  text          text NOT NULL,
+  final         boolean NOT NULL DEFAULT false,
+  registered_by text,
+  registered_at timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- ============================================================
+-- Back-end additions (Dec 3 2026 — Roadmap v2 wiring card).
+-- (a) Phase E / P3 approval state on BOTH self-serve doors
+--     (customer_accounts + affiliates). Additive; the DEFAULT
+--     'approved' means every existing account keeps working and
+--     the ACCOUNTS_REQUIRE_APPROVAL switch (default OFF) decides
+--     whether NEW signups are flipped to 'pending' by the
+--     approvals hook. D-P3 is Miguel's decision, not a deploy.
+-- (b) D1 lock ports: agreement_documents gains the SHA-256 of
+--     the registered text and who cleared the paper.
+-- (c) P2 referrer paperwork vault table (04-additions §B1).
+-- ============================================================
+ALTER TABLE customer_accounts ADD COLUMN IF NOT EXISTS approval_state text NOT NULL DEFAULT 'approved';
+ALTER TABLE customer_accounts ADD COLUMN IF NOT EXISTS approval_decided_by text;
+ALTER TABLE customer_accounts ADD COLUMN IF NOT EXISTS approval_decided_at timestamptz;
+ALTER TABLE customer_accounts ADD COLUMN IF NOT EXISTS approval_note text;
+ALTER TABLE customer_accounts ADD COLUMN IF NOT EXISTS approval_requested_at timestamptz;
+ALTER TABLE affiliates ADD COLUMN IF NOT EXISTS approval_state text NOT NULL DEFAULT 'approved';
+ALTER TABLE affiliates ADD COLUMN IF NOT EXISTS approval_decided_by text;
+ALTER TABLE affiliates ADD COLUMN IF NOT EXISTS approval_decided_at timestamptz;
+ALTER TABLE affiliates ADD COLUMN IF NOT EXISTS approval_note text;
+ALTER TABLE affiliates ADD COLUMN IF NOT EXISTS approval_requested_at timestamptz;
+ALTER TABLE agreement_documents ADD COLUMN IF NOT EXISTS sha256 text;
+ALTER TABLE agreement_documents ADD COLUMN IF NOT EXISTS approved_by text;
+
+-- Referrer paperwork vault (P2, Dec 3 2026 — additions package).
+-- One row per document on file for one referrer: their agreement
+-- copy (once legal issues the final paper), tax/payment records,
+-- anything DATA files for them. Mirrors the seller vault's
+-- document records (seller_pipeline.documents) onto the
+-- affiliates record. `body` holds the issued text for documents
+-- the referrer must be able to read/download (their agreement);
+-- it is NEVER returned in list views, and a referrer can only
+-- ever read their OWN rows (routes enforce affiliate_id = the
+-- signed-in affiliate). Acceptance mirrors the seller Agreement
+-- stage: who accepted, when, which version.
+CREATE TABLE IF NOT EXISTS affiliate_documents (
+  id            uuid PRIMARY KEY,
+  affiliate_id  uuid NOT NULL REFERENCES affiliates(id),
+  kind          text NOT NULL CHECK (kind IN ('agreement','tax','payment','other')),
+  title         text NOT NULL,
+  version       text,
+  note          text,
+  body          text,
+  created_by    text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  accepted_by   text,
+  accepted_at   timestamptz
+);
+CREATE INDEX IF NOT EXISTS affiliate_documents_aff_idx ON affiliate_documents (affiliate_id, created_at DESC);

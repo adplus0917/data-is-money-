@@ -25,6 +25,7 @@ const NDA = {
   optional: true,
   version: VERSION,
   draft: true,
+  final: false,
   text: `${BANNER}
 
 MUTUAL NON-DISCLOSURE AGREEMENT (DRAFT)
@@ -62,6 +63,7 @@ const PURCHASE = {
   optional: false,
   version: VERSION,
   draft: true,
+  final: false,
   text: `${BANNER}
 
 DATA PURCHASE AGREEMENT (DRAFT)
@@ -94,4 +96,14 @@ ${BANNER}`,
 };
 
 const DOCUMENTS = [NDA, PURCHASE];
-module.exports = { VERSION, BANNER, DOCUMENTS, byKey: k => DOCUMENTS.find(d => d.key === k) || null };
+
+// D1 (Miguel, Dec 3 2026): a document can be ACCEPTED only when its
+// registered record is explicitly marked final by an admin action
+// (POST /api/admin/agreement-documents). Built-in texts are drafts
+// and are never final. Until a final text is registered, the seller
+// Agreement step shows PENDING_MESSAGE and the accept endpoint
+// refuses — the draft paper is not put in front of sellers.
+const PENDING_MESSAGE = "Your agreement will appear here once it is issued.";
+const isFinal = d => !!(d && d.final === true && d.draft !== true);
+
+module.exports = { VERSION, BANNER, DOCUMENTS, PENDING_MESSAGE, isFinal, byKey: k => DOCUMENTS.find(d => d.key === k) || null };

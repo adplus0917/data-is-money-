@@ -5,7 +5,9 @@
 //
 //   Stage 1 Application → Stage 2 Data Details (5 steps,
 //   save-as-you-go) → Stage 3 Agreement (DRAFT documents,
-//   server/seller-documents.js — final paper is Andrew Manie's)
+//   server/seller-documents.js — final paper is Andrew Manie's;
+//   D1 Dec 3 2026: drafts cannot be accepted — acceptance opens
+//   only for a registered text an admin has marked final)
 //   → Stage 4 Connect Tools (locked until the purchase
 //   agreement is accepted; a "connect" records a connection
 //   REQUEST that the DATA team completes with the seller —
@@ -149,16 +151,44 @@ module.exports = function mount(app, { db, limiter, log }) {
     res.json({ ok: true, pipeline: publicPipeline(p, ctx.a) });
   });
 
+  // D1 (Miguel, Dec 3 2026): the effective document for a key is the
+  // registered record (db agreement_documents) when one exists, else
+  // the built-in DRAFT placeholder. A document is acceptable only
+  // when its registered record is explicitly marked final by an
+  // admin action; drafts are never final, so acceptance stays
+  // blocked until Andrew Manie's final text is registered as final.
+  const effectiveDocs = async () => {
+    const registered = await db.listAgreementDocuments();
+    return docs.DOCUMENTS.map(base => {
+      const r = (registered || []).find(x => x.key === base.key);
+      if (!r) return { ...base };
+      return {
+        key: base.key, title: r.title || base.title, optional: base.optional,
+        version: r.version, text: r.text,
+        draft: r.final === true ? false : true, final: r.final === true,
+        registered_by: r.registered_by || null, registered_at: r.registered_at || null,
+        sha256: r.sha256 || null, approved_by: r.approved_by || null,
+      };
+    });
+  };
+
   app.get("/api/seller/agreement", custAuth.guard, async (req, res) => {
     const ctx = await load(req);
     if (!ctx) return res.status(401).json({ error: "customer sign in required" });
     const ag = ctx.p.agreement || {};
+    const effective = await effectiveDocs();
     res.json({
       draft_banner: docs.BANNER,
-      documents: docs.DOCUMENTS.map(d => ({
-        key: d.key, title: d.title, optional: d.optional, version: d.version, draft: true, text: d.text,
-        accepted: ag[d.key] ? { by: ag[d.key].signer_name, title: ag[d.key].signer_title, at: ag[d.key].accepted_at, version: ag[d.key].version, draft: true } : null,
-      })),
+      pending_message: docs.PENDING_MESSAGE,
+      documents: effective.map(d => {
+        const accepted = ag[d.key] ? { by: ag[d.key].signer_name, title: ag[d.key].signer_title, at: ag[d.key].accepted_at, version: ag[d.key].version, draft: ag[d.key].draft === true } : null;
+        // Non-final paper is NOT put in front of sellers (D1): no text,
+        // no accept form — the step shows the pending message instead.
+        if (!docs.isFinal(d)) return { key: d.key, title: d.title, optional: d.optional, version: d.version, draft: true, final: false, pending: true, text: null, accepted };
+        // Final paper carries its fingerprint: sha256 of the exact
+        // text + who cleared it, so the acceptance is provable.
+        return { key: d.key, title: d.title, optional: d.optional, version: d.version, draft: false, final: true, pending: false, text: d.text, accepted, sha256: d.sha256 || null, approved_by: d.approved_by || null };
+      }),
     });
   });
 
@@ -166,19 +196,77 @@ module.exports = function mount(app, { db, limiter, log }) {
     const ctx = await load(req);
     if (!ctx) return res.status(401).json({ error: "customer sign in required" });
     if (!ctx.p.data_details || !ctx.p.data_details.sent_at) return res.status(409).json({ error: "send your Data Details first" });
-    const d = docs.byKey(String((req.body || {}).key || ""));
+    const key = String((req.body || {}).key || "");
+    const d = (await effectiveDocs()).find(x => x.key === key) || null;
     if (!d) return res.status(400).json({ error: "unknown document" });
+    // D1 gate: refuse acceptance of any text not registered as final.
+    if (!docs.isFinal(d)) {
+      audit({ actor: req.customer.actor, action: "seller.agreement_accept_blocked", detail: { email: ctx.a.email, doc: d.key, version: d.version, reason: "agreement_not_final" } });
+      return res.status(403).json({ error: docs.PENDING_MESSAGE, reason: "agreement_not_final" });
+    }
     const signer_name = opt.str((req.body || {}).signer_name, 160);
     const signer_title = opt.str((req.body || {}).signer_title, 160);
     if (!signer_name) return res.status(400).json({ error: "signer name is required" });
     const accepted_at = new Date().toISOString();
-    const record = { signer_name, signer_title: signer_title || null, accepted_at, version: d.version, draft: true };
+    // SHA-256 of the exact text accepted (ported from the kit's
+    // agreement-lock, Dec 3 2026): the acceptance record proves
+    // WHICH text was accepted, not just which version label.
+    const sha256 = crypto.createHash("sha256").update(String(d.text), "utf8").digest("hex");
+    const record = { signer_name, signer_title: signer_title || null, accepted_at, version: d.version, draft: false, sha256 };
     const agreement = { ...(ctx.p.agreement || {}), [d.key]: record };
-    const documents = [...(ctx.p.documents || []), { id: crypto.randomUUID(), kind: `agreement_${d.key}`, title: `${d.title} — accepted copy (DRAFT ${d.version})`, version: d.version, created_at: accepted_at }];
+    const documents = [...(ctx.p.documents || []), { id: crypto.randomUUID(), kind: `agreement_${d.key}`, title: `${d.title} — accepted copy`, version: d.version, sha256, created_at: accepted_at }];
     const p = await db.upsertSellerPipeline(ctx.a.id, { agreement, documents });
-    audit({ actor: req.customer.actor, action: "seller.agreement_accepted", detail: { email: ctx.a.email, doc: d.key, version: d.version, draft: true } });
-    await mail(ctx.a, "seller_agreement_accepted", `DATA — ${d.title} accepted (draft)`, `Hello ${ctx.a.name},\n\nYour acceptance of the ${d.title} (version ${d.version}, DRAFT pending final legal review) was recorded at ${accepted_at}. A copy is in your paperwork in the seller portal.\n\nSign in: https://dataismoney.ai/seller\n\n— Data Is Money`);
+    audit({ actor: req.customer.actor, action: "seller.agreement_accepted", detail: { email: ctx.a.email, doc: d.key, version: d.version, draft: false, sha256 } });
+    await mail(ctx.a, "seller_agreement_accepted", `DATA — ${d.title} accepted`, `Hello ${ctx.a.name},\n\nYour acceptance of the ${d.title} (version ${d.version}) was recorded at ${accepted_at}. A copy is in your paperwork in the seller portal.\n\nSign in: https://dataismoney.ai/seller\n\n— Data Is Money`);
     res.json({ ok: true, pipeline: publicPipeline(p, ctx.a) });
+  });
+
+  /* ----- admin: agreement document registry (D1) ----- */
+  app.get("/api/admin/agreement-documents", staff.guard, async (req, res) => {
+    const effective = await effectiveDocs();
+    res.json({
+      documents: effective.map(d => ({
+        key: d.key, title: d.title, version: d.version, final: docs.isFinal(d), draft: !docs.isFinal(d),
+        source: d.registered_at ? "registered" : "builtin_draft",
+        registered_by: d.registered_by || null, registered_at: d.registered_at || null,
+        sha256: d.sha256 || null, approved_by: d.approved_by || null,
+      })),
+    });
+  });
+
+  // Registering a text is an admin action; marking it final
+  // (final: true in the body) is the explicit act that opens
+  // acceptance. Omitting final (or false) keeps acceptance blocked.
+  // Ports from the kit's agreement-lock (Dec 3 2026): a final
+  // registration must name who cleared the paper (approved_by) and
+  // can never carry a text that still says DRAFT; a final text is
+  // frozen under its version — changing it takes a new version.
+  app.post("/api/admin/agreement-documents", staff.guard, staff.requireAdminRole, async (req, res) => {
+    const b = obj(req.body);
+    const base = docs.byKey(String(b.key || ""));
+    if (!base) return res.status(400).json({ error: "unknown document" });
+    const text = typeof b.text === "string" ? b.text : "";
+    if (!text.trim()) return res.status(400).json({ error: "document text is required" });
+    const version = opt.str(b.version, 80);
+    if (!version) return res.status(400).json({ error: "version is required" });
+    const approved_by = opt.str(b.approved_by, 160) || null;
+    if (b.final === true) {
+      if (!approved_by) return res.status(400).json({ error: "a final version needs approved_by (who cleared the paper)" });
+      if (/\bDRAFT\b|PENDING FINAL LEGAL REVIEW/i.test(text)) return res.status(400).json({ error: "this text still says DRAFT — it cannot be registered as final" });
+      const cur = (await effectiveDocs()).find(x => x.key === base.key);
+      if (cur && docs.isFinal(cur) && cur.text !== text && cur.version === version)
+        return res.status(400).json({ error: "a final text is frozen under its version — register the changed text under a new version" });
+    }
+    const sha256 = crypto.createHash("sha256").update(text, "utf8").digest("hex");
+    const rec = await db.upsertAgreementDocument({
+      key: base.key,
+      title: opt.str(b.title, 200) || base.title,
+      version, text, final: b.final === true,
+      registered_by: req.staff ? req.staff.actor : null,
+      sha256, approved_by,
+    });
+    audit({ actor: req.staff.actor, action: "admin.agreement_document_registered", detail: { doc: rec.key, version: rec.version, final: rec.final === true, sha256, approved_by } });
+    res.json({ ok: true, document: { key: rec.key, title: rec.title, version: rec.version, final: rec.final === true, registered_by: rec.registered_by, registered_at: rec.registered_at, sha256: rec.sha256 || sha256, approved_by: rec.approved_by || null } });
   });
 
   app.post("/api/seller/connect", custAuth.guard, limit(20, 10 * 60e3), async (req, res) => {

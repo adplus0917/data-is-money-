@@ -1,6 +1,15 @@
 /* ============================================================
-   DATA Patrimonio — seller funnel (runs in the seller's browser)
+   DATA Patrimonio — site script (runs in the visitor's browser)
    Needs: /engine.js (valueDataset) and /i18n.js (O, T, AG) loaded first.
+   Two pages load this file:
+     - / (index.html) — the WELCOME front page (Nov 25 2026 approved
+       design; front-door redo Dec 3 2026): hero, how-it-works,
+       market, security, FAQ, contact, chat. There is NO funnel on
+       this page — the hero CTA and the "Value my data" nav tab
+       leave for /screen, carrying the referral code.
+     - /screen (screen.html + screen.js, which sets __DP_SCREEN and
+       view="valua" first) — the marketing screening funnel below,
+       rendered into that page's own #panel.
    Talks to the server through the API object only:
      POST /api/submissions            step 5 → folio + private upload token
      POST /api/submissions/:folio/samples   step 6 sample files
@@ -67,6 +76,12 @@ if (urlLang === "es" || urlLang === "en") { S.lang = urlLang; LS.set("dp.lang", 
 S.a.track = "compra_directa";
 /* soft launch additions: top-nav view, general-feedback modal, live chat */
 S.view = S.view || "inicio";
+/* Front-door redo (Dec 3 2026): the funnel no longer lives on the home
+   page, so a saved session pointing at the funnel view lands a
+   returning visitor on the welcome view instead of a blank page.
+   On /screen, screen.js has already raised __DP_SCREEN and set the
+   view to "valua" on purpose — leave that alone. */
+if (!window.__DP_SCREEN && S.view === "valua") S.view = "inicio";
 S.fbOpen = false;
 S.contact = S.contact || { name: "", email: "", message: "", sent: false, err: "" };
 S.chat = S.chat || { open: false, sessionId: null, msgs: [], emailOpen: false, email: "", emailMsg: "", emailSent: false, emailErr: "", busy: false };
@@ -161,7 +176,10 @@ function stepHTML() {
   if (i === 3) {
     const v = valueDataset(engineInput(a)), b = v.breakdown;
     const sub = { base: lab("rev", a.revenue_band), fYears: lab("years", a.record_years), fEmployees: lab("emp", a.employees), fTypes: l.typesN(a.data_types.length), fFormat: lab("fmt", a.format), fFrequency: lab("freq", a.frequency) };
-    const estHead = window.__DP_SCREEN ? `<div class="lbl">${l.upToL}</div><div class="num"><span class="amt">${usd(UPTO_BY_EMPBAND[S.gate.q.employee_band] || UPTO_BY_EMPBAND.under20)}</span></div>` : `<div class="lbl">${l.rangeL}</div><div class="num"><span class="amt">${usd(v.low)}</span><span class="dash">–</span><span class="amt">${usd(v.high)}</span></div>`;
+    /* $40K floor (Miguel's Rule 6): where a range is shown, the displayed
+       low never goes below $40,000. Display only — the engine's true range
+       is unchanged and is what the lead record stores for the CRM. */
+    const estHead = window.__DP_SCREEN ? `<div class="lbl">${l.upToL}</div><div class="num"><span class="amt">${usd(UPTO_BY_EMPBAND[S.gate.q.employee_band] || UPTO_BY_EMPBAND.under20)}</span></div>` : `<div class="lbl">${l.rangeL}</div><div class="num"><span class="amt">${usd(Math.max(v.low, 40000))}</span><span class="dash">–</span><span class="amt">${usd(v.high)}</span></div>`;
     return h + `<div class="est">${estHead}<div class="tier">${l.tierL}: ${esc(lab("tier", v.tier))}</div>
      <div class="score"><span>${l.scoreL}</span><div class="m"><i style="width:${v.score}%"></i></div><b>${v.score}/100</b></div></div>
      <h3 style="font-size:18px;margin-top:22px">${l.built}</h3><div class="factors">${Object.keys(b).map(k => `<div><span>${l.fl[k]}<small>${esc(sub[k])}</small></span><b>${k === "base" ? usd(b[k]) : "× " + b[k].toFixed(2)}</b></div>`).join("")}${window.__DP_SCREEN ? "" : `<div class="tot"><span>${l.pointL}</span><b>${usd(v.point)}</b></div>`}</div>
@@ -438,9 +456,18 @@ function chatHTML() {
 function render() {
   const l = L();
   document.documentElement.lang = S.lang;
-  document.title = S.lang === "es" ? "\u00bfCu\u00e1nto valen los datos de tu empresa? | DATA Patrimonio" : "How Much Is Your Data Worth? Sell Your Business Data | DATA Patrimonio";
-  const metaDesc = document.querySelector('meta[name="description"]');
-  if (metaDesc) metaDesc.setAttribute("content", S.lang === "es" ? "\u00bfCu\u00e1nto valen tus datos? Valora gratis los datos hist\u00f3ricos de tu empresa en 2 minutos. Compramos una copia \u2014 t\u00fa conservas la tuya. Agenda un Zoom y abre tu expediente hoy." : "Data worth, how much? Get a free 2-minute valuation of your company's historical data. We buy a copy \u2014 you keep yours. Book a Zoom and start your file today.");
+  /* Page title/description follow the page this script is running:
+     /screen keeps the funnel's (screen.js raised __DP_SCREEN); the
+     home page is the welcome front page (redo, Dec 3 2026). */
+  if (window.__DP_SCREEN) {
+    document.title = S.lang === "es" ? "\u00bfCu\u00e1nto valen los datos de tu empresa? | DATA Patrimonio" : "How Much Is Your Data Worth? Sell Your Business Data | DATA Patrimonio";
+    const metaDescS = document.querySelector('meta[name="description"]');
+    if (metaDescS) metaDescS.setAttribute("content", S.lang === "es" ? "\u00bfCu\u00e1nto valen tus datos? Valora gratis los datos hist\u00f3ricos de tu empresa en 2 minutos. Compramos una copia \u2014 t\u00fa conservas la tuya. Agenda un Zoom y abre tu expediente hoy." : "Data worth, how much? Get a free 2-minute valuation of your company's historical data. We buy a copy \u2014 you keep yours. Book a Zoom and start your file today.");
+  } else {
+    document.title = S.lang === "es" ? "Tus datos son patrimonio | DATA Patrimonio" : "Your Data Is Your Legacy | DATA Patrimonio";
+    const metaDescH = document.querySelector('meta[name="description"]');
+    if (metaDescH) metaDescH.setAttribute("content", S.lang === "es" ? "DATA Patrimonio compra una copia de los datos hist\u00f3ricos de tu empresa \u2014 t\u00fa conservas la tuya. Mira c\u00f3mo funciona y valora tus datos en 2 minutos." : "DATA Patrimonio buys a copy of companies' historical business data \u2014 sellers keep their own copy. See how it works, then value your data in 2 minutes.");
+  }
   document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === S.lang));
   $("tag").textContent = l.tag; $("heroT").textContent = l.heroT; $("heroP").textContent = l.heroP; $("ctaBtn").textContent = l.cta; $("trust").textContent = l.trust; $("foot").textContent = l.foot;
   const hChip = $("heroChip"); if (hChip) hChip.textContent = l.heroChip;
@@ -460,11 +487,16 @@ function render() {
   $("chatRoot").innerHTML = chatHTML();
   $("fbRoot").innerHTML = S.fbOpen ? fbModalHTML() : "";
   const cm = $("chatMsgs"); if (cm) cm.scrollTop = cm.scrollHeight;
-  $("bar").innerHTML = l.steps.map((_, n) => `<i class="${n <= S.step ? "lit" : ""}"></i>`).join("");
-  $("stepnames").innerHTML = l.steps.map((s, n) => `<span class="${n === S.step ? "cur" : ""}">${s}</span>`).join("");
-  $("panel").innerHTML = stepHTML();
-  const cv = $("sigCanvas");
-  if (cv && S.a.signature_method === "drawn" && S.a.signature_data) { const img = new Image(); img.onload = () => cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); img.src = S.a.signature_data; }
+  /* The funnel's own DOM (progress bar, step names, panel) exists
+     only on /screen since the Dec 3 2026 front-door redo — the home
+     page has no #panel, so these writes are skipped there. */
+  if ($("panel")) {
+    $("bar").innerHTML = l.steps.map((_, n) => `<i class="${n <= S.step ? "lit" : ""}"></i>`).join("");
+    $("stepnames").innerHTML = l.steps.map((s, n) => `<span class="${n === S.step ? "cur" : ""}">${s}</span>`).join("");
+    $("panel").innerHTML = stepHTML();
+    const cv = $("sigCanvas");
+    if (cv && S.a.signature_method === "drawn" && S.a.signature_data) { const img = new Image(); img.onload = () => cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); img.src = S.a.signature_data; }
+  }
   save();
 }
 
@@ -655,8 +687,17 @@ document.addEventListener("focusout", e => {
 });
 
 document.addEventListener("click", e => {
-  if (e.target.closest("#ctaBtn")) { e.preventDefault(); S.view = "valua"; save(); render(); $("start").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+  /* Hero action button goes to the screening funnel at /screen (Miguel's
+     owed fix, Dec 2 2026 — the funnel stays its own page; the referral
+     code rides along so first-touch attribution survives the hop).
+     Front-door redo (Dec 3 2026): this is now the home page's ONLY
+     funnel door — there is no on-page funnel to switch to. */
+  if (e.target.closest("#ctaBtn")) { e.preventDefault(); location.href = "/screen" + (DP_REF ? "?ref=" + encodeURIComponent(DP_REF) : ""); return; }
   const b = e.target.closest("button"); if (!b) return;
+  /* The "Value my data" nav tab is the same door: from the welcome
+     page it leaves for /screen (with the ref code); on /screen the
+     nav is hidden, so this never fires there. */
+  if (b.dataset.nav === "valua" && !window.__DP_SCREEN) { location.href = "/screen" + (DP_REF ? "?ref=" + encodeURIComponent(DP_REF) : ""); return; }
   if (b.dataset.nav) { S.view = b.dataset.nav; save(); render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
   if (b.id === "fbTop") { S._retFocus = "fbTop"; S.fbOpen = true; render(); focusIntoDialog(); return; }
   if (b.id === "fbClose") { closeFb(); return; }

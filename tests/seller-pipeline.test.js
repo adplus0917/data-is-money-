@@ -3,7 +3,8 @@
 // Boots the real server on a throwaway JSON database and walks
 // the whole seller journey over HTTP:
 //   signup → application → data details (save-as-you-go, %,
-//   send gate) → agreement (draft docs, accept purchase) →
+//   send gate) → agreement (D1: drafts blocked; admin registers a
+//   final text; accept purchase) →
 //   connect (403 before signing, pending_team after) → admin
 //   board + admin drives extraction/payout → documents vault.
 // ============================================================
@@ -80,10 +81,42 @@ test("seller journey end to end", async () => {
     assert.equal(sent.status, 200);
     assert.equal(sent.json.pipeline.stages[2].state, "current");
 
-    // agreement: drafts carry the banner; accept NDA (optional) + purchase (gating)
+    // agreement (D1, Dec 3 2026): built-in texts are DRAFTS — they are
+    // not shown to the seller and CANNOT be accepted. Acceptance opens
+    // only when an admin registers a text and marks it final.
     const ag = await call("GET", "/api/seller/agreement", null, cookie);
     assert.equal(ag.json.documents.length, 2);
-    assert.ok(ag.json.documents.every(d => d.draft && d.text.includes("DRAFT")));
+    assert.ok(ag.json.documents.every(d => d.pending === true && d.final === false && d.text === null), JSON.stringify(ag.json.documents));
+    assert.equal(ag.json.pending_message, "Your agreement will appear here once it is issued.");
+    const blocked = await call("POST", "/api/seller/agreement/accept", { key: "purchase", signer_name: "Test Seller", signer_title: "Owner" }, cookie);
+    assert.equal(blocked.status, 403, JSON.stringify(blocked.json));
+    assert.equal(blocked.json.reason, "agreement_not_final");
+    const stillLocked = await call("POST", "/api/seller/connect", { tool: "Gmail" }, cookie);
+    assert.equal(stillLocked.status, 403);
+
+    // admin registers the final purchase text and marks it final
+    const admD1 = await call("POST", "/api/admin/login", { password: "test-admin-pass-123" });
+    assert.equal(admD1.status, 200, JSON.stringify(admD1.json));
+    const acD1 = admD1.setCookie.split(";")[0];
+    const regList = await call("GET", "/api/admin/agreement-documents", null, acD1);
+    assert.equal(regList.status, 200, JSON.stringify(regList.json));
+    assert.ok(regList.json.documents.every(d => d.final === false && d.source === "builtin_draft"));
+    const reg = await call("POST", "/api/admin/agreement-documents", { key: "purchase", version: "final-test-1", text: "DATA PURCHASE AGREEMENT — FINAL TEST TEXT", final: true, approved_by: "Andrew Manie" }, acD1);
+    assert.equal(reg.status, 200, JSON.stringify(reg.json));
+    assert.equal(reg.json.document.final, true);
+
+    // seller now sees the final purchase text; the NDA is still pending
+    const ag2 = await call("GET", "/api/seller/agreement", null, cookie);
+    const purchaseDoc2 = ag2.json.documents.find(d => d.key === "purchase");
+    assert.equal(purchaseDoc2.final, true);
+    assert.equal(purchaseDoc2.pending, false);
+    assert.ok(purchaseDoc2.text.includes("FINAL TEST TEXT"));
+    assert.equal(ag2.json.documents.find(d => d.key === "nda").pending, true);
+    const ndaBlocked = await call("POST", "/api/seller/agreement/accept", { key: "nda", signer_name: "Test Seller", signer_title: "Owner" }, cookie);
+    assert.equal(ndaBlocked.status, 403);
+    assert.equal(ndaBlocked.json.reason, "agreement_not_final");
+
+    // accepting the final purchase text works and unlocks Connect Tools
     const acc = await call("POST", "/api/seller/agreement/accept", { key: "purchase", signer_name: "Test Seller", signer_title: "Owner" }, cookie);
     assert.equal(acc.status, 200, JSON.stringify(acc.json));
     assert.equal(acc.json.pipeline.stages[2].state, "done");

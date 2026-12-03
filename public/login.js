@@ -73,7 +73,12 @@
   $("suBtn").onclick = async () => {
     $("suErr").textContent = "";
     try {
-      await api("POST", "/api/customers/signup", { name: $("suName").value, email: $("suEmail").value, phone: $("suPhone").value, password: $("suPass").value });
+      const r = await api("POST", "/api/customers/signup", { name: $("suName").value, email: $("suEmail").value, phone: $("suPhone").value, password: $("suPass").value });
+      // Phase E: with the approval switch on, no session is issued
+      // yet — say so plainly instead of failing into the dashboard.
+      if (r && r.pending) { $("suErr").textContent = lang === "es"
+        ? "Solicitud recibida. Una persona del equipo de DATA revisa cada cuenta nueva — te escribiremos desde hola@dataismoney.ai en cuanto la tuya quede aprobada."
+        : "Request received. A person on the DATA team reviews every new account — we'll email you from hola@dataismoney.ai as soon as yours is approved."; return; }
       refresh();
     } catch (e) { $("suErr").textContent = e.message || t().custErrGeneric; }
   };

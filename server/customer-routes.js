@@ -35,7 +35,7 @@ const SITE_BASE = () => (process.env.SITE_BASE_URL || process.env.DOOR1_PUBLIC_B
 const pub = a => a && ({ id: a.id, name: a.name, email: a.email, phone: a.phone, active: a.active, created_at: a.created_at, last_login_at: a.last_login_at });
 const PW_MIN = 10;
 
-module.exports = function mount(app, { db, limiter, log }) {
+module.exports = function mount(app, { db, limiter, log, approvals }) {
   const audit = entry => (log ? log(entry) : Promise.resolve());
   const limit = typeof limiter === "function" ? limiter : ((req, res, next) => next());
 
@@ -49,6 +49,11 @@ module.exports = function mount(app, { db, limiter, log }) {
     if (await db.getCustomerByEmail(email)) return res.status(409).json({ error_code: "email_taken", error: "a customer account with that email already exists — sign in instead" });
     const a = await db.createCustomerAccount({ id: crypto.randomUUID(), name, email, phone: phone || null, password_hash: staff.hashPassword(b.password) });
     audit({ actor: `customer:${email}`, action: "customer.signup", detail: { email } });
+    // Phase E hook (Dec 3 2026): with ACCOUNTS_REQUIRE_APPROVAL on,
+    // the new account waits as pending — NO session is issued until
+    // a staff member approves it. Switch off (default): unchanged.
+    const gate = approvals ? await approvals.onSignup("customer", a) : { pending: false };
+    if (gate.pending) return res.status(201).json({ ok: true, pending: true, approval_state: "pending", customer: pub(a) });
     custAuth.issue(res, a);
     res.status(201).json({ ok: true, customer: pub(a) });
   });
@@ -61,6 +66,9 @@ module.exports = function mount(app, { db, limiter, log }) {
       audit({ actor: `customer-login@${req.ip}`, action: "customer.login_failed", detail: { email } });
       return res.status(401).json({ error: "wrong email or password" });
     }
+    // Phase E login gate (Dec 3 2026): a pending/declined account is
+    // refused AFTER the password check, with the bilingual reason.
+    if (approvals) { const block = await approvals.loginGate("customer", a.id); if (block) return res.status(block.status).json(block); }
     await db.touchCustomerLogin(a.id);
     audit({ actor: `customer:${email}`, action: "customer.login" });
     custAuth.issue(res, a);

@@ -50,6 +50,7 @@
       agrT: "Stage 3 — Agreement",
       agrS: "Read each document in full before accepting. You can copy or download a copy first. A copy of every accepted document lands in My Paperwork.",
       draftBanner: "DRAFT — pending final legal review. Not yet in effect.",
+      agrPending: "Your agreement will appear here once it is issued.",
       copyBtn: "Copy text", downloadBtn: "Download (.txt)", copied: "Copied.",
       version: "Version", optionalDoc: "Optional", requiredDoc: "Required — this agreement unlocks Connect Tools",
       signerName: "Signer name", signerTitle: "Signer title",
@@ -119,6 +120,7 @@
       agrT: "Etapa 3 — Acuerdo",
       agrS: "Lee cada documento completo antes de aceptar. Puedes copiarlo o descargarlo primero. Una copia de cada documento aceptado queda en Mis documentos.",
       draftBanner: "BORRADOR — pendiente de revisión legal final. Todavía no está en vigor.",
+      agrPending: "Su acuerdo aparecerá aquí una vez que sea emitido.",
       copyBtn: "Copiar texto", downloadBtn: "Descargar (.txt)", copied: "Copiado.",
       version: "Versión", optionalDoc: "Opcional", requiredDoc: "Obligatorio — este acuerdo abre Conectar herramientas",
       signerName: "Nombre de quien firma", signerTitle: "Cargo de quien firma",
@@ -920,6 +922,18 @@
       titleRow.appendChild(h("span", null, t().version + ": " + (doc.version || "—")));
       box.appendChild(h("h2", null, doc.title || doc.key));
       box.appendChild(titleRow);
+      // D1: non-final paper is not shown and cannot be accepted —
+      // the step shows the pending message until a final text is issued.
+      if (doc.pending || !doc.final) {
+        var acceptedP = doc.accepted || (isAccepted(doc) ? doc : null);
+        if (acceptedP && (acceptedP.by || acceptedP.at)) {
+          box.appendChild(h("div", "accepted", t().acceptedBy(acceptedP.by || "—", fmtDate(acceptedP.at) || acceptedP.at || "—", acceptedP.version || doc.version || "—")));
+        } else {
+          box.appendChild(h("p", "hint", t().agrPending));
+        }
+        c.appendChild(box);
+        return;
+      }
       // DRAFT banner — always prominent (contract requirement).
       box.appendChild(h("div", "draft-banner", t().draftBanner));
       if (doc.draft) box.appendChild(h("p", "hint", t().draftBanner));

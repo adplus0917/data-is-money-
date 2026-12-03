@@ -91,19 +91,29 @@ const vault = require("./vault-routes")(app, { db, auth, limiter });
 require("./cloud/routes")(app, { db, limiter });
 const { audit } = require("../vault/lib/audit");
 const log = (entry) => (db.pool ? audit(db.pool, entry).catch(e => console.error("audit", e.message)) : Promise.resolve());
+/* Account approval queue (Phase E / P3, Dec 3 2026): one switch
+   (ACCOUNTS_REQUIRE_APPROVAL, default OFF — D-P3 is Miguel's word)
+   gates BOTH self-serve doors. The hooks ride into the customer
+   and affiliate mounts below; the staff queue mounts here. */
+const approvals = require("./approvals-routes").createApprovals({ db, log });
+approvals.mount(app, { limiter });
 require("./console-routes")(app, { db, limiter, log });
 // DATA Affiliate Program (Idea #16): self-service affiliate accounts,
 // the permanent ref stamp on leads, and the close-only accrual ledger.
 // Its admin endpoints live under /api/admin/console/affiliates/* and
 // render in their OWN "Affiliates" tab of the team panel — separate
 // from the leads/CRM tabs by Miguel's direction (Nov 30 2026).
-require("./affiliate-routes")(app, { db, limiter, log });
+require("./affiliate-routes")(app, { db, limiter, log, approvals });
+// Referrer paperwork vault (P2, Dec 3 2026): the referrer's own
+// documents (agreement copy once legal issues it, tax/payment
+// records) under /api/affiliates/documents + the console tab.
+require("./affiliate-documents-routes")(app, { db, limiter, log });
 // Customer accounts (Dec 2 2026, Miguel's order): the public Login tab
 // leads here — customer signup/login (dp_customer cookie, separate
 // from staff/affiliate/worker sessions) and forgot-password recovery
 // over TWO channels: a reset link by email, or a 6-digit code by SMS
 // to the phone on file (server/sms.js provider interface).
-require("./customer-routes")(app, { db, limiter, log });
+require("./customer-routes")(app, { db, limiter, log, approvals });
 // Seller pipeline (Dec 2 2026, Miguel's roadmap order): the
 // connected journey on the customer account — Application →
 // Data Details → Agreement (draft paper) → Connect Tools →
