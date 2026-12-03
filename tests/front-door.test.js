@@ -53,6 +53,8 @@ test("front door is the welcome page; the funnel lives at /screen", async () => 
     assert.ok(home.includes('id="lang-es"'), "EN/ES toggle present");
     assert.ok(home.includes('href="/screen"'), "hero CTA points at /screen");
     assert.ok(!home.includes("Preview — for approval only"), "no preview banner on the live page");
+    assert.ok(!home.includes("Not live"), "no preview-bar remnant text on the live page");
+    assert.ok(!home.includes("Nothing changes until you approve"), "no preview-bar remnant text on the live page");
     // NO on-page funnel anymore
     assert.ok(!home.includes('id="panel"'), "no funnel panel on the home page");
     assert.ok(!home.includes('data-view="valua"'), "no funnel view on the home page");
