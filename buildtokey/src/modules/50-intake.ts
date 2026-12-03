@@ -26,6 +26,7 @@ const NEXT: Record<string, Partial<Record<ProjectRole, string>>> = {
   'Smart Path': { builder: 'Run the Job Walk and request the draw for the passed work', homeowner: 'Inspections are passing', lender: 'Review the draw evidence', sub: 'Upload photos for your completed work' },
   Build: { builder: 'Book the first inspection', homeowner: 'Construction has started', lender: 'Day 0 — first draw follows the first passed inspection', sub: 'Check your work orders' },
   'Your Personal CFO': { builder: 'Keep building; next draw after the next inspection', homeowner: 'A draw was funded', lender: 'Watch the holdback' },
+  Rentals: { builder: 'Open the Rentals desk — leases, rent and requests run on this record', homeowner: 'Your home’s rentals desk — your lease, rent and requests' },
   'Warranty & Service': { builder: 'Hand over the Home Record', homeowner: 'You have the keys — report anything through Warranty', lender: 'Final 5% can release with the CO' },
   'Home Record': { builder: 'Home Record handed over; warranty runs from here', homeowner: 'Your Home Record is live — the final walk comes at about 11.5 months' },
 };

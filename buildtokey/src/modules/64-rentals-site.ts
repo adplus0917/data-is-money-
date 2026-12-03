@@ -1,0 +1,264 @@
+// 64 — BuildToKey Rentals: the rentals section's pages, its sign-in, and the signed-in Rentals desk.
+//
+// Layout pattern: the market leader's property-management site (one platform, a centered promise over
+// the product, a sign-in door per role: property manager, resident, owner, vendor), and inside, a
+// left-menu desk per role. The pattern is borrowed; no other company's brand, words or look is used.
+//
+//   /rentals, /rentals/single-family, /rentals/multifamily, /rentals/ai-agent, /rentals/faq, /rentals/start
+//   /rentals/sign-in    one sign-in, four doors
+//   /rentals/desk       manager: dashboard, properties, rent roll, leasing, leases, maintenance,
+//                       deadlines, owner statement, AI agent · resident: my lease, requests ·
+//                       owner: properties, rent roll, statement · vendor: work orders
+// Everything on the desk is drawn as text, never as HTML.
+
+import { run } from '../core/db.ts';
+import { App, HttpError, bad, newId, now, requireFields } from '../core/http.ts';
+import { rentalsPublic } from './63-rentals.ts';
+
+export type RentalsPage = 'overview' | 'sfr' | 'mf' | 'agent' | 'faq' | 'start' | 'signin' | 'desk';
+export const RENTALS_PATHS: Record<string, RentalsPage> = {
+  '/rentals': 'overview', '/rentals/single-family': 'sfr', '/rentals/multifamily': 'mf', '/rentals/ai-agent': 'agent', '/rentals/faq': 'faq',
+  '/rentals/start': 'start', '/rentals/sign-in': 'signin', '/rentals/desk': 'desk',
+};
+export const RENTALS_ALWAYS: RentalsPage[] = ['signin', 'desk'];
+
+const NAV: Array<[RentalsPage, string, string]> = [
+  ['sfr', 'Single-family', '/rentals/single-family'], ['mf', 'Multifamily', '/rentals/multifamily'], ['agent', 'AI agent', '/rentals/ai-agent'], ['faq', 'FAQ', '/rentals/faq'],
+];
+
+const BASE = `:root{--ink:#132033;--mute:#5d6878;--line:#e2e6eb;--soft:#f4f6f9;--acc:#2f5bd3;--acc2:#2448ad;--teal:#0e7c86;--ok:#2f8f5b;--warn:#a2620b;--bad:#b3412f;--navy:#0f1a2b}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+.btn{display:inline-block;white-space:nowrap;border-radius:999px;padding:12px 24px;font-weight:700;font-size:15px;border:1.5px solid transparent;cursor:pointer;font-family:inherit}.btn:hover{text-decoration:none}
+.pri{background:var(--acc);color:#fff}.pri:hover{background:var(--acc2)}.ghost{background:#fff;color:var(--ink);border-color:#c9d1db}`;
+
+const SITE = BASE + `
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.bar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--line)}.bar .wrap{display:flex;align-items:center;gap:26px;height:70px}
+.mark{font-weight:800;font-size:19px;color:var(--ink);white-space:nowrap}.mark span{color:var(--acc);font-weight:700;margin-left:6px}.mark:hover{text-decoration:none}
+.links{display:flex;gap:2px;margin-left:12px}.links a{color:var(--ink);font-weight:600;font-size:15px;padding:8px 12px;border-radius:8px}.links a:hover{background:var(--soft);text-decoration:none}.links a[aria-current=page]{color:var(--acc)}
+.acts{display:flex;gap:12px;align-items:center;margin-left:auto}.login{font-weight:700;color:var(--ink)}
+.menu{display:none}.menu summary{list-style:none;cursor:pointer;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-weight:700}.menu summary::-webkit-details-marker{display:none}
+.menu nav{position:absolute;right:16px;top:64px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(15,27,45,.12);padding:8px;display:flex;flex-direction:column;min-width:220px}.menu nav a{padding:10px 14px;color:var(--ink)}
+@media (max-width:960px){.links,.login{display:none}.menu{display:block}}
+.notice{background:#fff8ec;border-bottom:1px solid #f1dfbf;color:#6b4a12;font-size:14px}.notice .wrap{padding:10px 24px}
+.hero{padding:64px 0 24px;text-align:center;background:linear-gradient(180deg,#eef3ff,#fff 70%)}
+.hero h1{font-size:clamp(34px,5vw,56px);line-height:1.08;letter-spacing:-.02em;margin:0 auto 18px;max-width:900px}
+.hero p{font-size:19px;color:var(--mute);max-width:720px;margin:0 auto 28px}.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:44px}
+.dash{max-width:1040px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 30px 70px rgba(19,32,51,.16);overflow:hidden;text-align:left;font-size:12.5px}
+.dtop{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--navy);color:#c5d0e0;font-size:12px}.dtop i{width:8px;height:8px;border-radius:50%;background:#33445c;display:inline-block}
+.dbody{display:grid;grid-template-columns:170px 1fr}.dside{background:#f7f9fc;border-right:1px solid var(--line);padding:10px}.dside div{padding:6px 10px;border-radius:6px;color:#45526a}.dside .on{background:#e5ecff;color:var(--acc);font-weight:700}
+.dmain{padding:16px}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}.kpi{border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:20px}.kpi span{color:var(--mute)}
+.ag{border:1px solid #d6e0ff;background:#f5f8ff;border-radius:10px;padding:10px 12px}.ag b{color:var(--acc)}.ag div{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e2e8fb;padding:6px 0}
+.pill{font-size:10.5px;font-weight:700;border-radius:99px;padding:1px 8px;background:#e5ecff;color:var(--acc)}.pill.w{background:#fbf1dc;color:#8a6514}.pill.b{background:#fbe7e3;color:var(--bad)}
+.sample{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#8b98ad;margin-left:auto}
+.doors{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;max-width:1040px;margin:34px auto 0}@media (max-width:760px){.doors{grid-template-columns:1fr 1fr}.kpis{grid-template-columns:1fr 1fr}.dbody{grid-template-columns:1fr}.dside{display:none}}
+.door{border:1px solid var(--line);border-radius:12px;padding:16px;text-align:left;background:#fff;color:var(--ink)}.door:hover{border-color:var(--acc);text-decoration:none}.door b{display:block}.door span{color:var(--mute);font-size:14px}
+section{padding:60px 0}.band{background:var(--soft)}h2.h{font-size:clamp(28px,3.4vw,38px);letter-spacing:-.02em;margin:0 0 10px;text-align:center}
+.sub{color:var(--mute);margin:0 auto 34px;max-width:700px;font-size:17px;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}.card{border:1px solid var(--line);border-radius:14px;padding:22px;background:#fff}
+.card h3{margin:0 0 6px;font-size:18px}.card p{margin:0;color:var(--mute);font-size:15px}.card ul{margin:10px 0 0;padding-left:18px;color:var(--mute);font-size:14.5px}
+h1.page{font-size:clamp(30px,4vw,44px);letter-spacing:-.02em;margin:56px 0 10px;line-height:1.12}.lede{font-size:18px;color:var(--mute);max-width:760px;margin:0 0 30px}
+details.q{border-bottom:1px solid var(--line);padding:18px 0}details.q summary{cursor:pointer;font-weight:700;font-size:17px;list-style:none;display:flex;justify-content:space-between;gap:16px}
+details.q summary::after{content:"+";color:var(--acc);font-size:22px;line-height:1}details.q[open] summary::after{content:"–"}details.q p{color:var(--mute);margin:10px 0 0;max-width:760px}
+form.f{display:grid;gap:12px;max-width:560px}form.f label{font-size:14px;font-weight:600;display:grid;gap:6px}form.f input,form.f select,form.f textarea{font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:8px}
+footer{border-top:1px solid var(--line);margin-top:30px;padding:36px 0 48px;font-size:14px;color:var(--mute)}footer .cols{display:flex;flex-wrap:wrap;gap:24px 48px;justify-content:space-between;margin-bottom:16px}footer nav{display:flex;flex-wrap:wrap;gap:8px 20px}footer nav a{color:var(--ink)}`;
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+function shell(page: RentalsPage, title: string, desc: string, body: string, scripts = '') {
+  const priv = process.env.CP_SITE_MODE !== 'public';
+  const nav = NAV.map(([k, l, h]) => `<a href="${h}"${k === page ? ' aria-current="page"' : ''}>${l}</a>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · BuildToKey Rentals</title><meta name="description" content="${esc(desc)}">${priv ? '<meta name="robots" content="noindex,nofollow">' : ''}<style>${SITE}</style></head><body>
+<header class="bar"><div class="wrap"><a class="mark" href="/rentals">BuildToKey<span>Rentals</span></a><nav class="links" aria-label="Rentals">${nav}</nav>
+<div class="acts"><a class="login" href="/rentals/sign-in">Log in</a><a class="btn pri" href="/rentals/start">Get started</a><details class="menu"><summary aria-label="Menu">Menu</summary><nav>${nav}<a href="/rentals/sign-in">Log in</a></nav></details></div></div></header>
+${priv ? '<div class="notice" role="note"><div class="wrap">Private preview for the BuildToKey team — not public and not indexed.</div></div>' : ''}<main>${body}</main>
+<footer><div class="wrap"><div class="cols"><nav><a href="/rentals">Rentals home</a>${NAV.map(([, l, h]) => `<a href="${h}">${l}</a>`).join('')}<a href="/rentals/start">Get started</a></nav><nav><a href="/">BuildToKey</a><a href="/build-hub">Build</a><a href="/lending">Lending</a><a href="/smart-land">Smart Land</a></nav></div>
+<p>Rents, fees and deposits are set by each owner or manager. BuildToKey never holds rent or deposits. Equal housing opportunity: every applicant is judged on the same written criteria.</p></div></footer>${scripts}</body></html>`;
+}
+
+const DOORS = [['Property manager', 'Run the portfolio'], ['Resident', 'Your lease and requests'], ['Owner', 'Rent roll and statements'], ['Vendor', 'Your work orders']];
+
+function overview() {
+  return `<div class="hero"><div class="wrap"><h1>Property management for houses and apartments, with an AI agent that does the follow-up</h1>
+<p>Leasing, leases and the rent ledger, maintenance, deposits and owner statements on one platform — and the homes you build move straight into it.</p>
+<div class="cta"><a class="btn pri" href="/rentals/start">Get started</a><a class="btn ghost" href="/rentals/ai-agent">Meet the AI agent</a></div>
+<div class="dash" aria-hidden="true"><div class="dtop"><i></i><i></i><i></i><span style="margin-left:8px">Rentals · Dashboard</span><span class="sample">Sample layout</span></div>
+<div class="dbody"><div class="dside">${['Dashboard', 'Properties', 'Rent roll', 'Leasing', 'Leases', 'Maintenance', 'Deadlines', 'Statements', 'AI agent'].map((x, i) => `<div${i === 0 ? ' class="on"' : ''}>${x}</div>`).join('')}</div>
+<div class="dmain"><div class="kpis"><div class="kpi"><b>Occupancy</b><span>by property</span></div><div class="kpi"><b>Balances</b><span>owed today</span></div><div class="kpi"><b>Requests</b><span>open repairs</span></div><div class="kpi"><b>Deadlines</b><span>this month</span></div></div>
+<div class="ag"><b>AI agent · proposals</b><div><span>Unit 102 — rent reminder drafted</span><span class="pill">Review</span></div><div><span>Unit 101 — deposit claim notice due</span><span class="pill w">Due</span></div><div><span>Unit 103 — vacant, not listed</span><span class="pill">Post listing</span></div><div><span>Water heater leak — possible emergency</span><span class="pill b">Now</span></div></div></div></div></div>
+<div class="doors">${DOORS.map(([b, s]) => `<a class="door" href="/rentals/sign-in"><b>${b} login</b><span>${s}</span></a>`).join('')}</div></div></div>
+<section><div class="wrap"><h2 class="h">Everything a rental runs on</h2><p class="sub">One record per property, from the first inquiry to the deposit back.</p><div class="grid">
+<div class="card"><h3>Leasing</h3><ul><li>Listings with written criteria, the same for everyone</li><li>Leads and replies drafted by the agent</li><li>Applications with screening consent</li></ul></div>
+<div class="card"><h3>Leases and rent</h3><ul><li>Rent and late fees posted on schedule, as the lease says</li><li>An append-only ledger per lease</li><li>Payments recorded from your processor</li></ul></div>
+<div class="card"><h3>Maintenance</h3><ul><li>Residents request with photos</li><li>Emergencies flagged on arrival</li><li>Skill-matched trades; the builder’s warranty checked first</li></ul></div>
+<div class="card"><h3>Deposits and deadlines</h3><ul><li>State deposit rules with their citations</li><li>Holding notice, return and claim dates</li><li>Lease endings 90 days out</li></ul></div>
+<div class="card"><h3>Owners</h3><ul><li>Rent roll ready for a DSCR lender</li><li>Monthly statements: charged, collected, repairs</li></ul></div>
+<div class="card"><h3>Built homes become rentals</h3><ul><li>Link the house’s Home Record</li><li>Its equipment, warranties and history come along</li></ul></div>
+</div></div></section>`;
+}
+
+const SFR = `<div class="wrap"><h1 class="page">Single-family rentals</h1><p class="lede">Each house is one property with one unit — its own lease, ledger, requests and owner statement. Houses built on BuildToKey bring their Home Record, so repairs check the builder’s warranty before anyone pays.</p>
+<div class="grid"><div class="card"><h3>Scattered houses, one desk</h3><p>Every house in one list, with occupancy, balance and the next deadline.</p></div><div class="card"><h3>Warranty first</h3><p>A covered repair goes to the builder’s warranty desk instead of a paid visit.</p></div><div class="card"><h3>Owner-ready</h3><p>A rent roll per house a DSCR lender can read, and a monthly statement.</p></div></div></div>`;
+const MF = `<div class="wrap"><h1 class="page">Multifamily</h1><p class="lede">Buildings with many units: a rent roll by unit, listings for each vacancy, and the deposit rules that apply when you manage five or more units.</p>
+<div class="grid"><div class="card"><h3>Unit by unit</h3><p>Status, resident, rent, lease end and balance for every unit.</p></div><div class="card"><h3>Vacancies flagged</h3><p>The agent flags a unit vacant and not listed, and how long it has been empty.</p></div><div class="card"><h3>Deposit notices</h3><p>The holding notice within 30 days of receipt, where the state requires it, tracked per lease.</p></div></div></div>`;
+const AGENT = `<div class="wrap"><h1 class="page">The AI agent</h1><p class="lede">It reads every property, lease, ledger and request, and drafts the next step. A person reviews and sends — the agent never sends, approves, denies or sets a price.</p>
+<div class="grid"><div class="card"><h3>Leasing replies</h3><p>Answers from the listing’s own facts — rent, date, pets, criteria. Questions about who lives nearby or any protected characteristic get a fair-housing answer instead.</p></div>
+<div class="card"><h3>Rent reminders</h3><p>A friendly reminder drafted for each open balance.</p></div><div class="card"><h3>Deadlines</h3><p>Deposit notices, returns and claims, and lease endings — with the statute it follows, or “no rule loaded”.</p></div>
+<div class="card"><h3>Maintenance triage</h3><p>Emergency words flagged at once; covered repairs sent to the warranty first.</p></div><div class="card"><h3>Vacancies</h3><p>Units vacant and not listed, and how long.</p></div><div class="card"><h3>Renewals</h3><p>Lease endings 90 days out. The renewal rent is the owner’s — the agent proposes no number.</p></div></div></div>`;
+const FAQ: Array<[string, string]> = [
+  ['Does BuildToKey hold rent or deposits?', 'No. Money moves through the owner’s or manager’s own accounts and payment processor. BuildToKey records it on the ledger.'],
+  ['Who sets the rent?', 'The owner or manager, always. The agent never proposes a rent number.'],
+  ['How does the agent handle fair housing?', 'It drafts replies only from the listing’s facts and declines questions about who lives nearby or protected characteristics. Every applicant is judged on the same written criteria, and a denial must name the criterion.'],
+  ['Which deposit rules are loaded?', 'Florida (Fla. Stat. § 83.49) today. Elsewhere the deadline says “no rule loaded” until that state’s rule is added with its citation.'],
+  ['Can the houses we build become rentals?', 'Yes. Link the house’s Home Record and repairs check the builder’s warranty before a paid visit.'],
+];
+const FAQP = `<div class="wrap"><h1 class="page">Questions</h1><div style="max-width:860px">${FAQ.map(([q, a], i) => `<details class="q"${i === 0 ? ' open' : ''}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></div>`;
+const START = `<div class="wrap"><h1 class="page">Get started</h1><p class="lede">Tell us what you manage and the team will set you up.</p>
+<form class="f" id="rf"><label>I am a<select name="role"><option value="manager">Property manager</option><option value="owner">Owner / investor</option><option value="builder">Builder with rentals</option></select></label>
+<label>Name<input name="name" required></label><label>Email<input name="email" type="email" required></label><label>Company<input name="company"></label><label>Units managed<input name="units" type="number" min="0" max="1000000"></label>
+<button class="btn pri" type="submit">Send</button><p id="rfm" role="status"></p></form></div>
+<script>{const f=document.getElementById('rf');f.addEventListener('submit',async(e)=>{e.preventDefault();const m=document.getElementById('rfm');const d=Object.fromEntries(new FormData(f));if(d.units==='')delete d.units;else d.units=Number(d.units);
+try{const r=await fetch('/api/v1/public/rentals-interest',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});const j=await r.json();m.textContent=r.ok?j.next:(j.error||'Something went wrong');if(r.ok)f.reset();}catch(_){m.textContent='Could not send — try again.';}});}</script>`;
+
+function signin() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Log in · BuildToKey Rentals</title><meta name="robots" content="noindex,nofollow"><style>${BASE}
+body{min-height:100vh;display:grid;place-items:center;background:linear-gradient(180deg,#eef3ff,#fff)}.box{width:min(440px,92vw);background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 50px rgba(19,32,51,.12);padding:32px}
+.logo{font-weight:800;font-size:24px;text-align:center}.logo span{color:var(--acc)}h1{font-size:18px;text-align:center;margin:6px 0 18px;font-weight:600}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--soft);border-radius:999px;padding:4px;margin-bottom:18px}.tabs button{border:0;background:none;border-radius:999px;padding:8px 4px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--mute)}.tabs button[aria-pressed=true]{background:#fff;color:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+label{font-size:14px;font-weight:600;display:block;margin:0 0 6px}input{width:100%;font:inherit;padding:11px 12px;border:1px solid #c9d1db;border-radius:8px;margin-bottom:14px}.go{width:100%;border-radius:999px}
+.err{color:var(--bad);font-size:14px;min-height:20px}.small{font-size:13.5px;color:var(--mute);text-align:center;margin-top:16px}</style></head><body>
+<div class="box"><div class="logo">BuildToKey <span>Rentals</span></div><h1>Log in</h1>
+<div class="tabs" role="group" aria-label="I am a">${['Manager', 'Resident', 'Owner', 'Vendor'].map((x, i) => `<button type="button" aria-pressed="${i === 0}">${x}</button>`).join('')}</div>
+<form id="si"><label for="em">Email</label><input id="em" type="email" autocomplete="email" required><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+<p class="err" id="er" role="alert"></p><button class="btn pri go" type="submit">Log in</button></form>
+<p class="small" id="hint">Managers: your company account. Residents and owners: the account from your invite.</p><p class="small"><a href="/rentals">Rentals home</a></p></div>
+<script>{const t=[...document.querySelectorAll('.tabs button')],h=document.getElementById('hint');const H=['Managers: your company account.','Residents: the account from your lease invite.','Owners: the account from your owner invite.','Vendors: your trade account.'];
+t.forEach((b,i)=>b.addEventListener('click',()=>{t.forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');h.textContent=H[i];}));
+document.getElementById('si').addEventListener('submit',async(e)=>{e.preventDefault();const er=document.getElementById('er');er.textContent='';try{const r=await fetch('/api/v1/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:document.getElementById('em').value,password:document.getElementById('pw').value})});const j=await r.json();
+if(!r.ok){er.textContent=j.error||'Could not log in';return;}try{sessionStorage.setItem('btk_token',j.token);}catch(_){}location.href='/rentals/desk';}catch(_){er.textContent='Could not reach the server — try again.';}});}</script></body></html>`;
+}
+
+const DESK_CSS = BASE + `
+body{display:grid;grid-template-columns:236px 1fr;grid-template-rows:58px 1fr;min-height:100vh;background:var(--soft)}
+@media (max-width:820px){body{grid-template-columns:1fr}#nav{display:none}#nav.open{display:block;position:fixed;top:58px;left:0;bottom:0;width:240px;z-index:5}}
+header{grid-column:1/-1;background:var(--navy);color:#fff;display:flex;align-items:center;gap:14px;padding:0 18px}header .logo{font-weight:800}header .logo span{color:#9db4ff}
+header .sp{flex:1}header button{background:transparent;border:1px solid #33445c;color:#fff;border-radius:6px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}#burger{display:none}@media (max-width:820px){#burger{display:inline-block}}
+#nav{background:#fff;border-right:1px solid var(--line);padding:14px 10px}#nav button{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 12px;border-radius:8px;font:inherit;font-size:15px;color:var(--ink);cursor:pointer}
+#nav button[aria-current=page]{background:#e5ecff;color:var(--acc);font-weight:700}#nav .grp{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:14px 12px 4px}
+main{padding:24px 28px;overflow:auto}h1{font-size:24px;margin:0 0 4px}.muted{color:var(--mute);font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:16px 0}.k{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}.k b{display:block;font-size:24px}.k span{color:var(--mute);font-size:13.5px}.k.warn b{color:var(--warn)}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.tag{font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;background:#eef0f3;color:var(--mute);white-space:nowrap}.tag.ok{background:#e3f4ea;color:var(--ok)}.tag.warn{background:#fbf1dc;color:#8a6514}.tag.bad{background:#fbe7e3;color:var(--bad)}.tag.acc{background:#e5ecff;color:var(--acc)}
+form.row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:end}form.row label{font-size:13px;font-weight:600;display:grid;gap:4px;min-width:0}
+input,select,textarea{font:inherit;font-size:14px;padding:8px 10px;border:1px solid #c9d1db;border-radius:6px;background:#fff;width:100%;min-width:0}textarea{min-height:70px}input[type=checkbox]{width:auto}
+.act{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:9px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}.act.sec{background:#fff;color:var(--ink);border:1px solid #c9d1db}
+.msg{font-size:14px;margin:8px 0;min-height:18px}.msg.e{color:var(--bad)}.draft{white-space:pre-wrap;background:#f5f8ff;border:1px solid #d6e0ff;border-radius:8px;padding:10px;margin-top:8px}`;
+
+function desk() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rentals desk · BuildToKey</title><meta name="robots" content="noindex,nofollow"><style>${DESK_CSS}</style></head><body>
+<header><button id="burger" aria-label="Menu">☰</button><span class="logo">BuildToKey <span>Rentals</span></span><span class="sp"></span><span id="who" class="muted" style="color:#c5d0e0"></span><button id="out">Log out</button></header>
+<nav id="nav" aria-label="Rentals desk"></nav><main id="main"><p class="muted">Loading…</p></main><script>${DESK_JS}</script></body></html>`;
+}
+
+const DESK_JS = String.raw`(()=>{
+let T=null;try{T=sessionStorage.getItem('btk_token');}catch(_){}if(!T){location.href='/rentals/sign-in';return;}
+const $=(s)=>document.querySelector(s),main=$('#main'),nav=$('#nav');
+const el=(t,a={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==='class')e.className=v;else if(k==='on')for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(v!==null&&v!==undefined&&v!==false)e.setAttribute(k,v===true?'':v);}for(const k of kids.flat()){if(k===null||k===undefined||k===false)continue;e.appendChild(typeof k==='string'||typeof k==='number'?document.createTextNode(String(k)):k);}return e;};
+const api=async(m,p,b)=>{const h={authorization:'Bearer '+T};if(b!==undefined)h['content-type']='application/json';const r=await fetch('/api/v1'+p,{method:m,headers:h,body:b===undefined?undefined:JSON.stringify(b)});const tx=await r.text();let j;try{j=JSON.parse(tx);}catch(_){j={error:tx};}
+ if(r.status===401){try{sessionStorage.removeItem('btk_token');}catch(_){}location.href='/rentals/sign-in';}if(!r.ok)throw new Error(j.error||('Error '+r.status));return j;};
+const $$=(c)=>c==null?'—':'$'+(c/100).toLocaleString('en-US',{maximumFractionDigits:2});const tag=(t,k)=>el('span',{class:'tag '+(k||'')},t);
+const table=(cols,rows)=>el('table',{},el('thead',{},el('tr',{},cols.map(c=>el('th',{},c)))),el('tbody',{},rows.length?rows:[el('tr',{},el('td',{colspan:cols.length,class:'muted'},'Nothing here yet.'))]));
+const msg=()=>el('p',{class:'msg',role:'status'});const run=async(m,fn,after)=>{m.className='msg';m.textContent='Working…';try{const r=await fn();m.textContent='Done.';if(after)after(r);}catch(e){m.className='msg e';m.textContent=e.message;}};
+const fd=(f)=>Object.fromEntries(new FormData(f));const today=()=>new Date().toISOString().slice(0,10);
+let ROLE=null,VIEW=null,PROPS=[];
+const MENUS={manager:[['Portfolio','dash','Dashboard'],['Portfolio','props','Properties'],['Portfolio','roll','Rent roll'],['Leasing','leasing','Leasing'],['Residents','leases','Leases'],['Residents','maint','Maintenance'],['Residents','dead','Deadlines'],['Owners','stmt','Owner statement'],['AI','agent','AI agent']],
+ owner:[['Portfolio','props','Properties'],['Portfolio','roll','Rent roll'],['Owners','stmt','Owner statement']],resident:[['My home','mylease','My lease'],['My home','maint','Requests']],vendor:[['Work','maint','Work orders']]};
+const drawNav=()=>{nav.textContent='';let g=null;for(const[grp,k,l]of MENUS[ROLE]||[]){if(grp!==g){nav.appendChild(el('div',{class:'grp'},grp));g=grp;}nav.appendChild(el('button',{'aria-current':VIEW===k?'page':null,on:{click:()=>{VIEW=k;nav.classList.remove('open');show();}}},l));}};
+const propPicker=(cb)=>{const s=el('select',{},PROPS.map(p=>el('option',{value:p.id},p.name)));s.addEventListener('change',()=>cb(s.value));return s;};
+const V={
+ async dash(){const [ag,dl,rq]=await Promise.all([api('GET','/rentals/agent'),api('GET','/rentals/deadlines'),api('GET','/rentals/requests')]);const units=PROPS.reduce((n,p)=>n+p.unitCount,0),occ=PROPS.reduce((n,p)=>n+p.occupied,0);
+  const K=(n,l,w)=>el('div',{class:'k'+(w&&n>0?' warn':'')},el('b',{},String(n)),el('span',{},l));
+  return [el('h1',{},'Dashboard'),el('p',{class:'muted'},'Your portfolio today.'),el('div',{class:'cards'},K(PROPS.length,'Properties'),K(units,'Units'),el('div',{class:'k'},el('b',{},units?Math.round(occ/units*100)+'%':'—'),el('span',{},'Occupied')),
+   K(ag.proposals.filter(p=>p.kind==='rent_reminder').length,'Open balances',1),K(rq.requests.filter(r=>['new','assigned'].includes(r.status)).length,'Open requests',1),K(dl.deadlines.filter(d=>d.overdue).length,'Overdue deadlines',1)),
+   el('div',{class:'box'},el('h3',{style:'margin:0 0 6px'},'AI agent — next steps'),...ag.proposals.slice(0,6).map(p=>el('div',{style:'padding:6px 0;border-top:1px solid #eef0f3'},tag(p.kind.replace(/_/g,' '),p.overdue||p.kind==='maintenance_emergency'?'bad':'acc'),' ',p.unit?'Unit '+p.unit+' — ':'',p.what||(p.balanceCents?'Balance '+$$(p.balanceCents):''))),ag.proposals.length?null:el('p',{class:'muted'},'Nothing waiting.'))];},
+ async props(){const out=[el('h1',{},'Properties')];if(ROLE==='manager'){const m=msg();const f=el('form',{class:'row'},el('label',{},'Type',el('select',{name:'kind'},el('option',{value:'single_family'},'Single-family house'),el('option',{value:'multifamily'},'Multifamily building'))),
+   el('label',{},'Name',el('input',{name:'name',required:true})),el('label',{},'Address',el('input',{name:'address',required:true})),el('label',{},'State',el('input',{name:'state',maxlength:2,placeholder:'FL',required:true})),el('label',{},'Units (101,102…)',el('input',{name:'units',placeholder:'for buildings'})),el('button',{class:'act',type:'submit'},'Add property'));
+   f.addEventListener('submit',e=>{e.preventDefault();const d=fd(f);const body={kind:d.kind,name:d.name,address:d.address,state:d.state};if(d.kind==='multifamily')body.units=String(d.units||'').split(',').map(x=>x.trim()).filter(Boolean).map(label=>({label}));run(m,()=>api('POST','/rentals/properties',body),boot);});out.push(el('div',{class:'box'},f,m));}
+  out.push(table(['Property','Type','Units','Occupied','Linked home'],PROPS.map(p=>el('tr',{},el('td',{},el('b',{},p.name),el('div',{class:'muted'},p.address)),el('td',{},p.kind==='single_family'?'House':'Multifamily'),el('td',{},String(p.unitCount)),el('td',{},p.occupancyPct==null?'—':p.occupancyPct+'%'),el('td',{},p.homeId?tag('Home Record','ok'):'—')))));return out;},
+ async roll(){if(!PROPS.length)return [el('h1',{},'Rent roll'),el('p',{class:'muted'},'No properties yet.')];const box=el('div');const load=async(id)=>{const r=await api('GET','/rentals/properties/'+id+'/rent-roll');box.textContent='';
+   box.append(el('p',{class:'muted'},'In-place rent '+$$(r.monthlyInPlaceRentCents)+'/month · '+r.occupied+' of '+r.unitCount+' units leased'),table(['Unit','Status','Residents','Rent','Lease ends','Balance','Deposit held'],r.units.map(u=>el('tr',{},el('td',{},el('b',{},u.unit)),el('td',{},tag(u.status,u.status==='occupied'?'ok':u.status==='vacant'?'warn':'')),el('td',{},u.residents.join(', ')||'—'),el('td',{},$$(u.rentCents)),el('td',{},u.leaseEndOn||'—'),el('td',{},u.balanceCents>0?tag($$(u.balanceCents),'bad'):$$(u.balanceCents)),el('td',{},$$(u.depositHeldCents))))),el('p',{class:'muted'},r.note));};
+  await load(PROPS[0].id);return [el('h1',{},'Rent roll'),propPicker(load),box];},
+ async leasing(){const {listings}=await api('GET','/rentals/listings');const vac=[];for(const p of PROPS)for(const u of p.units)if(u.status==='vacant')vac.push({p,u});const m=msg();
+  const f=el('form',{class:'row'},el('label',{},'Unit',el('select',{name:'unit'},vac.map(x=>el('option',{value:x.u.id},x.p.name+' · '+x.u.label)))),el('label',{},'Asking rent ($)',el('input',{name:'rent',type:'number',min:1,required:true})),el('label',{},'Available',el('input',{name:'av',type:'date',required:true})),el('label',{},'Pets',el('input',{name:'pets'})),
+   el('label',{style:'grid-column:1/-1'},'Written criteria — the same for every applicant',el('textarea',{name:'criteria',required:true})),el('button',{class:'act',type:'submit'},'Post listing'));
+  f.addEventListener('submit',e=>{e.preventDefault();const d=fd(f);run(m,()=>api('POST','/rentals/units/'+d.unit+'/listings',{askingRentCents:Math.round(Number(d.rent)*100),availableOn:d.av,criteria:d.criteria,pets:d.pets||undefined}),show);});
+  const rows=listings.map(l=>{const q=el('input',{placeholder:'Paste the prospect’s question'}),dm=msg(),dr=el('div');return el('tr',{},el('td',{},el('b',{},l.title),el('div',{class:'muted'},'Available '+l.availableOn)),el('td',{},$$(l.askingRentCents)),el('td',{},tag(l.status,l.status==='open'?'acc':'')),el('td',{},String(l.leads)),el('td',{},String(l.applications)),
+   el('td',{},l.status==='open'?el('div',{},q,el('button',{class:'act sec',style:'margin-top:6px',on:{click:()=>run(dm,()=>api('POST','/rentals/listings/'+l.id+'/reply-draft',{question:q.value||'Is it still available?'}),r=>{dr.textContent='';dr.append(el('div',{class:'draft'},r.draft),el('p',{class:'muted'},r.note));})}},'Draft a reply'),dm,dr):''));});
+  return [el('h1',{},'Leasing'),el('p',{class:'muted'},'Listings, leads and applications. The agent drafts replies; you send them.'),vac.length?el('div',{class:'box'},f,m):el('p',{class:'muted'},'No vacant units.'),table(['Listing','Rent','Status','Leads','Applications','Reply'],rows)];},
+ async leases(){const out=[el('h1',{},'Leases')];const rows=[];for(const p of PROPS){const r=await api('GET','/rentals/properties/'+p.id+'/rent-roll');for(const u of r.units)if(u.leaseId){const m=msg();const pay=el('form',{class:'row'},el('input',{name:'amt',type:'number',min:1,step:'0.01',placeholder:'Payment $'}),el('select',{name:'method'},['processor','check','money_order','cash','other'].map(x=>el('option',{value:x},x.replace('_',' ')))),el('button',{class:'act sec',type:'submit'},'Record payment'));
+   pay.addEventListener('submit',e=>{e.preventDefault();run(m,()=>api('POST','/rentals/leases/'+u.leaseId+'/payments',{amountCents:Math.round(Number(pay.amt.value)*100),method:pay.method.value}),show);});
+   const inv=el('form',{class:'row',style:'margin-top:8px'},el('input',{name:'email',type:'email',placeholder:'Resident email for the invite'}),el('button',{class:'act sec',type:'submit'},'Invite resident'));
+   inv.addEventListener('submit',e=>{e.preventDefault();run(m,()=>api('POST','/rentals/properties/'+p.id+'/invites',{email:inv.email.value,role:'resident',leaseId:u.leaseId}),r=>{m.textContent='Invite created — send this token to the resident: '+r.token;});});
+   rows.push(el('tr',{},el('td',{},el('b',{},p.name+' · '+u.unit)),el('td',{},u.residents.join(', ')),el('td',{},$$(u.rentCents)),el('td',{},u.leaseEndOn||'—'),el('td',{},u.balanceCents>0?tag($$(u.balanceCents),'bad'):tag('Paid up','ok')),el('td',{},pay,inv,m)));}}
+  const vac=[];for(const p of PROPS)for(const u of p.units)if(u.status==='vacant')vac.push({p,u});
+  if(vac.length){const m3=msg();const nf=el('form',{class:'row'},el('label',{},'Vacant unit',el('select',{name:'unit'},vac.map(x=>el('option',{value:x.u.id},x.p.name+' · '+x.u.label)))),el('label',{},'Resident name',el('input',{name:'rname',required:true})),el('label',{},'Resident email',el('input',{name:'remail',type:'email'})),el('label',{},'Starts',el('input',{name:'start',type:'date',required:true})),el('label',{},'Ends',el('input',{name:'end',type:'date'})),el('label',{},'Rent ($/mo)',el('input',{name:'rent',type:'number',min:1,required:true})),el('label',{},'Due day',el('input',{name:'due',type:'number',min:1,max:28,value:1})),el('label',{},'Deposit ($)',el('input',{name:'dep',type:'number',min:0})),el('button',{class:'act',type:'submit'},'Create lease'));
+  nf.addEventListener('submit',e=>{e.preventDefault();const d=fd(nf);const body={residents:[{name:d.rname,email:d.remail||undefined}],startOn:d.start,rentCents:Math.round(Number(d.rent)*100),dueDay:Number(d.due)||1};if(d.end)body.endOn=d.end;if(d.dep)body.depositCents=Math.round(Number(d.dep)*100);run(m3,()=>api('POST','/rentals/units/'+d.unit+'/leases',body),show);});
+  out.push(el('div',{class:'box'},el('h3',{style:'margin:0 0 8px'},'New lease'),nf,m3));}
+  const m2=msg();out.push(el('div',{class:'box'},el('button',{class:'act',on:{click:()=>run(m2,()=>api('POST','/rentals/charges/run',{}),show)}},'Post rent and late fees due today'),m2,el('p',{class:'muted'},'Rent posts once per period; late fees only after the lease’s grace days.')),table(['Unit','Residents','Rent','Ends','Balance','Payment'],rows));return out;},
+ async maint(){const {requests}=await api('GET','/rentals/requests');const out=[el('h1',{},ROLE==='vendor'?'Work orders':ROLE==='resident'?'Requests':'Maintenance')];
+  if(ROLE==='resident'){const me=await api('GET','/rentals/me');if(me.leases.length){const m=msg();const f=el('form',{class:'row'},el('label',{},'What needs fixing',el('select',{name:'category'},['plumbing','hvac','electrical','water_heater','roofing','general'].map(x=>el('option',{value:x},x.replace('_',' '))))),el('label',{style:'grid-column:1/-1'},'Describe it',el('textarea',{name:'description',required:true})),el('label',{style:'display:flex;gap:8px;align-items:center'},el('input',{type:'checkbox',name:'entry'}),'OK to enter if I’m out'),el('button',{class:'act',type:'submit'},'Send request'));
+   f.addEventListener('submit',e=>{e.preventDefault();run(m,()=>api('POST','/rentals/units/'+me.leases[0].unitId+'/requests',{category:f.category.value,description:f.description.value,entryAllowed:f.entry.checked}),show);});out.push(el('div',{class:'box'},f,m));}}
+  out.push(table(['Request','Urgency','Status','Warranty',''],requests.map(r=>{const m=msg();let act='';
+   if(ROLE==='manager'&&r.status==='new'){act=r.warranty&&r.warranty.covered?el('button',{class:'act',on:{click:()=>run(m,()=>api('POST','/rentals/requests/'+r.id+'/to-warranty',{}),show)}},'Send to warranty'):el('button',{class:'act sec',on:{click:async()=>{const t=await api('GET','/rentals/requests/'+r.id+'/trades');const s=el('select',{},t.trades.map(x=>el('option',{value:x.tenantId},x.name)));const b=el('button',{class:'act',on:{click:()=>run(m,()=>api('POST','/rentals/requests/'+r.id+'/assign',{vendorTenantId:s.value}),show)}},'Assign');act.replaceWith(t.trades.length?el('div',{},s,b):el('span',{class:'muted'},'No '+String(t.service).replace('maintenance_','').replace(/_/g,' ')+' trade is plugged in yet — add one from the trades marketplace'));}}},'Find a trade');}
+   if(ROLE==='vendor'&&r.status==='assigned'){const n=el('input',{placeholder:'What was done'});act=el('div',{},n,el('button',{class:'act',style:'margin-top:6px',on:{click:()=>run(m,()=>api('POST','/rentals/requests/'+r.id+'/complete',{note:n.value}),show)}},'Mark complete'));}
+   if(ROLE==='resident'&&r.status==='completed')act=el('button',{class:'act',on:{click:()=>run(m,()=>api('POST','/rentals/requests/'+r.id+'/confirm',{}),show)}},'Confirm it’s fixed');
+   return el('tr',{},el('td',{},el('b',{},r.category.replace('_',' ')),el('div',{class:'muted'},r.description)),el('td',{},r.triage.urgency==='emergency'?tag('Emergency','bad'):tag('Routine')),el('td',{},tag(r.status.replace(/_/g,' '),r.status==='confirmed'?'ok':'acc')),el('td',{},r.warranty?(r.warranty.covered?tag('Covered','ok'):tag('Not covered')):'—'),el('td',{},act,m));})));return out;},
+ async dead(){const {deadlines}=await api('GET','/rentals/deadlines');return [el('h1',{},'Deadlines'),el('p',{class:'muted'},'Deposit notices and returns, and lease endings — with the rule each follows.'),
+  table(['Unit','What','Due','Rule'],deadlines.map(d=>el('tr',{},el('td',{},d.unit||'—'),el('td',{},d.what),el('td',{},d.dueOn?(d.overdue?tag(d.dueOn+' · overdue','bad'):d.dueOn):'—'),el('td',{class:'muted'},d.rule))))];},
+ async stmt(){if(!PROPS.length)return [el('h1',{},'Owner statement'),el('p',{class:'muted'},'No properties yet.')];const box=el('div');const mo=el('input',{type:'month',value:today().slice(0,7)});let pid=PROPS[0].id;
+  const load=async()=>{const s=await api('GET','/rentals/properties/'+pid+'/statement?month='+mo.value);box.textContent='';box.append(el('div',{class:'cards'},...[['Charged',s.chargedCents],['Collected',s.collectedCents],['Repairs',s.repairCents],['Net',s.netCents]].map(([l,v])=>el('div',{class:'k'},el('b',{},$$(v)),el('span',{},l)))),el('p',{class:'muted'},s.note));};
+  mo.addEventListener('change',load);await load();return [el('h1',{},'Owner statement'),el('div',{style:'display:flex;gap:10px;max-width:520px'},propPicker(v=>{pid=v;load();}),mo),box];},
+ async agent(){const ag=await api('GET','/rentals/agent');return [el('h1',{},'AI agent'),el('p',{class:'muted'},ag.agent.decides),
+  table(['What','Unit','Detail',''],ag.proposals.map(p=>el('tr',{},el('td',{},tag(p.kind.replace(/_/g,' '),p.overdue||p.kind==='maintenance_emergency'?'bad':'acc')),el('td',{},p.unit||'—'),el('td',{},p.what||(p.balanceCents?'Balance '+$$(p.balanceCents):''),p.note?el('div',{class:'muted'},p.note):null),el('td',{},p.draft?el('div',{class:'draft'},p.draft):''))))];},
+ async mylease(){const me=await api('GET','/rentals/me');if(!me.leases.length)return [el('h1',{},'My lease'),el('p',{class:'muted'},'No lease on this account yet.')];const l=me.leases[0];const full=await api('GET','/rentals/leases/'+l.id);
+  return [el('h1',{},'My lease'),el('div',{class:'cards'},el('div',{class:'k'},el('b',{},$$(full.rentCents)),el('span',{},'Rent, due day '+full.dueDay)),el('div',{class:'k'+(full.balanceCents>0?' warn':'')},el('b',{},$$(full.balanceCents)),el('span',{},'Balance')),el('div',{class:'k'},el('b',{style:'font-size:18px'},full.endOn||'Month to month'),el('span',{},'Lease ends'))),
+   el('p',{class:'muted'},'Pay through your manager’s payment link. BuildToKey never holds rent.'),table(['Date','Entry','Amount'],full.ledger.map(x=>el('tr',{},el('td',{},String(x.at).slice(0,10)),el('td',{},x.memo||x.kind),el('td',{},(['payment','credit'].includes(x.kind)?'−':'')+$$(x.amountCents)))))];},
+};
+const show=async()=>{drawNav();main.textContent='';main.appendChild(el('p',{class:'muted'},'Loading…'));try{const parts=await V[VIEW]();main.textContent='';for(const p of parts)if(p)main.appendChild(p);}catch(e){main.textContent='';main.appendChild(el('p',{class:'msg e'},e.message));}};
+const boot=async()=>{let me={};try{me=await api('GET','/me');$('#who').textContent=me.email||'';}catch(_){}
+ try{PROPS=(await api('GET','/rentals/properties')).properties;}catch(_){PROPS=[];}
+ const mgr=['builder_owner','builder_staff'].includes(me.role);const roles=PROPS.map(p=>p.myRole);
+ ROLE=mgr?'manager':me.kind==='vendor'?'vendor':roles.includes('owner')?'owner':roles.includes('resident')?'resident':null;
+ if(!ROLE){main.textContent='';main.appendChild(el('p',{},'No rentals on this account yet. Your manager sends you an invite.'));return;}
+ if(!VIEW||!(MENUS[ROLE].some(x=>x[1]===VIEW)))VIEW=MENUS[ROLE][0][1];show();};
+$('#out').addEventListener('click',async()=>{try{await api('POST','/auth/logout',{});}catch(_){}try{sessionStorage.removeItem('btk_token');}catch(_){}location.href='/rentals/sign-in';});
+$('#burger').addEventListener('click',()=>nav.classList.toggle('open'));boot();})();`;
+
+export function renderRentals(page: RentalsPage): string {
+  switch (page) {
+    case 'overview': return shell(page, 'Property management with an AI agent', 'Property management for single-family and multifamily rentals: leasing, leases, rent, maintenance, deposits and owner statements, with an AI agent that drafts the next step.', overview());
+    case 'sfr': return shell(page, 'Single-family rentals', 'Single-family rentals on BuildToKey.', SFR);
+    case 'mf': return shell(page, 'Multifamily', 'Multifamily on BuildToKey.', MF);
+    case 'agent': return shell(page, 'The AI agent', 'What the BuildToKey Rentals agent does — and never does.', AGENT);
+    case 'faq': return shell(page, 'FAQ', 'Questions about BuildToKey Rentals.', FAQP);
+    case 'start': return shell(page, 'Get started', 'Get started with BuildToKey Rentals.', START);
+    case 'signin': return signin();
+    case 'desk': return desk();
+  }
+}
+
+const hits = new Map<string, number[]>();
+export function mount(app: App) {
+  app.post('/public/rentals-interest', 'public', (c) => {
+    if (!rentalsPublic()) throw new HttpError(403, 'Rentals pages open at public launch');
+    const ip = String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0], t = Date.now(), w = (hits.get(ip) ?? []).filter((x) => t - x < 60_000);
+    if (w.length >= 5) throw new HttpError(429, 'Too many requests — try again in a minute'); w.push(t); hits.set(ip, w);
+    requireFields(c.body, ['name', 'email', 'role']);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(c.body.email))) throw bad('Enter a valid email');
+    if (!['manager', 'owner', 'builder'].includes(c.body.role)) throw bad('Pick manager, owner or builder');
+    if (c.body.units !== undefined && !(Number.isInteger(c.body.units) && c.body.units >= 0 && c.body.units <= 1_000_000)) throw bad('Units is a whole number');
+    run(c.db, 'INSERT INTO leads (id, json, created_at) VALUES (?,?,?)', newId('lead'), JSON.stringify({ source: 'rentals', role: c.body.role, name: String(c.body.name).slice(0, 120), email: String(c.body.email).slice(0, 200).toLowerCase(), company: String(c.body.company ?? '').slice(0, 200), units: c.body.units ?? null }), now());
+    return { received: true, next: 'Thanks — the team will reach out to set you up.' };
+  });
+}

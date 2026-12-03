@@ -1,0 +1,816 @@
+// 63 — Rentals: AI-assisted property management for single-family homes and multifamily buildings.
+//
+// Miguel, Dec 3 2026: "a new AI property management software ... for multifamily rentals and houses,
+// all working together." The pattern is the market leader's (one platform, one login, a portal per
+// role -- manager, resident, owner, vendor -- and AI agents across leasing, maintenance and the books).
+// Nothing of any other company's brand or words is used.
+//
+// It works with the rest of BuildToKey:
+//   - a house built on the platform can become a rental: the property links to its Home Record, so a
+//     repair request is first checked against the builder's warranty (module 44's coverage answer)
+//     and can be sent there instead of paid for;
+//   - repairs go to the same plugged-in trades (module 41's services, skill-matched), paid at the
+//     standing split when a price is agreed (core/payments) -- BuildToKey never holds the money;
+//   - the rent roll is the DSCR lender's input (module 39 lending), exported as it stands.
+//
+// Rules:
+//   - The owner or manager sets every rent, fee and deposit. The agent never proposes a rent number.
+//   - BuildToKey never holds rent or deposits: payments are recorded from the processor or by the
+//     manager; the ledger is append-only (database triggers).
+//   - Fair housing: every applicant is judged on the listing's written criteria, the same for all; a
+//     denial cites the criterion and, when a screening report was used, records the adverse-action
+//     notice. The leasing reply drafter answers only from the listing's facts and declines questions
+//     about who lives nearby or any protected characteristic.
+//   - Deposit deadlines follow the state's statute where one is loaded with its citation (Florida,
+//     Fla. Stat. 83.49); elsewhere the deadline says "no rule loaded" -- never a guess.
+//   - The agent proposes; a person sends, approves, denies, assigns and signs.
+//
+// Dec 3 2026 completion pass (from Miguel's gap review of this upload): the lead's working life
+// (status flow, bookable tours, a message thread with a real send path through core/notify,
+// conversion to an application with the applicant's own consent), the renewal answer (accepting
+// extends the lease and stages the owner's rent from the renewal term), a notice to vacate that
+// moves the unit to "notice", move-in/move-out inspections with photo evidence, the first rung of
+// the delinquency ladder (Florida's pay-or-vacate notice, Fla. Stat. 83.56 — no rule loaded, no
+// notice generated), the warranty round trip closing back onto the request, a portfolio statement
+// the Personal CFO hub reads, and the admin tenant guard on property creation.
+
+import { randomBytes } from 'node:crypto';
+import { all, one, run, tx } from '../core/db.ts';
+import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newApiKey, newId, now, requireFields, sha256 } from '../core/http.ts';
+import { assertTenantHasBlob } from '../core/repo.ts';
+import { checkPassword, createSession, setPassword } from '../core/session.ts';
+import { chargeWithSplit } from '../core/payments.ts';
+import { sendEmail } from '../core/notify.ts';
+import { grantConsent } from './08-accounts.ts';
+import { serviceForCategory } from './41-warranty-service.ts';
+import { coverageFor, enrichClaimAtIntake, TROUBLESHOOT } from './44-warranty-desk.ts';
+
+const isDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+const today = () => now().slice(0, 10);
+const txt = (v: unknown, n: number) => (v == null || v === '' ? null : String(v).slice(0, n));
+const cents = (v: unknown, k: string) => { if (!Number.isSafeInteger(v) || (v as number) < 0) throw bad(`${k} must be whole cents`); return v as number; };
+const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const isManagerRole = (auth: any) => auth.isAdmin || BUILDER_ROLES.includes(auth.role);
+
+// ---------------- state deposit rules (cited, or "no rule loaded") ----------------
+// ---------------- nonpayment notice rules (cited, or "no rule loaded") ----------------
+export const NOTICE_RULES: Record<string, { payOrVacateBusinessDays: number; citation: string }> = {
+  FL: { payOrVacateBusinessDays: 3, citation: 'Fla. Stat. § 83.56(3): the resident has three business days after service of the notice to pay or vacate, excluding Saturdays, Sundays and legal holidays. No holiday table is loaded — confirm holiday counting with counsel before filing.' },
+};
+const addBusinessDays = (d: string, n: number) => { let cur = d, left = n; while (left > 0) { cur = addDays(cur, 1); const wd = new Date(`${cur}T12:00:00Z`).getUTCDay(); if (wd !== 0 && wd !== 6) left--; } return cur; };
+
+export const DEPOSIT_RULES: Record<string, { returnNoClaimDays: number; claimNoticeDays: number; objectionDays: number; remitAfterNoticeDays: number; holdingNoticeDays: number; holdingNoticeMinUnits: number; citation: string }> = {
+  FL: { returnNoClaimDays: 15, claimNoticeDays: 30, objectionDays: 15, remitAfterNoticeDays: 30, holdingNoticeDays: 30, holdingNoticeMinUnits: 5,
+    citation: 'Fla. Stat. § 83.49(2)–(3): written notice of how the deposit is held within 30 days of receipt (landlords renting 5+ units); after move-out, return within 15 days if no claim; a claim notice by certified mail within 30 days; the tenant has 15 days to object; the balance is remitted within 30 days of the notice.' },
+};
+
+// ---------------- access ----------------
+export type RentalRole = 'manager' | 'owner' | 'resident' | 'vendor';
+function propertyOf(db: any, id: string) { const r = need(one(db, 'SELECT * FROM rental_properties WHERE id = ?', id), 'Property'); return { ...r, d: JSON.parse(r.json) }; }
+export function rentalRole(db: any, auth: any, propertyId: string): RentalRole | null {
+  const p = one(db, 'SELECT tenant_id FROM rental_properties WHERE id = ?', propertyId);
+  if (!p) return null;
+  if (auth.isAdmin || (p.tenant_id === auth.tenantId && BUILDER_ROLES.includes(auth.role))) return 'manager';
+  const m = all(db, 'SELECT role FROM rental_members WHERE property_id = ? AND account_id = ?', propertyId, auth.accountId).map((r) => r.role);
+  if (m.includes('owner')) return 'owner';
+  if (m.includes('resident')) return 'resident';
+  if (one(db, "SELECT 1 FROM rental_requests WHERE property_id = ? AND json_extract(json,'$.vendorTenantId') = ?", propertyId, auth.tenantId)) return 'vendor';
+  return null;
+}
+function need_(db: any, auth: any, propertyId: string, allowed: RentalRole[]) {
+  const r = rentalRole(db, auth, propertyId);
+  if (!r) throw new HttpError(404, 'Property not found');
+  if (!allowed.includes(r)) throw forbidden();
+  return r;
+}
+const myLeaseIds = (db: any, accountId: string) => all(db, "SELECT lease_id FROM rental_members WHERE account_id = ? AND role = 'resident' AND lease_id IS NOT NULL", accountId).map((r) => r.lease_id);
+
+// ---------------- the ledger ----------------
+function post(db: any, leaseId: string, kind: string, amount: number, by: string, extra: { period?: string | null; memo?: string | null; ref?: string | null } = {}) {
+  run(db, 'INSERT INTO rent_ledger (lease_id, kind, amount_cents, period, memo, ref, at, by) VALUES (?,?,?,?,?,?,?,?)', leaseId, kind, amount, extra.period ?? null, extra.memo ?? null, extra.ref ?? null, now(), by);
+}
+export function balanceOf(db: any, leaseId: string) {
+  const r = one(db, `SELECT
+    COALESCE(SUM(CASE WHEN kind IN ('charge','late_fee') THEN amount_cents END),0) AS owed,
+    COALESCE(SUM(CASE WHEN kind IN ('payment','credit') THEN amount_cents END),0) AS paid,
+    COALESCE(SUM(CASE WHEN kind = 'deposit_received' THEN amount_cents END),0) - COALESCE(SUM(CASE WHEN kind IN ('deposit_returned','deposit_claim') THEN amount_cents END),0) AS deposit
+    FROM rent_ledger WHERE lease_id = ?`, leaseId);
+  return { balanceCents: r.owed - r.paid, depositHeldCents: r.deposit };
+}
+const leaseOf = (db: any, id: string) => { const r = need(one(db, 'SELECT * FROM leases WHERE id = ?', id), 'Lease'); return { ...r, d: JSON.parse(r.json) }; };
+const leaseView = (db: any, r: any) => ({ id: r.id, unitId: r.unit_id, propertyId: r.property_id, status: r.status, ...(r.d ?? JSON.parse(r.json)), ...balanceOf(db, r.id) });
+
+/** Rent charges for the period on or before asOf, and late fees past the grace days -- each once. */
+export function runCharges(db: any, tenantId: string, asOf: string, by: string) {
+  const posted: any[] = [];
+  for (const r of all(db, "SELECT l.* FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ? AND l.status = 'active'", tenantId)) {
+    const d = JSON.parse(r.json);
+    if (asOf < d.startOn || (d.endOn && asOf > d.endOn)) continue;
+    const period = asOf.slice(0, 7);
+    const due = `${period}-${String(d.dueDay).padStart(2, '0')}`;
+    // An accepted renewal's rent applies from the renewal term's first month (see the renewal/respond route).
+    const rentCents = d.nextRentCents && d.rentChangesOn && period >= String(d.rentChangesOn).slice(0, 7) ? d.nextRentCents : d.rentCents;
+    if (asOf >= due && !one(db, "SELECT 1 FROM rent_ledger WHERE lease_id = ? AND kind = 'charge' AND period = ?", r.id, period)) {
+      post(db, r.id, 'charge', rentCents, by, { period, memo: `Rent ${period}` }); posted.push({ leaseId: r.id, kind: 'charge', period });
+    }
+    if (d.lateFee && asOf > addDays(due, d.lateFee.graceDays) && balanceOf(db, r.id).balanceCents > 0 && !one(db, "SELECT 1 FROM rent_ledger WHERE lease_id = ? AND kind = 'late_fee' AND period = ?", r.id, period)) {
+      post(db, r.id, 'late_fee', d.lateFee.amountCents, by, { period, memo: `Late fee ${period} (per the lease)` }); posted.push({ leaseId: r.id, kind: 'late_fee', period });
+    }
+  }
+  return posted;
+}
+
+/** Every date the manager must not miss, read off the records. */
+export function deadlines(db: any, tenantId: string, asOf: string) {
+  const out: any[] = [];
+  const managedUnits = Number(one(db, 'SELECT COUNT(*) AS n FROM rental_units u JOIN rental_properties p ON p.id = u.property_id WHERE p.tenant_id = ?', tenantId).n);
+  for (const r of all(db, 'SELECT l.*, p.json AS pjson FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ?', tenantId)) {
+    const d = JSON.parse(r.json), pd = JSON.parse(r.pjson);
+    const rule = DEPOSIT_RULES[String(pd.state ?? '').toUpperCase()] ?? null;
+    const nrule = NOTICE_RULES[String(pd.state ?? '').toUpperCase()] ?? null;
+    const push = (kind: string, dueOn: string | null, what: string, cite?: string) => out.push({ leaseId: r.id, propertyId: r.property_id, unit: d.unitLabel, kind, dueOn, what, overdue: !!dueOn && dueOn < asOf, rule: cite ?? (rule ? rule.citation : 'No deposit rule loaded for this state — confirm the deadline with local law.') });
+    if (r.status === 'active') {
+      for (const n of d.notices ?? []) if (n.kind === 'pay_or_vacate') push('pay_or_vacate', n.payOrVacateBy, `Pay-or-vacate notice served ${n.servedOn} for $${(n.amountCents / 100).toLocaleString('en-US')} — pay or vacate by ${n.payOrVacateBy}`, nrule ? nrule.citation : 'No notice rule loaded for this state — confirm the deadline with local law.');
+      if (d.endOn) { const left = daysBetween(asOf, d.endOn); if (left >= 0 && left <= 90 && !d.renewal) push('lease_ending', d.endOn, `Lease ends in ${left} days — decide on renewal`); }
+      const dep = d.deposit;
+      if (dep?.receivedOn && !dep.holdingNoticeOn && rule && managedUnits >= rule.holdingNoticeMinUnits) push('deposit_holding_notice', addDays(dep.receivedOn, rule.holdingNoticeDays), 'Send the written notice of how the deposit is held');
+    } else if (d.moveOut && balanceOf(db, r.id).depositHeldCents > 0) {
+      const mo = d.moveOut.on;
+      if (d.depositClaim?.noticeOn) {
+        if (rule) push('deposit_remit_balance', addDays(d.depositClaim.noticeOn, rule.remitAfterNoticeDays), `Objection window ends ${addDays(d.depositClaim.noticeOn, rule.objectionDays)}; remit the balance`);
+        else push('deposit_remit_balance', null, 'Remit the deposit balance');
+      } else if (rule) {
+        push('deposit_return_or_claim', addDays(mo, rule.returnNoClaimDays), `Return the deposit (no claim) by ${addDays(mo, rule.returnNoClaimDays)}, or send a claim notice by ${addDays(mo, rule.claimNoticeDays)}`);
+      } else push('deposit_return_or_claim', null, 'Return the deposit or send a claim notice');
+    }
+  }
+  return out.sort((a, b) => String(a.dueOn ?? '9999').localeCompare(String(b.dueOn ?? '9999')));
+}
+
+// ---------------- the agent: proposals only ----------------
+const EMERGENCY = /\b(gas|smell of gas|fire|smoke|flood|flooding|burst|sewage|no water|sparks?|sparking|electrical burning|no heat|ceiling (?:fell|collapse)|carbon monoxide|co alarm)\b/i;
+export function triage(text: string) {
+  const emergency = EMERGENCY.test(text);
+  return { urgency: emergency ? 'emergency' : 'routine', basis: emergency ? 'The words used point to a possible emergency — call it in now; a person confirms.' : 'No emergency words found — a person confirms.' };
+}
+
+const FH_DECLINE = /\b(race|racial|religio\w*|church|mosque|synagogue|national origin|immigra\w*|ethnic\w*|families with kids|children|kids|family status|famil\w* only|single (?:men|women)|disab\w*|wheelchair|handicap\w*|sex|gender|pregnan\w*|who lives|what kind of people|demographic\w*|safe neighbo\w*|good neighbo\w*|crime|diverse|diversity|english[- ]speaking|age of (?:tenants|residents))\b/i;
+
+/** A leasing reply drafted only from the listing's own facts. It never sends; a person sends it. */
+export function replyDraft(listing: any, unit: any, question: string) {
+  const q = String(question ?? '');
+  const lines: string[] = [];
+  if (FH_DECLINE.test(q)) {
+    lines.push('Thanks for your interest. We can’t describe who lives in the building or the neighborhood, or answer questions about protected characteristics — every applicant is treated the same under fair housing law.');
+    lines.push('We’re glad to share the home’s facts, the application criteria, and to set up a tour so you can see the area yourself.');
+    return { draft: lines.join(' '), guarded: true, sent: false, note: 'Fair-housing guard: the question touched who lives nearby or a protected characteristic, so the draft answers only with facts and criteria.' };
+  }
+  const facts: string[] = [];
+  if (unit.beds != null) facts.push(`${unit.beds} bed`); if (unit.baths != null) facts.push(`${unit.baths} bath`); if (unit.sqft) facts.push(`${unit.sqft} sq ft`);
+  lines.push(`Thanks for asking about ${listing.title ?? unit.label}.`);
+  if (facts.length) lines.push(`It is ${facts.join(', ')}.`);
+  if (/rent|price|cost|how much/i.test(q)) lines.push(listing.askingRentCents ? `The asking rent is $${(listing.askingRentCents / 100).toLocaleString('en-US')} a month, set by the owner.` : 'The owner has not posted the rent yet.');
+  if (/avail|move|when/i.test(q)) lines.push(listing.availableOn ? `It is available ${listing.availableOn}.` : 'The available date is not set yet.');
+  if (/pet|dog|cat/i.test(q)) lines.push(listing.pets ? `Pets: ${listing.pets}.` : 'The pet policy is not posted yet — I’ll check with the owner.');
+  if (/qualif|require|credit|income|criteria|apply/i.test(q)) lines.push(listing.criteria ? `The written application criteria, the same for every applicant: ${listing.criteria}` : 'The written application criteria will be shared before you apply.');
+  lines.push('Would you like to set up a tour?');
+  return { draft: lines.join(' '), guarded: false, sent: false, note: 'Drafted from the listing’s own facts. A person reviews and sends it.' };
+}
+
+export function mount(app: App) {
+  // ======================= properties and units =======================
+  app.post('/rentals/properties', 'any', (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    requireFields(c.body, ['kind', 'name', 'address', 'state']);
+    if (!['single_family', 'multifamily'].includes(c.body.kind)) throw bad('kind is single_family or multifamily');
+    const state = String(c.body.state).toUpperCase();
+    if (!/^[A-Z]{2}$/.test(state)) throw bad('state is the two-letter code');
+    let homeId: string | null = null;
+    if (c.body.homeId) {
+      // A house built on BuildToKey: link its Home Record (same builder) so repairs check the warranty first.
+      const h = need(one(c.db, 'SELECT id, tenant_id FROM home_records WHERE id = ?', String(c.body.homeId)), 'Home Record');
+      if (h.tenant_id !== c.auth.tenantId && !c.auth.isAdmin) throw new HttpError(403, 'Link a Home Record of your own company');
+      homeId = h.id;
+    }
+    const id = newId('rp');
+    const tenantId = c.auth.isAdmin ? String(c.body.tenantId ?? '') : c.auth.tenantId;
+    if (!tenantId) throw bad('tenantId is required when an admin creates a property for a company');
+    const d = { name: txt(c.body.name, 120), address: txt(c.body.address, 200), state, homeId, notes: txt(c.body.notes, 1000) };
+    tx(c.db, () => {
+      run(c.db, 'INSERT INTO rental_properties (id, tenant_id, kind, json, created_at) VALUES (?,?,?,?,?)', id, tenantId, c.body.kind, JSON.stringify(d), now());
+      // A house is one unit; a building gets its units listed.
+      const units = c.body.kind === 'single_family' ? [{ label: 'Home', beds: c.body.beds, baths: c.body.baths, sqft: c.body.sqft }] : (Array.isArray(c.body.units) ? c.body.units : []);
+      for (const u of units.slice(0, 2000)) addUnit(c.db, id, u);
+    });
+    return propertyView(c.db, id);
+  });
+
+  const addUnit = (db: any, propertyId: string, u: any) => {
+    if (!u?.label) throw bad('Each unit needs a label, e.g. 101');
+    const d = { beds: Number.isFinite(u.beds) ? u.beds : null, baths: Number.isFinite(u.baths) ? u.baths : null, sqft: Number.isFinite(u.sqft) ? Math.round(u.sqft) : null };
+    run(db, 'INSERT INTO rental_units (id, property_id, label, json, status, status_since) VALUES (?,?,?,?,?,?)', newId('ru'), propertyId, String(u.label).slice(0, 30), JSON.stringify(d), 'vacant', today());
+  };
+  const propertyView = (db: any, id: string) => {
+    const p = propertyOf(db, id);
+    const units = all(db, 'SELECT * FROM rental_units WHERE property_id = ? ORDER BY label', id).map((u) => ({ id: u.id, label: u.label, status: u.status, statusSince: u.status_since, ...JSON.parse(u.json) }));
+    const occ = units.filter((u) => u.status === 'occupied' || u.status === 'notice').length;
+    return { id: p.id, kind: p.kind, ...p.d, units, unitCount: units.length, occupied: occ, occupancyPct: units.length ? Math.round((occ / units.length) * 1000) / 10 : null };
+  };
+
+  app.post('/rentals/properties/:id/units', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager']);
+    if (propertyOf(c.db, c.params[0]).kind !== 'multifamily') throw new HttpError(409, 'A single-family property is one unit');
+    try { addUnit(c.db, c.params[0], c.body); } catch (e: any) { if (/UNIQUE/.test(e.message)) throw new HttpError(409, 'That unit label is already used'); throw e; }
+    return propertyView(c.db, c.params[0]);
+  });
+
+  app.get('/rentals/properties', 'any', (c) => {
+    const ids = isManagerRole(c.auth) ? all(c.db, 'SELECT id FROM rental_properties WHERE tenant_id = ? ORDER BY created_at', c.auth.tenantId).map((r) => r.id)
+      : all(c.db, 'SELECT DISTINCT property_id AS id FROM rental_members WHERE account_id = ?', c.auth.accountId).map((r) => r.id);
+    return { properties: ids.map((id) => ({ ...propertyView(c.db, id), myRole: rentalRole(c.db, c.auth, id) })) };
+  });
+  app.get('/rentals/properties/:id', 'any', (c) => { need_(c.db, c.auth, c.params[0], ['manager', 'owner']); return propertyView(c.db, c.params[0]); });
+
+  // ======================= invites: owners and residents =======================
+  app.post('/rentals/properties/:id/invites', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager']);
+    requireFields(c.body, ['email', 'role']);
+    if (!['owner', 'resident'].includes(c.body.role)) throw bad('role is owner or resident');
+    if (c.body.role === 'resident') { requireFields(c.body, ['leaseId']); const l = leaseOf(c.db, String(c.body.leaseId)); if (l.property_id !== c.params[0]) throw bad('That lease is on another property'); }
+    const email = String(c.body.email).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('email is not valid');
+    const token = 'rinv_' + randomBytes(20).toString('hex');
+    run(c.db, 'INSERT INTO rental_invites (id, token_hash, property_id, lease_id, email, role, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)',
+      newId('rinv'), sha256(token), c.params[0], c.body.leaseId ?? null, email, c.body.role, now(), new Date(Date.now() + 14 * 864e5).toISOString());
+    return { token, role: c.body.role, email, note: 'Shown once. Send it to the person; they set a password to join.' };
+  });
+
+  app.post('/rentals/invites/:token/accept', 'public', (c) => {
+    const inv = need(one(c.db, 'SELECT * FROM rental_invites WHERE token_hash = ?', sha256(String(c.params[0]))), 'Invite');
+    if (inv.accepted_at) throw new HttpError(409, 'This invite was already used');
+    if (inv.expires_at < now()) throw new HttpError(410, 'This invite has expired');
+    if (c.body.acceptTerms !== true) throw bad('Accept the platform terms to join: acceptTerms: true');
+    return tx(c.db, () => {
+      let a = one(c.db, 'SELECT id, tenant_id FROM accounts WHERE email = ?', inv.email);
+      if (a) { if (!checkPassword(c.db, a.id, c.body.password ?? '')) throw new HttpError(401, 'This email already has an account: send its password'); }
+      else {
+        requireFields(c.body, ['password']);
+        const tenantId = newId('ten');
+        run(c.db, 'INSERT INTO tenants (id, name, kind, settings_json, created_at) VALUES (?,?,?,?,?)', tenantId, String(c.body.name ?? inv.email).slice(0, 120), 'household', '{}', now());
+        const id = newId('acct');
+        run(c.db, 'INSERT INTO accounts (id, tenant_id, email, name, role, api_key_hash, created_at) VALUES (?,?,?,?,?,?,?)', id, tenantId, inv.email, String(c.body.name ?? '').slice(0, 120), 'homeowner', sha256(newApiKey()), now());
+        setPassword(c.db, id, c.body.password);
+        a = { id, tenant_id: tenantId };
+      }
+      if (!one(c.db, "SELECT 1 FROM consents WHERE account_id = ? AND consent_key = 'platform_terms' AND revoked_at IS NULL", a.id)) grantConsent(c.db, a.id, a.tenant_id, 'platform_terms');
+      run(c.db, 'INSERT OR REPLACE INTO rental_members (property_id, account_id, role, lease_id, since) VALUES (?,?,?,?,?)', inv.property_id, a.id, inv.role, inv.lease_id, now());
+      run(c.db, 'UPDATE rental_invites SET accepted_at = ? WHERE id = ?', now(), inv.id);
+      const s = createSession(c.db, a.id);
+      return { propertyId: inv.property_id, role: inv.role, accountId: a.id, token: s.token };
+    });
+  });
+
+  // ======================= leasing: listings, leads, applications =======================
+  app.post('/rentals/units/:id/listings', 'any', (c) => {
+    const u = need(one(c.db, 'SELECT * FROM rental_units WHERE id = ?', c.params[0]), 'Unit');
+    need_(c.db, c.auth, u.property_id, ['manager']);
+    requireFields(c.body, ['askingRentCents', 'availableOn', 'criteria']);
+    if (!isDate(c.body.availableOn)) throw bad('availableOn must be YYYY-MM-DD');
+    if (String(c.body.criteria).trim().length < 20) throw bad('Write the application criteria — the same for every applicant');
+    if (one(c.db, "SELECT 1 FROM rental_listings WHERE unit_id = ? AND status = 'open'", u.id)) throw new HttpError(409, 'This unit already has an open listing');
+    const d = { title: txt(c.body.title, 120) ?? u.label, askingRentCents: cents(c.body.askingRentCents, 'askingRentCents'), depositCents: c.body.depositCents == null ? null : cents(c.body.depositCents, 'depositCents'),
+      availableOn: c.body.availableOn, criteria: txt(c.body.criteria, 3000), pets: txt(c.body.pets, 300), description: txt(c.body.description, 4000), setBy: c.auth.accountId };
+    const id = newId('rl');
+    run(c.db, 'INSERT INTO rental_listings (id, unit_id, property_id, json, status, created_at) VALUES (?,?,?,?,?,?)', id, u.id, u.property_id, JSON.stringify(d), 'open', now());
+    return { id, unitId: u.id, status: 'open', ...d };
+  });
+
+  const listingOf = (db: any, id: string) => { const r = need(one(db, 'SELECT * FROM rental_listings WHERE id = ?', id), 'Listing'); return { ...r, d: JSON.parse(r.json) }; };
+  const unitOf = (db: any, id: string) => { const u = need(one(db, 'SELECT * FROM rental_units WHERE id = ?', id), 'Unit'); return { ...u, ...JSON.parse(u.json) }; };
+
+  app.get('/rentals/listings', 'any', (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    return { listings: all(c.db, 'SELECT l.* FROM rental_listings l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ? ORDER BY l.created_at DESC', c.auth.tenantId)
+      .map((l) => ({ id: l.id, unitId: l.unit_id, propertyId: l.property_id, status: l.status, ...JSON.parse(l.json),
+        leads: Number(one(c.db, 'SELECT COUNT(*) AS n FROM rental_leads WHERE listing_id = ?', l.id).n), applications: Number(one(c.db, 'SELECT COUNT(*) AS n FROM rental_applications WHERE listing_id = ?', l.id).n) })) };
+  });
+
+  app.post('/rentals/listings/:id/leads', 'any', (c) => {
+    const l = listingOf(c.db, c.params[0]);
+    need_(c.db, c.auth, l.property_id, ['manager']);
+    requireFields(c.body, ['name']);
+    if (!c.body.email && !c.body.phone) throw bad('An email or a phone to reach them');
+    const id = newId('rld');
+    const d = { name: txt(c.body.name, 120), email: txt(c.body.email, 200), phone: txt(c.body.phone, 40), source: txt(c.body.source, 40) ?? 'manual', messages: c.body.message ? [{ from: 'prospect', text: txt(c.body.message, 2000), at: now() }] : [], tour: null };
+    run(c.db, 'INSERT INTO rental_leads (id, listing_id, json, status, created_at) VALUES (?,?,?,?,?)', id, l.id, JSON.stringify(d), 'new', now());
+    return { id, listingId: l.id, status: 'new', ...d };
+  });
+
+  // The lead's working life: a status a person moves, a tour that can actually be booked, a message
+  // thread the manager writes on (and can send from, through the platform's mail), and conversion
+  // into an application — which still needs the applicant's own screening consent.
+  const leadOf = (c: any) => { const r = need(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', c.params[0]), 'Lead'); const l = listingOf(c.db, r.listing_id); need_(c.db, c.auth, l.property_id, ['manager']); return { r, d: JSON.parse(r.json), l }; };
+  const leadView = (r: any) => ({ id: r.id, listingId: r.listing_id, status: r.status, createdAt: r.created_at, ...JSON.parse(r.json) });
+  const saveLead = (c: any, r: any, d: any, status?: string) => run(c.db, 'UPDATE rental_leads SET json = ?, status = ? WHERE id = ?', JSON.stringify(d), status ?? r.status, r.id);
+
+  app.post('/rentals/leads/:id/status', 'any', (c) => {
+    const { r, d } = leadOf(c);
+    requireFields(c.body, ['status']);
+    if (!['contacted', 'touring', 'applied', 'leased', 'lost'].includes(c.body.status)) throw bad('status is contacted, touring, applied, leased or lost');
+    if (c.body.status === 'lost') d.lostReason = txt(c.body.lostReason, 300);
+    d.statusBy = c.auth.accountId; d.statusAt = now();
+    saveLead(c, r, d, c.body.status);
+    return leadView(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', r.id));
+  });
+
+  app.post('/rentals/leads/:id/tour', 'any', (c) => {
+    const { r, d } = leadOf(c);
+    if (c.body.cancel === true) { if (d.tour) d.tour = { ...d.tour, status: 'cancelled', cancelledAt: now(), by: c.auth.accountId }; }
+    else {
+      requireFields(c.body, ['on']);
+      if (!isDate(String(c.body.on).slice(0, 10))) throw bad('on is the tour date (YYYY-MM-DD, with a time in the note if needed)');
+      d.tour = { on: String(c.body.on).slice(0, 10), note: txt(c.body.note, 200), status: 'booked', bookedAt: now(), by: c.auth.accountId };
+      if (r.status === 'new' || r.status === 'contacted') { saveLead(c, r, d, 'touring'); return leadView(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', r.id)); }
+    }
+    saveLead(c, r, d);
+    return leadView(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', r.id));
+  });
+
+  // A person writes and sends; the thread keeps what was said and whether the mail actually left.
+  app.post('/rentals/leads/:id/messages', 'any', async (c) => {
+    const { r, d, l } = leadOf(c);
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).slice(0, 4000);
+    const entry: any = { from: 'manager', text, at: now(), by: c.auth.accountId, delivery: null };
+    if (c.body.deliver === 'email') {
+      if (!d.email) throw bad('This lead has no email address to send to');
+      entry.delivery = await sendEmail(c.db, d.email, `About ${l.d.title ?? 'your inquiry'}`, text);
+    }
+    d.messages = [...(d.messages ?? []), entry];
+    if (r.status === 'new') { saveLead(c, r, d, 'contacted'); return { ...leadView(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', r.id)), delivery: entry.delivery }; }
+    saveLead(c, r, d);
+    return { ...leadView(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', r.id)), delivery: entry.delivery };
+  });
+
+  app.post('/rentals/leads/:id/convert', 'any', (c) => {
+    const { r, d, l } = leadOf(c);
+    if (l.status !== 'open') throw new HttpError(409, 'This listing is closed');
+    if (c.body.screeningConsent !== true) throw bad('Converting to an application needs the applicant’s screening consent (screeningConsent: true), given by the applicant');
+    const id = newId('rap');
+    const ad = { applicant: { name: d.name, email: d.email ?? null, phone: d.phone ?? null }, moveInOn: isDate(c.body.moveInOn) ? c.body.moveInOn : null,
+      occupants: Number.isInteger(c.body.occupants) ? c.body.occupants : null, criteriaShown: l.d.criteria, screening: null as any, decision: null as any, screeningConsentAt: now() };
+    tx(c.db, () => {
+      run(c.db, 'INSERT INTO rental_applications (id, listing_id, json, status, created_at, updated_at) VALUES (?,?,?,?,?,?)', id, l.id, JSON.stringify(ad), 'submitted', now(), now());
+      d.applicationId = id; saveLead(c, r, d, 'applied');
+    });
+    return { applicationId: id, lead: leadView(one(c.db, 'SELECT * FROM rental_leads WHERE id = ?', r.id)) };
+  });
+
+  // The leasing agent drafts; a person sends.
+  app.post('/rentals/listings/:id/reply-draft', 'any', (c) => {
+    const l = listingOf(c.db, c.params[0]);
+    need_(c.db, c.auth, l.property_id, ['manager']);
+    requireFields(c.body, ['question']);
+    return replyDraft(l.d, unitOf(c.db, l.unit_id), String(c.body.question).slice(0, 2000));
+  });
+
+  app.post('/rentals/listings/:id/applications', 'any', (c) => {
+    const l = listingOf(c.db, c.params[0]);
+    need_(c.db, c.auth, l.property_id, ['manager']);
+    if (l.status !== 'open') throw new HttpError(409, 'This listing is closed');
+    requireFields(c.body, ['name', 'email', 'screeningConsent']);
+    if (c.body.screeningConsent !== true) throw bad('A screening report needs the applicant’s written consent');
+    const id = newId('rap');
+    const d = { applicant: { name: txt(c.body.name, 120), email: txt(c.body.email, 200), phone: txt(c.body.phone, 40) }, moveInOn: isDate(c.body.moveInOn) ? c.body.moveInOn : null,
+      occupants: Number.isInteger(c.body.occupants) ? c.body.occupants : null, criteriaShown: l.d.criteria, screening: null as any, decision: null as any, screeningConsentAt: now() };
+    run(c.db, 'INSERT INTO rental_applications (id, listing_id, json, status, created_at, updated_at) VALUES (?,?,?,?,?,?)', id, l.id, JSON.stringify(d), 'submitted', now(), now());
+    return { id, listingId: l.id, status: 'submitted', ...d };
+  });
+
+  const appOf = (c: any) => { const r = need(one(c.db, 'SELECT * FROM rental_applications WHERE id = ?', c.params[0]), 'Application'); const l = listingOf(c.db, r.listing_id); need_(c.db, c.auth, l.property_id, ['manager']); return { r, d: JSON.parse(r.json), l }; };
+
+  // Screening runs with an outside screening company; the platform records the result, never the score itself.
+  app.post('/rentals/applications/:id/screening', 'any', (c) => {
+    requireFields(c.body, ['provider', 'reference', 'result']);
+    const { r, d } = appOf(c);
+    if (!['meets_criteria', 'does_not_meet', 'needs_review'].includes(c.body.result)) throw bad('result is meets_criteria, does_not_meet or needs_review');
+    d.screening = { provider: txt(c.body.provider, 80), reference: txt(c.body.reference, 80), result: c.body.result, at: now(), by: c.auth.accountId };
+    run(c.db, 'UPDATE rental_applications SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'screening', now(), r.id);
+    return { id: r.id, status: 'screening', ...d };
+  });
+
+  app.get('/rentals/listings/:id/applications', 'any', (c) => {
+    const l = listingOf(c.db, c.params[0]);
+    need_(c.db, c.auth, l.property_id, ['manager']);
+    return { criteria: l.d.criteria, applications: all(c.db, 'SELECT * FROM rental_applications WHERE listing_id = ? ORDER BY created_at', l.id).map((r) => ({ id: r.id, status: r.status, ...JSON.parse(r.json) })) };
+  });
+
+  app.post('/rentals/applications/:id/decision', 'any', (c) => {
+    requireFields(c.body, ['decision']);
+    const { r, d } = appOf(c);
+    if (!['submitted', 'screening'].includes(r.status)) throw new HttpError(409, `This application is ${r.status}`);
+    if (!['approved', 'denied'].includes(c.body.decision)) throw bad('decision is approved or denied');
+    if (c.body.decision === 'denied') {
+      // Fair housing: a denial names which written criterion was not met; a screening report used means an adverse-action notice.
+      if (!c.body.criterion || String(c.body.criterion).trim().length < 5) throw bad('Name the written criterion that was not met');
+      if (d.screening && c.body.adverseActionNoticeSent !== true) throw new HttpError(409, 'A screening report was used: send the adverse-action notice, then record it (adverseActionNoticeSent: true)');
+    }
+    d.decision = { decision: c.body.decision, criterion: txt(c.body.criterion, 500), adverseActionNoticeSent: c.body.adverseActionNoticeSent === true, by: c.auth.accountId, at: now() };
+    run(c.db, 'UPDATE rental_applications SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), c.body.decision, now(), r.id);
+    return { id: r.id, status: c.body.decision, ...d };
+  });
+
+  // ======================= leases and the ledger =======================
+  app.post('/rentals/units/:id/leases', 'any', (c) => {
+    const u = unitOf(c.db, c.params[0]);
+    need_(c.db, c.auth, u.property_id, ['manager']);
+    requireFields(c.body, ['residents', 'startOn', 'rentCents', 'dueDay']);
+    if (one(c.db, "SELECT 1 FROM leases WHERE unit_id = ? AND status = 'active'", u.id)) throw new HttpError(409, 'This unit has an active lease');
+    if (!isDate(c.body.startOn) || (c.body.endOn && !isDate(c.body.endOn))) throw bad('Dates are YYYY-MM-DD');
+    if (c.body.endOn && c.body.endOn <= c.body.startOn) throw bad('The lease ends after it starts');
+    if (!Number.isInteger(c.body.dueDay) || c.body.dueDay < 1 || c.body.dueDay > 28) throw bad('dueDay is 1–28');
+    const residents = (Array.isArray(c.body.residents) ? c.body.residents : []).slice(0, 10).map((x: any) => ({ name: txt(x?.name, 120), email: txt(x?.email, 200) }));
+    if (!residents.length || residents.some((x: any) => !x.name)) throw bad('Name every resident on the lease');
+    const lateFee = c.body.lateFee ? { graceDays: Number.isInteger(c.body.lateFee.graceDays) && c.body.lateFee.graceDays >= 0 ? c.body.lateFee.graceDays : (() => { throw bad('lateFee.graceDays is a whole number'); })(), amountCents: cents(c.body.lateFee.amountCents, 'lateFee.amountCents') } : null;
+    const depositCents = c.body.depositCents == null ? 0 : cents(c.body.depositCents, 'depositCents');
+    const d = { unitLabel: u.label, residents, startOn: c.body.startOn, endOn: c.body.endOn ?? null, rentCents: cents(c.body.rentCents, 'rentCents'), dueDay: c.body.dueDay, lateFee,
+      deposit: depositCents ? { amountCents: depositCents, receivedOn: isDate(c.body.depositReceivedOn) ? c.body.depositReceivedOn : null, holding: txt(c.body.depositHolding, 300), holdingNoticeOn: null } : null,
+      applicationId: txt(c.body.applicationId, 40), setBy: c.auth.accountId };
+    const id = newId('lse');
+    tx(c.db, () => {
+      run(c.db, 'INSERT INTO leases (id, unit_id, property_id, json, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)', id, u.id, u.property_id, JSON.stringify(d), 'active', now(), now());
+      run(c.db, "UPDATE rental_units SET status = 'occupied', status_since = ? WHERE id = ?", c.body.startOn, u.id);
+      run(c.db, "UPDATE rental_listings SET status = 'closed' WHERE unit_id = ? AND status = 'open'", u.id);
+      if (d.deposit?.receivedOn) post(c.db, id, 'deposit_received', depositCents, c.auth.accountId, { memo: 'Security deposit received' });
+    });
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', id));
+  });
+
+  const leaseAccess = (c: any, allowed: RentalRole[]) => {
+    const l = leaseOf(c.db, c.params[0]);
+    const role = need_(c.db, c.auth, l.property_id, allowed);
+    if (role === 'resident' && !myLeaseIds(c.db, c.auth.accountId).includes(l.id)) throw new HttpError(404, 'Lease not found');
+    return { l, role };
+  };
+
+  app.get('/rentals/leases/:id', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager', 'owner', 'resident']);
+    return { ...leaseView(c.db, l), ledger: all(c.db, 'SELECT id, kind, amount_cents AS amountCents, period, memo, ref, at FROM rent_ledger WHERE lease_id = ? ORDER BY id', l.id) };
+  });
+
+  app.get('/rentals/me', 'any', (c) => ({ leases: myLeaseIds(c.db, c.auth.accountId).map((id) => leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', id))) }));
+
+  app.post('/rentals/leases/:id/payments', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['amountCents', 'method']);
+    if (!['processor', 'check', 'money_order', 'cash', 'other'].includes(c.body.method)) throw bad('method is processor, check, money_order, cash or other');
+    post(c.db, l.id, 'payment', cents(c.body.amountCents, 'amountCents') || (() => { throw bad('amountCents above zero'); })(), c.auth.accountId, { memo: `Payment (${c.body.method})`, ref: txt(c.body.reference, 80) });
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  app.post('/rentals/leases/:id/credits', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['amountCents', 'reason']);
+    post(c.db, l.id, 'credit', cents(c.body.amountCents, 'amountCents') || (() => { throw bad('amountCents above zero'); })(), c.auth.accountId, { memo: `Credit: ${String(c.body.reason).slice(0, 200)}` });
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  app.post('/rentals/charges/run', 'any', (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    const asOf = isDate(c.body?.asOf) ? c.body.asOf : today();
+    return { asOf, posted: runCharges(c.db, c.auth.tenantId, asOf, c.auth.accountId) };
+  });
+
+  app.post('/rentals/leases/:id/deposit-holding-notice', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['sentOn']);
+    if (!isDate(c.body.sentOn)) throw bad('sentOn must be YYYY-MM-DD');
+    if (!l.d.deposit) throw new HttpError(409, 'This lease has no deposit');
+    l.d.deposit.holdingNoticeOn = c.body.sentOn;
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  // Renewal: the owner's numbers, recorded. The agent never proposes a rent.
+  app.post('/rentals/leases/:id/renewal', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['newEndOn', 'newRentCents']);
+    if (!isDate(c.body.newEndOn) || (l.d.endOn && c.body.newEndOn <= l.d.endOn)) throw bad('newEndOn is a date after the current end');
+    l.d.renewal = { offeredAt: now(), newEndOn: c.body.newEndOn, newRentCents: cents(c.body.newRentCents, 'newRentCents'), by: c.auth.accountId, status: 'offered' };
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  // The resident answers the offer. Acceptance extends the lease and stages the owner's rent to
+  // apply from the renewal term's first month (runCharges reads nextRentCents); a decline is
+  // recorded and the lease simply ends on its date — or the manager records a notice below.
+  app.post('/rentals/leases/:id/renewal/respond', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager', 'resident']);
+    const rn = l.d.renewal;
+    if (!rn || rn.status !== 'offered') throw new HttpError(409, 'No renewal is on offer for this lease');
+    requireFields(c.body, ['accept']);
+    if (c.body.accept === true) {
+      rn.status = 'accepted'; rn.acceptedAt = now(); rn.acceptedBy = c.auth.accountId;
+      l.d.nextRentCents = rn.newRentCents; l.d.rentChangesOn = addDays(String(l.d.endOn ?? today()), 1);
+      l.d.endOn = rn.newEndOn;
+    } else { rn.status = 'declined'; rn.declinedAt = now(); rn.declinedBy = c.auth.accountId; }
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  // The first rung of the delinquency ladder: a pay-or-vacate notice under the state's loaded rule.
+  // No rule loaded for the state, no notice is generated here — the manager takes legal advice.
+  app.post('/rentals/leases/:id/notices', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['kind']);
+    if (c.body.kind !== 'pay_or_vacate') throw bad('kind is pay_or_vacate');
+    const pd = propertyOf(c.db, l.property_id).d;
+    const rule = NOTICE_RULES[String(pd.state ?? '').toUpperCase()];
+    if (!rule) throw new HttpError(409, 'No notice rule loaded for this state — take legal advice; nothing was generated');
+    const bal = balanceOf(c.db, l.id).balanceCents;
+    if (bal <= 0) throw new HttpError(409, 'This lease has no balance to notice');
+    const servedOn = isDate(c.body.servedOn) ? c.body.servedOn : today();
+    const notice = { kind: 'pay_or_vacate', servedOn, amountCents: bal, payOrVacateBy: addBusinessDays(servedOn, rule.payOrVacateBusinessDays), method: txt(c.body.method, 40) ?? 'posted_or_delivered', citation: rule.citation, by: c.auth.accountId, at: now() };
+    l.d.notices = [...(l.d.notices ?? []), notice];
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return { ...leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id)), notice };
+  });
+
+  // A notice to vacate (either side gives it): the unit moves to "notice" so the rent roll and the
+  // vacancy pipeline see it coming, and the date sits on the lease record.
+  app.post('/rentals/leases/:id/notice', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager', 'resident']);
+    requireFields(c.body, ['moveOutOn']);
+    if (l.status !== 'active') throw new HttpError(409, 'This lease already ended');
+    if (!isDate(c.body.moveOutOn)) throw bad('moveOutOn must be YYYY-MM-DD');
+    l.d.notice = { givenOn: today(), moveOutOn: c.body.moveOutOn, reason: txt(c.body.reason, 500), by: c.auth.accountId };
+    tx(c.db, () => {
+      run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+      run(c.db, "UPDATE rental_units SET status = 'notice', status_since = ? WHERE id = ?", today(), l.unit_id);
+    });
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  // Condition inspections with photo evidence — the record a deposit claim stands on.
+  app.post('/rentals/leases/:id/inspections', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['kind']);
+    if (!['move_in', 'move_out'].includes(c.body.kind)) throw bad('kind is move_in or move_out');
+    const items = (Array.isArray(c.body.items) ? c.body.items : []).slice(0, 60).map((x: any) => {
+      if (!x?.label || !['good', 'fair', 'damaged'].includes(x.condition)) throw bad('Each item needs a label and a condition (good, fair or damaged)');
+      return { label: txt(x.label, 80), condition: x.condition, note: txt(x.note, 500) };
+    });
+    const photos = (Array.isArray(c.body.photoShas) ? c.body.photoShas : []).slice(0, 24).map((s: any) => { const sha = String(s); assertTenantHasBlob(c.db, c.auth.tenantId, sha); return sha; });
+    const inspection = { kind: c.body.kind, on: isDate(c.body.on) ? c.body.on : today(), items, photos, by: c.auth.accountId, at: now() };
+    l.d.inspections = [...(l.d.inspections ?? []), inspection];
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return { ...leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id)), inspection };
+  });
+
+  app.post('/rentals/leases/:id/move-out', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['movedOutOn']);
+    if (l.status !== 'active') throw new HttpError(409, 'This lease already ended');
+    if (!isDate(c.body.movedOutOn)) throw bad('movedOutOn must be YYYY-MM-DD');
+    l.d.moveOut = { on: c.body.movedOutOn, forwardingAddress: txt(c.body.forwardingAddress, 300), by: c.auth.accountId };
+    tx(c.db, () => {
+      run(c.db, "UPDATE leases SET json = ?, status = 'ended', updated_at = ? WHERE id = ?", JSON.stringify(l.d), now(), l.id);
+      run(c.db, "UPDATE rental_units SET status = 'vacant', status_since = ? WHERE id = ?", c.body.movedOutOn, l.unit_id);
+    });
+    const pd = propertyOf(c.db, l.property_id).d;
+    const rule = DEPOSIT_RULES[pd.state];
+    return { ...leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id)),
+      depositDeadlines: rule ? { returnIfNoClaimBy: addDays(c.body.movedOutOn, rule.returnNoClaimDays), claimNoticeBy: addDays(c.body.movedOutOn, rule.claimNoticeDays), citation: rule.citation }
+        : { note: 'No deposit rule loaded for this state — confirm the deadlines with local law.' } };
+  });
+
+  app.post('/rentals/leases/:id/deposit/return', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    if (l.status !== 'ended') throw new HttpError(409, 'The deposit is settled after move-out');
+    const held = balanceOf(c.db, l.id).depositHeldCents;
+    const amt = cents(c.body.amountCents ?? held, 'amountCents');
+    if (amt <= 0 || amt > held) throw bad(`Return up to the ${held} cents held`);
+    post(c.db, l.id, 'deposit_returned', amt, c.auth.accountId, { memo: 'Deposit returned', ref: txt(c.body.reference, 80) });
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  app.post('/rentals/leases/:id/deposit/claim', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['amountCents', 'reasons', 'noticeOn', 'noticeMethod']);
+    if (l.status !== 'ended') throw new HttpError(409, 'A claim follows move-out');
+    if (!isDate(c.body.noticeOn)) throw bad('noticeOn must be YYYY-MM-DD');
+    const pd = propertyOf(c.db, l.property_id).d, rule = DEPOSIT_RULES[pd.state];
+    if (rule && c.body.noticeOn > addDays(l.d.moveOut.on, rule.claimNoticeDays)) throw new HttpError(409, `The claim notice was due by ${addDays(l.d.moveOut.on, rule.claimNoticeDays)} (${rule.citation.split(':')[0]}) — a late claim cannot be recorded here; take legal advice`);
+    if (rule && pd.state === 'FL' && c.body.noticeMethod !== 'certified_mail') throw bad('Florida requires the claim notice by certified mail (noticeMethod: certified_mail)');
+    const held = balanceOf(c.db, l.id).depositHeldCents, amt = cents(c.body.amountCents, 'amountCents');
+    if (amt <= 0 || amt > held) throw bad(`Claim up to the ${held} cents held`);
+    l.d.depositClaim = { amountCents: amt, reasons: txt(c.body.reasons, 2000), noticeOn: c.body.noticeOn, noticeMethod: c.body.noticeMethod, by: c.auth.accountId, objectionBy: rule ? addDays(c.body.noticeOn, rule.objectionDays) : null };
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  app.post('/rentals/leases/:id/deposit/settle', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    const claim = l.d.depositClaim;
+    if (!claim) throw new HttpError(409, 'No claim to settle — return the deposit instead');
+    if (claim.objectionBy && today() <= claim.objectionBy && c.body.tenantAgreed !== true) throw new HttpError(409, `The resident may object until ${claim.objectionBy}`);
+    const held = balanceOf(c.db, l.id).depositHeldCents;
+    const kept = Math.min(claim.amountCents, held);
+    tx(c.db, () => {
+      if (kept) post(c.db, l.id, 'deposit_claim', kept, c.auth.accountId, { memo: `Deposit claim: ${claim.reasons}` });
+      if (held - kept > 0) post(c.db, l.id, 'deposit_returned', held - kept, c.auth.accountId, { memo: 'Deposit balance returned after the claim' });
+    });
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  app.get('/rentals/deadlines', 'any', (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    return { asOf: c.url.searchParams.get('asOf') ?? today(), deadlines: deadlines(c.db, c.auth.tenantId, c.url.searchParams.get('asOf') ?? today()) };
+  });
+
+  // ======================= maintenance =======================
+  const reqView = (r: any) => ({ id: r.id, unitId: r.unit_id, propertyId: r.property_id, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at, ...JSON.parse(r.json) });
+  const reqOf = (c: any, allowed: RentalRole[]) => {
+    const r = need(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', c.params[0]), 'Request');
+    const role = need_(c.db, c.auth, r.property_id, allowed);
+    const d = JSON.parse(r.json);
+    if (role === 'resident' && d.openedBy !== c.auth.accountId && !myLeaseIds(c.db, c.auth.accountId).includes(d.leaseId)) throw new HttpError(404, 'Request not found');
+    if (role === 'vendor' && d.vendorTenantId !== c.auth.tenantId) throw new HttpError(404, 'Request not found');
+    return { r, d, role };
+  };
+
+  app.post('/rentals/units/:id/requests', 'any', (c) => {
+    const u = unitOf(c.db, c.params[0]);
+    const role = need_(c.db, c.auth, u.property_id, ['manager', 'resident']);
+    requireFields(c.body, ['category', 'description']);
+    const lease = one(c.db, "SELECT id FROM leases WHERE unit_id = ? AND status = 'active'", u.id);
+    if (role === 'resident' && (!lease || !myLeaseIds(c.db, c.auth.accountId).includes(lease.id))) throw new HttpError(404, 'Unit not found');
+    const category = String(c.body.category).slice(0, 40);
+    const photos = (Array.isArray(c.body.photoShas) ? c.body.photoShas : []).slice(0, 12).map((s: any) => { const sha = String(s); assertTenantHasBlob(c.db, c.auth.tenantId, sha); return sha; });
+    const p = propertyOf(c.db, u.property_id);
+    // A house built on BuildToKey: ask the builder warranty first (module 44's coverage answer).
+    const warranty = p.d.homeId ? coverageFor(c.db, p.d.homeId, category, today()) : null;
+    const d = { category, description: txt(c.body.description, 4000), photos, entryAllowed: c.body.entryAllowed === true, openedBy: c.auth.accountId, leaseId: lease?.id ?? null,
+      triage: triage(String(c.body.description)), troubleshooting: TROUBLESHOOT[category] ?? TROUBLESHOOT.general, service: serviceForCategory(category),
+      warranty: warranty ? { covered: warranty.covered, component: warranty.component, expiresOn: warranty.expiresOn, note: warranty.covered ? 'The builder’s warranty covers this — send it to the warranty desk instead of paying for it.' : warranty.reason } : null };
+    const id = newId('rrq');
+    run(c.db, 'INSERT INTO rental_requests (id, unit_id, property_id, json, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)', id, u.id, u.property_id, JSON.stringify(d), 'new', now(), now());
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', id));
+  });
+
+  app.get('/rentals/requests', 'any', (c) => {
+    if (isManagerRole(c.auth)) return { requests: all(c.db, 'SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE p.tenant_id = ? ORDER BY r.created_at DESC', c.auth.tenantId).map(reqView) };
+    if (c.auth.tenantKind === 'vendor') return { requests: all(c.db, "SELECT * FROM rental_requests WHERE json_extract(json,'$.vendorTenantId') = ? ORDER BY created_at DESC", c.auth.tenantId).map(reqView) };
+    const leases = myLeaseIds(c.db, c.auth.accountId);
+    return { requests: all(c.db, 'SELECT * FROM rental_requests ORDER BY created_at DESC').map(reqView).filter((r) => r.openedBy === c.auth.accountId || leases.includes(r.leaseId)) };
+  });
+
+  app.post('/rentals/requests/:id/to-warranty', 'any', (c) => {
+    const { r, d } = reqOf(c, ['manager']);
+    if (r.status !== 'new') throw new HttpError(409, `This request is ${r.status}`);
+    const p = propertyOf(c.db, r.property_id);
+    if (!p.d.homeId) throw new HttpError(409, 'This property has no Home Record to claim against');
+    const home = one(c.db, 'SELECT * FROM home_records WHERE id = ?', p.d.homeId);
+    const tid = newId('wt');
+    const td = { category: d.category, description: `${d.description} (rental unit ${unitOf(c.db, r.unit_id).label}; from rentals request ${r.id})`, photoSha256: d.photos[0] ?? null, photos: d.photos.map((s: string) => ({ sha256: s, name: null })),
+      openedBy: c.auth.accountId, routedTo: 'builder', manufacturerTenantId: null, resolution: null, createdAt: now(), productId: null, symptom: null, urgency: d.triage.urgency === 'emergency' ? 'urgent' : 'routine', troubleshooting: { steps: d.troubleshooting, attempts: [] } };
+    run(c.db, 'INSERT INTO warranty_tickets (id, tenant_id, home_id, json, status, updated_at) VALUES (?,?,?,?,?,?)', tid, home.tenant_id, home.id, JSON.stringify(td), 'open', now());
+    enrichClaimAtIntake(c.db, home, one(c.db, 'SELECT * FROM warranty_tickets WHERE id = ?', tid), c.auth.accountId);
+    d.warrantyTicketId = tid;
+    run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'sent_to_warranty', now(), r.id);
+    return { ...reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id)), warrantyTicketId: tid };
+  });
+
+  // The round trip closes: read the warranty desk's answer back onto the request, so the resident
+  // is not left watching "sent to warranty" after the desk has finished with it.
+  app.post('/rentals/requests/:id/warranty-sync', 'any', (c) => {
+    const { r, d } = reqOf(c, ['manager']);
+    if (r.status !== 'sent_to_warranty' || !d.warrantyTicketId) throw new HttpError(409, 'This request is not at the warranty desk');
+    const t = need(one(c.db, 'SELECT * FROM warranty_tickets WHERE id = ?', d.warrantyTicketId), 'Warranty ticket');
+    const td = JSON.parse(t.json);
+    d.warrantySync = { ticketStatus: t.status, resolution: td.resolution ?? null, at: now(), by: c.auth.accountId };
+    if (t.status === 'closed') {
+      d.completed = { at: now(), by: c.auth.accountId, note: 'Handled by the builder’s warranty desk', photoSha256: null, payment: null, costCents: null };
+      run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'completed', now(), r.id);
+    } else run(c.db, 'UPDATE rental_requests SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), now(), r.id);
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+  });
+
+  app.get('/rentals/requests/:id/trades', 'any', (c) => {
+    const { d } = reqOf(c, ['manager']);
+    const trades = all(c.db, 'SELECT v.tenant_id, v.json, t.name FROM vendor_profiles v JOIN tenants t ON t.id = v.tenant_id').map((r) => ({ tenantId: r.tenant_id, name: r.name, ...JSON.parse(r.json) }))
+      .filter((v: any) => (v.services ?? []).includes(d.service)).map((v: any) => ({ tenantId: v.tenantId, name: v.name }));
+    return { service: d.service, trades };
+  });
+
+  app.post('/rentals/requests/:id/assign', 'any', (c) => {
+    requireFields(c.body, ['vendorTenantId']);
+    const { r, d } = reqOf(c, ['manager']);
+    if (!['new', 'assigned'].includes(r.status)) throw new HttpError(409, `This request is ${r.status}`);
+    if (d.warranty?.covered && c.body.overrideWarranty !== true) throw new HttpError(409, 'The builder’s warranty covers this — send it to the warranty desk, or set overrideWarranty with a reason');
+    const prof = one(c.db, 'SELECT json FROM vendor_profiles WHERE tenant_id = ?', String(c.body.vendorTenantId));
+    if (!prof || !(JSON.parse(prof.json).services ?? []).includes(d.service)) throw bad(`That company does not offer ${d.service}`);
+    if (d.warranty?.covered) { if (!c.body.reason) throw bad('Give the reason for paying instead of using the warranty'); d.warrantyOverride = { reason: txt(c.body.reason, 500), by: c.auth.accountId, at: now() }; }
+    d.vendorTenantId = String(c.body.vendorTenantId); d.assigned = { at: now(), by: c.auth.accountId, window: txt(c.body.window, 80) };
+    run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'assigned', now(), r.id);
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+  });
+
+  app.post('/rentals/requests/:id/complete', 'any', async (c) => {
+    const { r, d } = reqOf(c, ['vendor', 'manager']);
+    if (r.status !== 'assigned') throw new HttpError(409, `This request is ${r.status}`);
+    const photo = c.body.photoSha256 ? String(c.body.photoSha256) : null;
+    if (photo) assertTenantHasBlob(c.db, c.auth.tenantId, photo);
+    let payment: any = null;
+    if (c.body.amountCents != null) {
+      const p = propertyOf(c.db, r.property_id);
+      payment = await chargeWithSplit(c.db, { vendorTenantId: d.vendorTenantId, amountCents: cents(c.body.amountCents, 'amountCents'), refKind: 'rental_repair', refId: r.id, description: `Rental repair — ${d.category}`, payerTenantId: p.tenant_id });
+    }
+    d.completed = { at: now(), by: c.auth.accountId, note: txt(c.body.note, 1000), photoSha256: photo, payment, costCents: payment?.amountCents ?? null };
+    run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'completed', now(), r.id);
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+  });
+
+  app.post('/rentals/requests/:id/confirm', 'any', (c) => {
+    const { r, d } = reqOf(c, ['resident', 'manager']);
+    if (r.status !== 'completed') throw new HttpError(409, 'Confirm after the work is completed');
+    d.confirmed = { at: now(), by: c.auth.accountId, note: txt(c.body?.note, 500) };
+    run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'confirmed', now(), r.id);
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+  });
+
+  // ======================= rent roll, owner statement, the agent =======================
+  const rentRoll = (db: any, propertyId: string) => {
+    const units = all(db, 'SELECT * FROM rental_units WHERE property_id = ? ORDER BY label', propertyId);
+    const rows = units.map((u) => {
+      const l = one(db, "SELECT * FROM leases WHERE unit_id = ? AND status = 'active'", u.id);
+      const ld = l ? JSON.parse(l.json) : null;
+      return { unit: u.label, status: u.status, statusSince: u.status_since, ...JSON.parse(u.json), leaseId: l?.id ?? null, residents: ld ? ld.residents.map((r: any) => r.name) : [], rentCents: ld?.rentCents ?? null, leaseEndOn: ld?.endOn ?? null, ...(l ? balanceOf(db, l.id) : { balanceCents: 0, depositHeldCents: 0 }) };
+    });
+    const inPlace = rows.reduce((n, r) => n + (r.rentCents ?? 0), 0);
+    return { propertyId, asOf: today(), units: rows, unitCount: rows.length, occupied: rows.filter((r) => r.leaseId).length, monthlyInPlaceRentCents: inPlace, annualInPlaceRentCents: inPlace * 12,
+      note: 'In-place rents from active leases, as recorded. A DSCR lender divides the rent by the loan’s monthly payment (principal, interest, taxes, insurance, association dues) — the lender sets that test.' };
+  };
+  app.get('/rentals/properties/:id/rent-roll', 'any', (c) => { need_(c.db, c.auth, c.params[0], ['manager', 'owner']); return rentRoll(c.db, c.params[0]); });
+
+  app.get('/rentals/properties/:id/statement', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager', 'owner']);
+    const month = String(c.url.searchParams.get('month') ?? today().slice(0, 7));
+    if (!/^\d{4}-\d{2}$/.test(month)) throw bad('month is YYYY-MM');
+    const leases = all(c.db, 'SELECT id FROM leases WHERE property_id = ?', c.params[0]).map((r) => r.id);
+    const sum = (kinds: string[]) => leases.length ? Number(one(c.db, `SELECT COALESCE(SUM(amount_cents),0) AS n FROM rent_ledger WHERE lease_id IN (${leases.map(() => '?').join(',')}) AND kind IN (${kinds.map(() => '?').join(',')}) AND substr(at,1,7) = ?`, ...leases, ...kinds, month).n) : 0;
+    const repairs = all(c.db, "SELECT json FROM rental_requests WHERE property_id = ? AND json_extract(json,'$.completed.costCents') IS NOT NULL AND substr(json_extract(json,'$.completed.at'),1,7) = ?", c.params[0], month)
+      .map((r) => { const d = JSON.parse(r.json); return { category: d.category, costCents: d.completed.costCents }; });
+    const repairCents = repairs.reduce((n, r) => n + r.costCents, 0);
+    const charged = sum(['charge', 'late_fee']), collected = sum(['payment']);
+    return { propertyId: c.params[0], month, chargedCents: charged, collectedCents: collected, creditsCents: sum(['credit']), repairs, repairCents, netCents: collected - repairCents,
+      note: 'Rent and repairs as recorded on BuildToKey. Money moves between the resident, the owner and the trades through their own accounts — BuildToKey never holds it.' };
+  });
+
+  // The whole portfolio in one statement — the read the Personal CFO hub mirrors for an owner whose
+  // money also lives there. Same honesty rule: recorded figures only, money never held here.
+  app.get('/rentals/portfolio/statement', 'any', (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    const month = String(c.url.searchParams.get('month') ?? today().slice(0, 7));
+    if (!/^\d{4}-\d{2}$/.test(month)) throw bad('month is YYYY-MM');
+    const properties: any[] = [];
+    for (const p of all(c.db, 'SELECT * FROM rental_properties WHERE tenant_id = ? ORDER BY created_at', c.auth.tenantId)) {
+      const leases = all(c.db, 'SELECT id FROM leases WHERE property_id = ?', p.id).map((r) => r.id);
+      const sum = (kinds: string[]) => leases.length ? Number(one(c.db, `SELECT COALESCE(SUM(amount_cents),0) AS n FROM rent_ledger WHERE lease_id IN (${leases.map(() => '?').join(',')}) AND kind IN (${kinds.map(() => '?').join(',')}) AND substr(at,1,7) = ?`, ...leases, ...kinds, month).n) : 0;
+      const repairCents = all(c.db, "SELECT json FROM rental_requests WHERE property_id = ? AND json_extract(json,'$.completed.costCents') IS NOT NULL AND substr(json_extract(json,'$.completed.at'),1,7) = ?", p.id, month)
+        .reduce((n, r) => n + (JSON.parse(r.json).completed?.costCents ?? 0), 0);
+      const charged = sum(['charge', 'late_fee']), collected = sum(['payment']);
+      properties.push({ propertyId: p.id, name: JSON.parse(p.json).name, chargedCents: charged, collectedCents: collected, creditsCents: sum(['credit']), repairCents, netCents: collected - repairCents });
+    }
+    const tot = (k: string) => properties.reduce((n, p) => n + p[k], 0);
+    return { month, properties, totals: { chargedCents: tot('chargedCents'), collectedCents: tot('collectedCents'), creditsCents: tot('creditsCents'), repairCents: tot('repairCents'), netCents: tot('netCents') },
+      note: 'Every property on one page, as recorded. The Personal CFO hub reads this same statement for owners — rent income beside the rest of their money, never held by BuildToKey.' };
+  });
+
+  app.get('/rentals/agent', 'any', (c) => {
+    if (!isManagerRole(c.auth)) throw forbidden();
+    const asOf = c.url.searchParams.get('asOf') ?? today();
+    const proposals: any[] = [];
+    for (const l of all(c.db, "SELECT l.* FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ? AND l.status = 'active'", c.auth.tenantId)) {
+      const d = JSON.parse(l.json), b = balanceOf(c.db, l.id);
+      if (b.balanceCents > 0) proposals.push({ kind: 'rent_reminder', leaseId: l.id, unit: d.unitLabel, balanceCents: b.balanceCents,
+        draft: `Hi ${d.residents[0]?.name ?? ''}, a friendly reminder: your balance for ${d.unitLabel} is $${(b.balanceCents / 100).toLocaleString('en-US')}. If you have already paid, thank you — please reply and we will check.`, sends: 'a person sends it' });
+    }
+    for (const x of deadlines(c.db, c.auth.tenantId, asOf)) proposals.push({ kind: x.kind, leaseId: x.leaseId, unit: x.unit, dueOn: x.dueOn, overdue: x.overdue, what: x.what, rule: x.rule,
+      ...(x.kind === 'lease_ending' ? { note: 'Renewal rent is the owner’s decision — no number is proposed.' } : {}) });
+    for (const u of all(c.db, "SELECT u.*, p.json AS pj FROM rental_units u JOIN rental_properties p ON p.id = u.property_id WHERE p.tenant_id = ? AND u.status = 'vacant'", c.auth.tenantId)) {
+      const days = daysBetween(u.status_since, asOf);
+      const listed = !!one(c.db, "SELECT 1 FROM rental_listings WHERE unit_id = ? AND status = 'open'", u.id);
+      if (days >= 7 || !listed) proposals.push({ kind: 'vacancy', unitId: u.id, unit: u.label, property: JSON.parse(u.pj).name, vacantDays: days, listed, what: listed ? `Vacant ${days} days and listed — review the listing` : 'Vacant and not listed — post a listing' });
+    }
+    for (const r of all(c.db, "SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE p.tenant_id = ? AND r.status IN ('new','assigned')", c.auth.tenantId)) {
+      const d = JSON.parse(r.json), age = daysBetween(r.created_at.slice(0, 10), asOf);
+      if (d.triage.urgency === 'emergency' || age >= 3) proposals.push({ kind: d.triage.urgency === 'emergency' ? 'maintenance_emergency' : 'maintenance_waiting', requestId: r.id, category: d.category, ageDays: age, warrantyCovered: !!d.warranty?.covered,
+        what: d.warranty?.covered ? 'Covered by the builder’s warranty — send it to the warranty desk' : d.triage.urgency === 'emergency' ? 'Possible emergency — call it in now' : `Waiting ${age} days` });
+    }
+    return { asOf, proposals, agent: { name: 'Rentals agent', decides: 'never — it drafts and flags; a person sends, approves, assigns and sets every price.' } };
+  });
+}
+
+export const rentalsPublic = () => process.env.CP_SITE_MODE === 'public' || String(process.env.CP_RENTALS_PREVIEW ?? '').trim() === '1';

@@ -157,5 +157,24 @@ CREATE TRIGGER IF NOT EXISTS drawings_append_only BEFORE UPDATE ON drawings
   BEGIN SELECT RAISE(ABORT, 'Drawing revisions are append-only — issue a new revision'); END;
 CREATE TRIGGER IF NOT EXISTS drawings_no_delete BEFORE DELETE ON drawings BEGIN SELECT RAISE(ABORT, 'Drawing revisions are kept'); END;
 
+-- Rentals (module 63): properties, units, listings, leads, applications, leases, the rent ledger,
+-- maintenance requests, invites for residents and owners.
+CREATE TABLE IF NOT EXISTS rental_properties (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('single_family','multifamily')), json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rental_units (id TEXT PRIMARY KEY, property_id TEXT NOT NULL, label TEXT NOT NULL, json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('vacant','occupied','notice','offline')), status_since TEXT NOT NULL, UNIQUE (property_id, label));
+CREATE TABLE IF NOT EXISTS rental_members (property_id TEXT NOT NULL, account_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('owner','resident')), lease_id TEXT, since TEXT NOT NULL, PRIMARY KEY (property_id, account_id, role));
+CREATE TABLE IF NOT EXISTS rental_invites (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, property_id TEXT NOT NULL, lease_id TEXT, email TEXT NOT NULL, role TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, accepted_at TEXT);
+CREATE TABLE IF NOT EXISTS rental_listings (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL, property_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('open','closed')), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rental_leads (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rental_applications (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('submitted','screening','approved','denied','withdrawn')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS leases (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL, property_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active','ended')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+-- The rent ledger is append-only: a mistake is fixed with a credit or a reversing entry, never an edit.
+CREATE TABLE IF NOT EXISTS rent_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, lease_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('charge','late_fee','payment','credit','deposit_received','deposit_returned','deposit_claim')),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0), period TEXT, memo TEXT, ref TEXT, at TEXT NOT NULL, by TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS rent_ledger_no_update BEFORE UPDATE ON rent_ledger BEGIN SELECT RAISE(ABORT, 'The rent ledger is append-only — post a credit or a reversing entry'); END;
+CREATE TRIGGER IF NOT EXISTS rent_ledger_no_delete BEFORE DELETE ON rent_ledger BEGIN SELECT RAISE(ABORT, 'The rent ledger is append-only'); END;
+CREATE TABLE IF NOT EXISTS rental_requests (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL, property_id TEXT NOT NULL, json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('new','assigned','completed','confirmed','sent_to_warranty','cancelled')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+
 `;
 

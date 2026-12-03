@@ -18,7 +18,7 @@ import { ledgerFor, lotByProject } from '../spine/store.ts';
 import { conditionsFor, fundingClock, loanLines } from './48-lender-door.ts';
 import { walkProgress } from './52-walk.ts';
 
-// The nine stops of the journey, in the roadmap's fixed order (land and design first, then the
+// The ten stops of the journey, in the roadmap's fixed order (land and design first, then the
 // permit package as its own stage, then the build), read from the event log.
 const STOPS: Array<{ stop: string; reachedBy: string[] }> = [
   { stop: 'Welcome Hub', reachedBy: [] },
@@ -28,6 +28,9 @@ const STOPS: Array<{ stop: string; reachedBy: string[] }> = [
   { stop: 'Smart Path', reachedBy: ['permit.issued'] },
   { stop: 'Build', reachedBy: ['inspection.passed', 'work.verified', 'walk.captured', 'photo.verified'] },
   { stop: 'Your Personal CFO', reachedBy: ['draw.funded'] },
+  // Rentals takes its seat after Smart Path and before Warranty (Miguel, Dec 3 2026).
+  // Positional for now: no project event marks a home becoming a rental yet.
+  { stop: 'Rentals', reachedBy: [] },
   { stop: 'Warranty & Service', reachedBy: ['co.issued'] },
   { stop: 'Home Record', reachedBy: ['warranty.closed', 'warranty.completed'] },
 ];
