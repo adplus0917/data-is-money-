@@ -198,10 +198,13 @@ test('Lending standalone: program-led, all sections, honest reviews, no invented
     'Your Lending AI Agent', 'Lender directory', 'Draw rules on file', 'Your lender here',
     'id="lnApp"', 'The desk', 'data-filter="ground_up"', 'data-type="ground_up"', 'Ground-Up Investment Loans',
     // The Dec 3 merge with Miguel's own landing build: the readiness check,
-    // the channel-off strip under the bar, the waitlist lead form, and the
-    // not-a-lender footer — his landing's strongest pieces, on our hub.
+    // the channel note card in the hero (Dec 3, ~1:26 AM: Miguel's target
+    // screenshot of the approved layout — the note sits in the hero as a
+    // "Please note:" card; the old yellow strip under the bar is gone), the
+    // waitlist lead form, and the not-a-lender footer — his landing's
+    // strongest pieces, on our hub.
     'id="readiness"', 'Readiness check', 'data-rd="lot"', 'data-rd="permit"', 'id="rdOut"', 'nothing is scored, and it is not a loan decision',
-    'no lender products are listed and applications are closed',
+    'ld-notecard', 'Please note:', 'ld-fqcard',
     'id="waitlist"', 'id="wlForm"', 'Get on the list', 'ln-foot', 'It is not a lender, does not make loans', 'never holds or moves funds']) {
     assert.ok(html.includes(needle), `Lending standalone is missing: ${needle}`);
   }

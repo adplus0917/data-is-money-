@@ -79,7 +79,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
    No more blank white page. */
 .auth{display:grid;grid-template-columns:minmax(350px,470px) 1fr;min-height:100vh}
 .auth-form{padding:6vh max(3vw,24px);display:flex;flex-direction:column;justify-content:center}
-.auth-brand{font:700 13px system-ui,sans-serif;letter-spacing:.18em;color:var(--blue);margin:0 0 6px}.auth-logo{width:92px;height:92px;border-radius:50%;display:block;margin:0 0 10px}.shell-logo{width:40px;height:40px;border-radius:50%;vertical-align:-11px;margin-right:9px}
+.auth-brand{font:700 13px system-ui,sans-serif;letter-spacing:.18em;color:var(--blue);margin:0 0 6px}.auth-key{color:var(--blue)}.auth-tagline{font-size:clamp(30px,3.6vw,40px);font-weight:700;line-height:1.15;margin:0 0 10px;color:var(--ink)}.auth-logo{width:92px;height:92px;border-radius:50%;display:block;margin:0 0 10px}.shell-logo{width:40px;height:40px;border-radius:50%;vertical-align:-11px;margin-right:9px}
 .auth-form h1{font-size:clamp(30px,3.6vw,40px)}
 .auth-form label{margin-top:12px}
 .doors{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0 6px}
@@ -157,11 +157,12 @@ const isBRole = (r) => ['builder_owner', 'builder_staff', 'platform_admin'].incl
 let authDoor = 'signin', authMsg = '', issuedKey = '', recoverToken = '';
 let regKind = 'builder';
 function authShell(inner) {
-  return `<a class="home corner" href="/">BuildToKey</a><div class="auth">
+  return `<div class="auth">
   <div class="auth-form">
-    <a href="/" aria-label="BuildToKey — back to the homepage"><img class="auth-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey emblem"></a>
+    <a href="/" aria-label="BuildToKey — back to the homepage"><img class="auth-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey — the Brain at the center, the hubs around it, standing on the key"></a>
     <p class="auth-brand">BUILDTOKEY</p>
-    <h1>BuildToKey</h1>
+    <h1>BuildTo<span class="auth-key">Key</span></h1>
+    <p class="auth-tagline">One transparency platform.</p>
     <p class="cap">From land to keys — your projects, prices and records in one place.</p>
     ${inner}
   </div>
@@ -183,8 +184,12 @@ function doorTabs(active) {
 // 2026): a first-time visitor sees Homeowner / Builder / Lender right
 // here — not only on the front page and inside the Welcome Hub. Each
 // door wires to the flow that already exists: Homeowner and Builder open
-// the New customer register with that role picked; Lender opens the
-// lender sign-in (programs, key sign-in, recovery).
+// the New customer register with that role picked; Lender goes straight
+// to the public Lending Hub front at /lending (Miguel's Dec 3 2026
+// screenshot ruling: the hub's front page is the lender door — sign-in is
+// offered on it, never a wall in front of it). The in-app lender sign-in
+// (programs, key sign-in, recovery) stays for registered lenders via the
+// "Lender sign in & loan programs" link on the sign-in form.
 function roleDoors() {
   return `<p class="cap" style="margin:16px 0 0">I am a…</p><div class="doors doors3" role="group" aria-label="Homeowner, builder or lender">
     <button type="button" data-roledoor="household" aria-pressed="${authDoor === 'register' && regKind === 'household'}">Homeowner</button>
@@ -288,7 +293,7 @@ function authView() {
   return loginView();
 }
 function lenderLoginView() {
-  return `<a class="home corner" href="/">BuildToKey</a><div class="login" style="max-width:640px"><div class="brandband"><h1>Lending Hub</h1><p class="cap" style="margin:0">BuildToKey for lenders — draws released against verified work, with the evidence attached.</p></div>
+  return `<div class="login" style="max-width:640px"><div class="brandband"><h1>Lending Hub</h1><p class="cap" style="margin:0">BuildToKey for lenders — draws released against verified work, with the evidence attached.</p></div>
   <form id="pwLoginForm"><label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username">
   <label for="li-pass">Password</label><input id="li-pass" type="password" autocomplete="current-password">
   <p class="err">${esc(S.authMsg || '')}</p><button class="pri" type="submit">Sign in</button></form>
@@ -300,7 +305,7 @@ function lenderLoginView() {
   <div class="prog" id="progSlot">${programsHtml()}</div>`;
 }
 function lenderRegisterView() {
-  return `<a class="home corner" href="/">BuildToKey</a><div class="login" style="max-width:640px"><div class="brandband"><h1>Register as a lender</h1><p class="cap" style="margin:0">Create your lending company’s account. Your account key is shown once, at the end — store it.</p></div>
+  return `<div class="login" style="max-width:640px"><div class="brandband"><h1>Register as a lender</h1><p class="cap" style="margin:0">Create your lending company’s account. Your account key is shown once, at the end — store it.</p></div>
   <form id="lenderRegForm"><label for="lr-company">Lending company (legal name)</label><input id="lr-company" autocomplete="organization">
   <label for="lr-name">Your name</label><input id="lr-name" autocomplete="name">
   <label for="lr-email">Work email — your recovery address</label><input id="lr-email" type="email" autocomplete="email">
@@ -312,7 +317,7 @@ function lenderRegisterView() {
   <p class="cap" style="margin-top:12px">Registering creates your platform account only. Inside the Lending Hub you complete your lender profile — licenses by state, capital type, servicing. The lending channel itself opens only after counsel review and a pilot approval.</p></div>`;
 }
 function recoverView() {
-  const head = `<a class="home corner" href="/">BuildToKey</a><div class="login"><div class="brandband"><h1>Forgot your login?</h1><p class="cap" style="margin:0">Your login is your account key. Prove the email or phone on file and we issue a new key — the old one switches off.</p></div>`;
+  const head = `<div class="login"><div class="brandband"><h1>Forgot your login?</h1><p class="cap" style="margin:0">Your login is your account key. Prove the email or phone on file and we issue a new key — the old one switches off.</p></div>`;
   if (S.recoverStage === 'code') return `${head}
   <form id="recoverCodeForm"><label for="rc-code">6-digit code sent by ${S.recoverChannel === 'sms' ? 'text message' : 'email'}</label><input id="rc-code" inputmode="numeric" autocomplete="one-time-code">
   <p class="err">${esc(S.authMsg || '')}</p><button class="pri" type="submit">Verify &amp; issue my new key</button></form>
@@ -325,14 +330,14 @@ function recoverView() {
   <div class="authlinks"><button type="button" data-auth="login">Back to sign in</button><button type="button" data-auth="lender">Lender sign in</button></div></div>`;
 }
 function keyView() {
-  return `<a class="home corner" href="/">BuildToKey</a><div class="login"><div class="brandband"><h1>Your account key</h1><p class="cap" style="margin:0">Shown once — store it somewhere safe. It is the only way in.</p></div>
+  return `<div class="login"><div class="brandband"><h1>Your account key</h1><p class="cap" style="margin:0">Shown once — store it somewhere safe. It is the only way in.</p></div>
   <div class="stamp">${esc(S.newKey || '')}</div>
   <p class="cap">Lost it later? “Forgot your login?” issues a new one from the email or phone on file — and switches the old one off.</p>
   <p class="row"><button class="pri" type="button" id="useKeyBtn">Sign in with this key</button></p></div>`;
 }
 function consentView(info) {
   const owner = S.me?.role === 'builder_owner';
-  return `<a class="home corner" href="/">BuildToKey</a><div class="login"><h1>Before you start</h1>
+  return `<div class="login"><h1>Before you start</h1>
   <p>To use the platform you accept the platform terms (version ${esc(info.version)}). Your working files are yours to delete; the platform keeps its permanent record of approved prices, permits and the Home Record.</p>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="c1" style="width:22px;min-height:22px"> I accept the platform terms</label>
   ${owner ? `<label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:8px"><input type="checkbox" id="c2" style="width:22px;min-height:22px"> Let the Brain learn from our jobs (anonymized, never our names, prices or customers)</label>` : ''}
@@ -1433,7 +1438,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (b.id === 'logout') { try { await api('POST', '/auth/logout', {}); } catch {} key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); } catch {} location.reload(); return; }
     if (b.dataset.roledoor) {
-      if (b.dataset.roledoor === 'lender') { S.authView = 'lender'; S.authMsg = ''; return showAuth(); }
+      if (b.dataset.roledoor === 'lender') { location.href = '/lending'; return; }
       regKind = b.dataset.roledoor; authDoor = 'register'; authMsg = ''; $('root').innerHTML = loginView(); return;
     }
     if (b.dataset.door) { authDoor = b.dataset.door; authMsg = ''; $('root').innerHTML = loginView(); return; }
