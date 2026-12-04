@@ -11,7 +11,7 @@
 //      in the city's portal and records the reference here.
 
 import { all, one, run } from '../core/db.ts';
-import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, now, requireFields } from '../core/http.ts';
+import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newId, now, requireFields } from '../core/http.ts';
 import { appendHomeEvent, assertTenantHasBlob, homeForProject, loadProject, observe, tenantSettings } from '../core/repo.ts';
 import { modelForProject } from './04-cad.ts';
 import { permitRoute, sealStatus } from './29-vendors.ts';
@@ -102,6 +102,82 @@ const deskRows = (c: any) => {
   // Homeowner: the packages on projects whose Home Record belongs to them.
   return all(c.db, 'SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at FROM permit_packages pp JOIN home_records hr ON hr.project_id = pp.project_id WHERE hr.owner_account_id = ? ORDER BY pp.updated_at DESC LIMIT 500', c.auth.accountId);
 };
+
+// ---------- Permitting agent read + answers (AGENT TOOLS — PERMITTING, Dec 4, 2026) ----------
+// The agent's one read over this desk: the caller's packages, each through
+// permitPackageView (checklist progress + source, missing documents, the
+// seal gate, open city comments, the 15/30/45 stall watch), plus the
+// jurisdiction checklists with their sources — the same rows the desk and
+// the public lookup serve. Nothing is estimated and no figure is invented:
+// a jurisdiction with no loaded checklist gets the generic starting list,
+// labeled generic.
+export function permitChecklists(db: any) {
+  return all(db, 'SELECT municipality_id, json, source, source_as_of, verified_at FROM municipal_permit_checklists ORDER BY municipality_id')
+    .map((r) => ({ municipalityId: r.municipality_id, ...JSON.parse(r.json), source: r.source, sourceAsOf: r.source_as_of, verified: !!r.verified_at, portalConnected: portals.has(r.municipality_id) }));
+}
+
+export function permitDeskRead(db: any, auth: any): { packages: any[]; checklists: any[] } {
+  let rows: any[];
+  if (auth.isAdmin) rows = all(db, 'SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at, t.name AS builder_name FROM permit_packages pp LEFT JOIN tenants t ON t.id = pp.tenant_id ORDER BY pp.updated_at DESC LIMIT 500');
+  else if (BUILDER_ROLES.includes(auth.role)) rows = all(db, 'SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at FROM permit_packages pp WHERE pp.tenant_id = ? ORDER BY pp.updated_at DESC LIMIT 500', auth.tenantId);
+  else if (auth.role === 'engineer') rows = all(db, "SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at FROM permit_packages pp WHERE json_extract(pp.json, '$.engineerAccountId') = ? ORDER BY pp.updated_at DESC LIMIT 500", auth.accountId);
+  else rows = all(db, 'SELECT pp.project_id, pp.tenant_id, pp.json, pp.updated_at FROM permit_packages pp JOIN home_records hr ON hr.project_id = pp.project_id WHERE hr.owner_account_id = ? ORDER BY pp.updated_at DESC LIMIT 500', auth.accountId);
+  return {
+    packages: rows.map((r) => { const v = permitPackageView(db, r, JSON.parse(r.json)); return r.builder_name ? { ...v, builder: r.builder_name } : v; }),
+    checklists: permitChecklists(db),
+  };
+}
+
+export const humanDoc = (d: string) => String(d).replace(/_/g, ' ');
+
+export function findPermitChecklist(db: any, text: string) {
+  const t = ` ${String(text).toLowerCase()} `;
+  const lists = permitChecklists(db);
+  return lists.find((cl: any) => cl.municipalityId.toLowerCase().split(/[^a-z]+/).filter((w: string) => w.length >= 4 && !['city', 'county', 'town', 'village'].includes(w)).some((w: string) => t.includes(w))) ?? null;
+}
+
+export function permitJurisdictionAnswer(db: any, text: string): string {
+  const cl = findPermitChecklist(db, text);
+  if (cl) {
+    const docs = (cl.documents as string[]).map(humanDoc).join(', ');
+    return `For ${cl.municipalityId}, the permit package requires: ${docs}. That checklist is platform data with a source — ${cl.source} (as of ${cl.sourceAsOf})${cl.verified ? ', verified by a person' : ', NOT yet verified by a person — it says so rather than guessing'}${cl.portal ? `; the city portal on record is ${cl.portal.name ?? cl.portal.url}` : ''}${cl.portalConnected ? ', and a portal connection is live for this city' : ', and no portal connection is claimed for this city — the builder files in the city portal and records the reference here'}.`;
+  }
+  const lists = permitChecklists(db);
+  const names = lists.map((x: any) => x.municipalityId).join(', ');
+  return `No jurisdiction checklist loaded here matches that place yet, so I will not invent its requirements. The platform's generic starting checklist — the list a package assembles from until the jurisdiction's own list is loaded with its source — is: ${DEFAULT_DOCS.map(humanDoc).join(', ')} (the structural wind design is the sealed document).${lists.length ? ` Jurisdiction checklists loaded so far: ${names} — name one of those and I will read its real list.` : ' No jurisdiction checklists are loaded yet.'}`;
+}
+
+export function permitDeskAnswer(read: ReturnType<typeof permitDeskRead>): string {
+  if (!read.packages.length) {
+    return `Permitting desk — no permit packages on your record yet. ${read.checklists.length ? `Jurisdiction checklists loaded: ${read.checklists.map((x: any) => x.municipalityId).join(', ')} — ask me what one of them requires.` : 'No jurisdiction checklists are loaded yet — ask me what a city requires and I will show the generic starting checklist, labeled as generic.'} When a project is approved, its package assembles here from the jurisdiction's own checklist, and I name exactly what it still needs.`;
+  }
+  const parts = [`Permitting desk — ${read.packages.length} package${read.packages.length === 1 ? '' : 's'} on your record.`];
+  for (const p of read.packages) {
+    const missing = p.documents.missing.map(humanDoc);
+    parts.push(`${p.municipalityId} package (${p.status.replace(/_/g, ' ')}): ${p.documents.attached} of ${p.documents.required} documents attached${missing.length ? ` — missing: ${missing.join(', ')}` : ', nothing missing'}; seals ${p.seals.sealed} of ${p.seals.required}${p.seals.missing.length ? ` — seals missing: ${p.seals.missing.join(', ')}` : ''}${p.engineerAssigned ? '' : '; no engineer of record assigned yet'}${p.openComments ? `; ${p.openComments} open city comment${p.openComments === 1 ? '' : 's'}` : ''}${p.stall ? `; ${p.daysInStatus} day${p.daysInStatus === 1 ? '' : 's'} in this status${p.stall.state !== 'ok' ? ` — stall watch: ${p.stall.state}` : ''}` : ''}${p.permitNumber ? `; permit ${p.permitNumber}` : ''}.`);
+  }
+  parts.push('Ask me to post a message on a package ("post a message: …") and I will propose it first; it lands on the permit record only when you confirm.');
+  return parts.join(' ');
+}
+
+export function permitBrainAnswer(db: any, text: string): string {
+  return `I'm the Permitting agent, and the desk I read is real: module 09's permit packages — each assembled from its jurisdiction's own checklist, with the documents attached and missing, the engineer seal gate, open city comments and the 15/30/45-day stall watch. ${permitJurisdictionAnswer(db, text)} For what is missing on YOUR package: this chat is signed out, so it cannot see your packages — and I will not invent missing items I cannot see. Sign in and ask me here: signed in, I read your real packages and name exactly which documents and seals are missing, and a message I draft for the permit record is proposed first and posts only when you confirm it.`;
+}
+
+export function parsePermitMessage(text: string): { message: string } | null {
+  const t = String(text);
+  if (!/\b(message|note)\b/i.test(t)) return null;
+  const m = t.match(/\b(?:message|note)\b\s*(?:to the team|for the team|on the record)?\s*[:\-—]\s*(.+)$/is) || t.match(/\bpost (?:a )?(?:message|note)\b\s+(?:saying\s+)?(.+)$/is);
+  return { message: m ? m[1].trim().slice(0, 4000) : '' };
+}
+
+export function resolvePermitPackage(read: ReturnType<typeof permitDeskRead>, projectId: string | null, text: string): any | null {
+  if (projectId) return read.packages.find((p) => p.projectId === projectId) ?? null;
+  const t = ` ${String(text).toLowerCase()} `;
+  const named = read.packages.filter((p) => p.municipalityId.toLowerCase().split(/[^a-z]+/).filter((w: string) => w.length >= 4).some((w: string) => t.includes(w)));
+  if (named.length === 1) return named[0];
+  return read.packages.length === 1 ? read.packages[0] : null;
+}
 
 export function mount(app: App) {
   app.post('/projects/:id/permit-package', BUILDER_ROLES, (c) => {
@@ -318,8 +394,7 @@ export function mount(app: App) {
   // progress + source, the seal gate, the chosen route, open city comments
   // and the 15/30/45 stall watch. Jurisdiction checklists ride along so the
   // admin sees checklist state (and its source) beside the queue.
-  const checklistView = (db: any) => all(db, 'SELECT municipality_id, json, source, source_as_of, verified_at FROM municipal_permit_checklists ORDER BY municipality_id')
-    .map((r) => ({ municipalityId: r.municipality_id, ...JSON.parse(r.json), source: r.source, sourceAsOf: r.source_as_of, verified: !!r.verified_at, portalConnected: portals.has(r.municipality_id) }));
+  const checklistView = (db: any) => permitChecklists(db);
 
   // The signed-out half of the Smart Path working panel: the jurisdiction
   // checklist lookup. Every list carries its source and its verified state —
@@ -367,4 +442,46 @@ export function mount(app: App) {
   app.post('/projects/:id/permit-messages', 'any', (c) => postPermitMessage(c, c.params[0], threadAccess(c, c.params[0])));
   app.get('/admin/permitting/projects/:id/messages', 'admin', (c) => ({ projectId: c.params[0], messages: readPermitThread(c.db, c.params[0]) }));
   app.post('/admin/permitting/projects/:id/messages', 'admin', (c) => { need(one(c.db, 'SELECT 1 FROM projects WHERE id = ?', c.params[0]), 'Project'); return postPermitMessage(c, c.params[0], 'admin'); });
+
+  // ---------- Permitting agent (AGENT TOOLS — PERMITTING, Dec 4, 2026) ----------
+  // The signed-in Permitting chat runs over the SAME desk this module
+  // serves: permitDeskRead (the caller's packages through permitPackageView
+  // + the jurisdiction checklists with their sources). A message for the
+  // permit record is propose -> confirm only: the command stores a PENDING
+  // proposal and posts NOTHING; only the confirm route posts it, through
+  // postPermitMessage — the one thread path the desk itself uses; second
+  // confirm 409.
+  app.post('/permitting/agent/command', 'any', (c) => {
+    const text = String(c.body?.text ?? c.body?.question ?? '').slice(0, 500);
+    if (!text.trim()) throw bad('Say what you need from the Permitting desk');
+    const read = permitDeskRead(c.db, c.auth);
+    const msg = parsePermitMessage(text);
+    if (msg) {
+      if (!msg.message) return { reply: 'What should the message say? Give me the words after "post a message:" and I will propose it for your confirmation. Nothing has been posted.', needsConfirmation: false, desk: read };
+      const pkg = resolvePermitPackage(read, c.body?.projectId ? String(c.body.projectId) : null, text);
+      if (!pkg) return { reply: read.packages.length > 1 ? `Which package should this message land on? Your desk holds ${read.packages.length} packages — name the jurisdiction (or open the package) and I will propose it for that one. Nothing has been posted.` : 'There is no permit package on your record to post this on yet. Nothing has been posted.', needsConfirmation: false, desk: read };
+      threadAccess(c, pkg.projectId);
+      const id = newId('prop');
+      run(c.db, 'INSERT INTO agent_proposals (id, tenant_id, account_id, project_id, json, status, created_at) VALUES (?,?,?,?,?,?,?)', id, c.auth.tenantId ?? '', c.auth.accountId, pkg.projectId, JSON.stringify({ kind: 'permit_thread_message', projectId: pkg.projectId, message: msg.message }), 'pending', now());
+      return { reply: `Proposed only — nothing has been posted: a message on the ${pkg.municipalityId} permit record (${pkg.status.replace(/_/g, ' ')}) saying: "${msg.message}". Confirm and it posts to the permit thread through the same path the desk uses — the team and the homeowner on the record see it there.`, proposalId: id, needsConfirmation: true, sent: false, desk: read };
+    }
+    if (/\b(require|checklist|jurisdiction|city|municipal)/i.test(text)) {
+      const named = findPermitChecklist(c.db, text);
+      const base = permitDeskAnswer(read);
+      return { reply: named ? `${permitJurisdictionAnswer(c.db, text)} ${base}` : `${base} ${permitJurisdictionAnswer(c.db, text)}`, needsConfirmation: false, desk: read };
+    }
+    return { reply: permitDeskAnswer(read), needsConfirmation: false, desk: read };
+  });
+
+  app.post('/permitting/agent/proposals/:id/confirm', 'any', (c) => {
+    const row = need(one(c.db, 'SELECT * FROM agent_proposals WHERE id = ?', c.params[0]), 'Proposal');
+    if ((row.tenant_id ?? '') !== (c.auth.tenantId ?? '') || row.account_id !== c.auth.accountId) throw new HttpError(404, 'Proposal not found');
+    const d = JSON.parse(row.json);
+    if (d.kind !== 'permit_thread_message') throw bad('That proposal is not a Permitting message');
+    if (row.status !== 'pending') throw new HttpError(409, 'That proposal is already settled — no double post');
+    const role = threadAccess(c, d.projectId);
+    const posted = postPermitMessage({ ...c, body: { text: d.message } }, d.projectId, role);
+    run(c.db, "UPDATE agent_proposals SET status = 'confirmed' WHERE id = ?", row.id);
+    return { confirmed: true, projectId: d.projectId, messages: posted.messages, next: `Posted on the permit record — the message is on the thread now, and the home record carries it too.` };
+  });
 }
