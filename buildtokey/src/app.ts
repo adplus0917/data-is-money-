@@ -35,6 +35,7 @@ import * as m26 from './modules/26-purchasing.ts';
 import * as m27 from './modules/27-accounting.ts';
 import * as m28 from './modules/28-site.ts';
 import { SITE_IMAGES } from './site-images.ts';
+import { WALK_IMAGES } from './site-walk-images.ts';
 import { HERO_MP4_B64, HERO_POSTER_JPG_B64 } from './site-video.ts';
 import * as m29 from './modules/29-vendors.ts';
 import * as m30 from './modules/30-energy.ts';
@@ -205,6 +206,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
         if (!buf && isVideo && name === 'hero.mp4') buf = Buffer.from(HERO_MP4_B64, 'base64');
         if (!buf && name === 'hero-poster.jpg') buf = Buffer.from(HERO_POSTER_JPG_B64, 'base64');
         if (!buf && SITE_IMAGES[name]) buf = Buffer.from(SITE_IMAGES[name], 'base64');
+        if (!buf && WALK_IMAGES[name]) buf = Buffer.from(WALK_IMAGES[name], 'base64');
         if (buf) {
           if (isVideo) {
             // Range support so browsers can stream/seek the hero.
