@@ -22,8 +22,9 @@
 // the subs' own numbers and the builder decides; agents never award or approve anything.
 
 import { all, one, run, tx } from '../core/db.ts';
-import { App, HttpError, bad, forbidden, need, newId, now, requireFields } from '../core/http.ts';
+import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newId, now, requireFields } from '../core/http.ts';
 import { assertTenantHasBlob } from '../core/repo.ts';
+import { shiftSchedule } from './11-schedule.ts';
 import { accountsWithRole, requireRole, roleOn } from '../core/members.ts';
 import { emit } from '../core/events.ts';
 import { isLockedProof } from './23-proof.ts';
@@ -414,6 +415,43 @@ export function mount(app: App) {
     return supplierView(x);
   });
 
+  // ---------- Build board agent (AGENT TOOLS — BUILD, Dec 4, 2026) ----------
+  // The signed-in Build chat runs over the SAME records the /build board
+  // itself aggregates (work orders 51, purchase orders 26, bills 27, Brain
+  // stall findings): job search, the four-lane activity counts and the
+  // stall alerts are read live by buildBoardRead — one read, no copy. A
+  // schedule shift is propose -> confirm only: the command stores a
+  // PENDING proposal and moves nothing; only the confirm route calls
+  // module 11's shiftSchedule.
+  app.post('/build/agent/command', 'any', (c) => {
+    if (!c.auth.isAdmin && !(BUILDER_ROLES as string[]).includes(c.auth.role)) throw forbidden();
+    const text = String(c.body?.text ?? c.body?.question ?? '').slice(0, 500);
+    if (!text.trim()) throw bad('Say what you need on the board');
+    const read = buildBoardRead(c.db, c.auth);
+    const shift = parseBuildShift(text);
+    if (shift) {
+      const job = resolveBoardJob(read, c.body?.projectId ? String(c.body.projectId) : null, text);
+      if (!job) return { reply: read.jobs.length > 1 ? `Which job should move? Your board has ${read.jobs.length} jobs — name the job (or open it on the board) and I will propose the shift for that one. Nothing has moved.` : 'There is no job on your board to shift yet — a schedule shift needs a job with a schedule. Nothing has moved.', board: read, needsConfirmation: false };
+      const id = newId('prop');
+      run(c.db, 'INSERT INTO agent_proposals (id, tenant_id, account_id, project_id, json, status, created_at) VALUES (?,?,?,?,?,?,?)', id, c.auth.tenantId, c.auth.accountId, job.id, JSON.stringify({ kind: 'build_schedule_shift', projectId: job.id, workdays: shift.workdays, reason: shift.reason }), 'pending', now());
+      return { reply: `Proposed only — nothing has moved: shift ${job.label}'s schedule by ${shift.workdays} workdays (${shift.reason}). Confirm and module 11 moves the schedule on the record; every hub sees the new dates.`, proposalId: id, needsConfirmation: true, sent: false, board: read };
+    }
+    const q = extractJobSearch(text);
+    return { reply: buildBoardAnswer(read, q), board: read, needsConfirmation: false };
+  });
+
+  app.post('/build/agent/proposals/:id/confirm', 'any', (c) => {
+    if (!c.auth.isAdmin && !(BUILDER_ROLES as string[]).includes(c.auth.role)) throw forbidden();
+    const row = need(one(c.db, 'SELECT * FROM agent_proposals WHERE id = ?', c.params[0]), 'Proposal');
+    if (row.tenant_id !== c.auth.tenantId || row.account_id !== c.auth.accountId) throw new HttpError(404, 'Proposal not found');
+    const d = JSON.parse(row.json);
+    if (d.kind !== 'build_schedule_shift') throw bad('That proposal is not a Build schedule shift');
+    if (row.status !== 'pending') throw new HttpError(409, 'That proposal is already settled — no double shift');
+    const r = shiftSchedule(c, d.projectId, d.workdays, String(d.reason ?? 'Build agent command'));
+    run(c.db, "UPDATE agent_proposals SET status = 'confirmed' WHERE id = ?", row.id);
+    return { confirmed: true, projectId: d.projectId, task: r.taskName, shiftedWorkdays: r.shiftedWorkdays, finishBefore: r.finishBefore, finishAfter: r.finishAfter, next: `Schedule moved: "${r.task}" shifted ${r.shiftedWorkdays} workdays — finish ${r.finishBefore} → ${r.finishAfter}.` };
+  });
+
   // ---------- One read for the Build desk: what is waiting on whom ----------
   app.get('/projects/:id/build-desk', 'any', (c) => {
     const role = requireRole(c.db, c.auth, c.params[0], ['builder']);
@@ -430,4 +468,116 @@ export function mount(app: App) {
       deliveriesLate: n("SELECT COUNT(*) AS n FROM purchase_orders WHERE project_id = ? AND json_extract(json,'$.delivery.lateDays') > 0 AND status IN ('acknowledged','partially_received')", pid),
       purchaseOrdersOpen: n("SELECT COUNT(*) AS n FROM purchase_orders WHERE project_id = ? AND status IN ('sent','acknowledged','partially_received')", pid) };
   });
+}
+
+// ==================== Build board read (AGENT TOOLS — BUILD) ====================
+// The server-side twin of the /build board's own aggregation: the board in
+// 28-site counts work orders, purchase orders and bills into four lanes
+// (Received -> To Do -> Pending Approval -> Complete) and reads the stall
+// watch off the Brain's open findings (job_stalled / job_escalated /
+// job_critical at Miguel's 15/30/45-day ladder). This read counts the SAME
+// tables with the SAME lane rules, so the chat's numbers reconcile with
+// the board's by construction. Counts are always the length of the list
+// they name — nothing is estimated, and a job the caller cannot see is
+// never counted.
+
+export interface BuildBoardJob {
+  id: string; label: string; status: string; parcelId: string | null;
+  counts: { received: number; todo: number; pending: number; complete: number; late: number; cancelled: number };
+  stalls: Array<{ kind: string; quietDays: number | null }>;
+}
+
+const LANE_OF: Record<string, string> = {
+  wo_issued: 'received', wo_accepted: 'todo', wo_scheduled: 'todo', wo_completed: 'complete', wo_cancelled: 'complete',
+  po_draft: 'received', po_sent: 'received', po_acknowledged: 'todo', po_partially_received: 'todo', po_received: 'complete', po_cancelled: 'complete',
+  bill_open: 'pending', bill_approved: 'todo', bill_paid: 'complete',
+};
+
+export function buildBoardRead(db: any, auth: any): { jobs: BuildBoardJob[]; totals: BuildBoardJob['counts'] & { jobs: number }; stalls: { stalled: number; escalated: number; critical: number } } {
+  const t = today();
+  const rows = auth.isAdmin
+    ? all(db, 'SELECT id, status, json FROM projects ORDER BY updated_at DESC LIMIT 200')
+    : all(db, 'SELECT id, status, json FROM projects WHERE tenant_id = ? ORDER BY updated_at DESC LIMIT 200', auth.tenantId);
+  const findings = all(db, "SELECT kind, subject, detail_json FROM agent_findings WHERE status = 'open' AND kind IN ('job_stalled','job_escalated','job_critical')");
+  const stallsByJob = new Map<string, Array<{ kind: string; quietDays: number | null }>>();
+  for (const f of findings) {
+    let quiet: number | null = null;
+    try { const d = JSON.parse(f.detail_json); if (Number.isFinite(d?.quietDays)) quiet = d.quietDays; } catch { /* detail stays null */ }
+    const list = stallsByJob.get(f.subject) ?? []; list.push({ kind: f.kind, quietDays: quiet }); stallsByJob.set(f.subject, list);
+  }
+  const jobs: BuildBoardJob[] = rows.map((r: any) => {
+    const p = JSON.parse(r.json);
+    const counts = { received: 0, todo: 0, pending: 0, complete: 0, late: 0, cancelled: 0 };
+    const bump = (lane: string | undefined, due: string | null, cancelled = false) => {
+      if (!lane) return;
+      (counts as any)[lane]++;
+      if (cancelled) counts.cancelled++;
+      if (lane === 'todo' && due && due < t) counts.late++;
+    };
+    for (const w of all(db, 'SELECT status, json FROM work_orders WHERE project_id = ?', r.id)) {
+      const d = JSON.parse(w.json); bump(LANE_OF[`wo_${w.status}`], d.dueDate ?? d.scheduledFor ?? null, w.status === 'cancelled');
+    }
+    for (const po of all(db, 'SELECT status, json FROM purchase_orders WHERE project_id = ?', r.id)) {
+      const d = JSON.parse(po.json); bump(LANE_OF[`po_${po.status}`], d.line?.neededBy ?? d.neededBy ?? null, po.status === 'cancelled');
+    }
+    for (const b of all(db, 'SELECT status, json FROM bills WHERE project_id = ?', r.id)) {
+      const d = JSON.parse(b.json); bump(LANE_OF[`bill_${b.status}`], d.dueDate ?? null, false);
+    }
+    return { id: r.id, label: p.intake?.contact?.name || `Job ${String(r.id).slice(-6)}`, status: r.status, parcelId: p.parcelId ?? null, counts, stalls: stallsByJob.get(r.id) ?? [] };
+  });
+  const totals = { received: 0, todo: 0, pending: 0, complete: 0, late: 0, cancelled: 0, jobs: jobs.length };
+  const stalls = { stalled: 0, escalated: 0, critical: 0 };
+  for (const j of jobs) {
+    for (const k of ['received', 'todo', 'pending', 'complete', 'late', 'cancelled'] as const) totals[k] += j.counts[k];
+    for (const s of j.stalls) { if (s.kind === 'job_stalled') stalls.stalled++; else if (s.kind === 'job_escalated') stalls.escalated++; else if (s.kind === 'job_critical') stalls.critical++; }
+  }
+  return { jobs, totals, stalls };
+}
+
+const laneLine = (c: BuildBoardJob['counts']) => `${c.received} received, ${c.todo} to do, ${c.pending} pending approval, ${c.complete} complete${c.late ? `, ${c.late} late` : ''}${c.cancelled ? `, ${c.cancelled} cancelled` : ''}`;
+
+export function buildBoardAnswer(read: ReturnType<typeof buildBoardRead>, search?: string | null): string {
+  const t = read.totals;
+  const parts = [`Build board — ${t.jobs} job${t.jobs === 1 ? '' : 's'} on your record. Current activity across all jobs: ${laneLine(t)}.`];
+  const stalledJobs = read.jobs.filter((j) => j.stalls.length);
+  if (stalledJobs.length) {
+    parts.push(`Stall watch (15/30/45 days): ${read.stalls.stalled} stalled, ${read.stalls.escalated} escalated, ${read.stalls.critical} critical. Stalled jobs: ${stalledJobs.map((j) => `${j.label} (${j.stalls.map((s) => `${s.kind.replace('job_', '')}${s.quietDays != null ? `, quiet ${s.quietDays} days` : ''}`).join('; ')})`).join(' · ')}.`);
+  } else parts.push('Stall watch (15/30/45 days): no jobs are stalled — no open stall findings on your record.');
+  if (search) {
+    const q = search.toLowerCase();
+    const hits = read.jobs.filter((j) => `${j.label} ${j.id} ${j.parcelId ?? ''} ${j.status}`.toLowerCase().includes(q));
+    parts.push(hits.length ? `Jobs matching "${search}": ${hits.map((j) => `${j.label} — ${j.status}${j.parcelId ? `, parcel ${j.parcelId}` : ''}: ${laneLine(j.counts)}`).join(' · ')}.` : `No job on your board matches "${search}" — I searched the jobs on your record and found none, so here is the whole board instead.`);
+  }
+  parts.push('Ask me to shift a schedule ("shift the schedule by 5 workdays — rain") and I will propose it first; nothing moves until you confirm.');
+  return parts.join(' ');
+}
+
+export function extractJobSearch(text: string): string | null {
+  const m = String(text).match(/\b(?:search|find|look up|show me|open)\s+(?:for\s+|the\s+job\s+|job\s+)?(.{2,60})$/i);
+  if (!m) return null;
+  const q = m[1].replace(/[?.\s]+$/, '').trim();
+  if (!q || /^(jobs|the board|stall|activity|counts)/i.test(q)) return null;
+  return q;
+}
+
+export function parseBuildShift(text: string): { workdays: number; reason: string } | null {
+  const t = String(text).toLowerCase();
+  const num: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+  let m = t.match(/\b(?:shift|move|push|delay)\b[^.]*?\b(\d+|a|an|one|two|three|four|five)\s+(workdays?|days?|weeks?)\b/);
+  let numWord: string | undefined, unit: string | undefined;
+  if (m) { numWord = m[1]; unit = m[2]; }
+  else { const m2 = t.match(/\b(behind|ahead)\b[^.]*?\b(\d+|a|an|one|two|three|four|five)\s+(workdays?|days?|weeks?)\b/); if (m2) { numWord = m2[2]; unit = m2[3]; } }
+  if (!numWord || !unit) return null;
+  const n = Number(numWord) || num[numWord] || 1;
+  const days = /week/.test(unit) ? n * 5 : n;
+  const backwards = /\bbehind\b|\bdelay/.test(t) || !/\bahead\b|\bearlier\b/.test(t);
+  return { workdays: backwards ? days : -days, reason: String(text).slice(0, 200) };
+}
+
+export function resolveBoardJob(read: ReturnType<typeof buildBoardRead>, projectId: string | null, text: string): BuildBoardJob | null {
+  if (projectId) return read.jobs.find((j) => j.id === projectId) ?? null;
+  const t = String(text).toLowerCase();
+  const named = read.jobs.filter((j) => t.includes(j.label.toLowerCase()) || (j.parcelId && t.includes(String(j.parcelId).toLowerCase())));
+  if (named.length === 1) return named[0];
+  return read.jobs.length === 1 ? read.jobs[0] : null;
 }
