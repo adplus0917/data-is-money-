@@ -134,7 +134,7 @@ test('rebrand: every served BuildToKey surface is free of Coastal Pointe / CPH P
     }
     const home = await (await fetch(a.origin + '/')).text();
     assert.ok(home.includes('/assets/buildtokey-logo.jpg'), 'front page carries the official emblem');
-    assert.ok(home.includes('hero-emblem'), 'front page hero is the living circle emblem');
+    assert.ok(home.includes('id="pcForm"') && home.includes('Check your land — free'), 'front page hero is the one door — the land check (hybrid front page, Miguel, Dec 4 2026)');
     assert.ok(home.includes('It starts with the land.'), 'front page leads with the land');
     assert.ok(home.includes('BuildToKey'), 'front page carries the BuildToKey wordmark');
     const studio = await (await fetch(a.origin + '/studio')).text();

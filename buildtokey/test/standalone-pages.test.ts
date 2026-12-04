@@ -125,9 +125,11 @@ test('CFO tab lands on the standalone: nav points at /cfo and /accounting 301-re
   const s = await bootPublic(t);
   const home = await s.page('/');
   assert.equal(home.status, 200);
-  assert.ok(home.html.includes('href="/cfo"'), 'the header tab / tiles point at the CFO standalone');
+  assert.ok(home.html.includes('href="/cfo"'), 'the home journey / tiles point at the CFO standalone');
   assert.ok(!home.html.includes('href="/accounting"'), 'no surface still links the retired accounting page');
-  assert.ok(home.html.includes('{name:"CFO · Accounting",href:"/cfo"}'), 'the Brain emblem hub opens the CFO standalone');
+  const platform = await s.page('/platform');
+  assert.equal(platform.status, 200);
+  assert.ok(platform.html.includes('<strong>Your Personal CFO</strong>') && platform.html.includes('href="/cfo"'), 'the Platform page tile opens the CFO standalone (hybrid front page, Dec 4 2026)');
   const res = await fetch(s.origin + '/accounting', { redirect: 'manual' });
   assert.equal(res.status, 301, 'the old address permanently redirects');
   assert.equal(res.headers.get('location'), '/cfo');
@@ -175,9 +177,11 @@ test('Warranty tab lands on the standalone: nav points at /warranty-service and 
   const s = await bootPublic(t);
   const home = await s.page('/');
   assert.equal(home.status, 200);
-  assert.ok(home.html.includes('href="/warranty-service"'), 'the header tab / tiles point at the Warranty standalone');
+  assert.ok(home.html.includes('href="/warranty-service"'), 'the home journey / tiles point at the Warranty standalone');
   assert.ok(!home.html.includes('href="/warranty"'), 'no surface still links the retired warranty page');
-  assert.ok(home.html.includes('{name:"Warranty",href:"/warranty-service"}'), 'the Brain emblem hub opens the Warranty standalone');
+  const platform = await s.page('/platform');
+  assert.equal(platform.status, 200);
+  assert.ok(platform.html.includes('<strong>Warranty &amp; Service</strong>') && platform.html.includes('href="/warranty-service"'), 'the Platform page tile opens the Warranty standalone (hybrid front page, Dec 4 2026)');
   const res = await fetch(s.origin + '/warranty', { redirect: 'manual' });
   assert.equal(res.status, 301, 'the old address permanently redirects');
   assert.equal(res.headers.get('location'), '/warranty-service');
@@ -272,8 +276,13 @@ test('Welcome Hub tab lands on the standalone: nav, tile and Brain hub point at 
   const s = await bootPublic(t);
   const home = await s.page('/');
   assert.equal(home.status, 200);
-  assert.ok(home.html.includes('href="/welcome"'), 'the header tab / tiles point at the Welcome Hub standalone');
-  assert.ok(home.html.includes('{name:"Welcome Hub",href:"/welcome"}'), 'the Brain emblem hub opens the Welcome Hub standalone');
+  // Hybrid front page (Dec 4 2026): Welcome is no longer a public hub
+  // card on the home page — it is the signed-in dashboard. The tile that
+  // points at the standalone now lives on the Platform page.
+  const platform = await s.page('/platform');
+  assert.equal(platform.status, 200);
+  assert.ok(platform.html.includes('href="/welcome"'), 'the Platform page tile points at the Welcome Hub standalone');
+  assert.ok(platform.html.includes('tab-welcome-umbrella.jpg'), 'the Platform page carries the Welcome Hub umbrella tile');
   const landed = await s.page('/welcome');
   assert.equal(landed.status, 200);
   assert.ok(landed.html.includes('id="weApp"'), 'the tab target is the standalone page with its front desk');

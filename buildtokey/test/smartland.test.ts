@@ -243,20 +243,30 @@ test('endpoint: address, full folio and partial folio all answer', async () => {
     assert.match(pasco.json.facts.find((f: any) => f.label === 'Zoning').value, /R1MH/);
     assert.equal(pasco.json.facts.find((f: any) => f.label === 'Future land use').value, 'RES-6');
     assert.match(pasco.json.facts.find((f: any) => f.label === 'Parcel (folio)').source, /Pasco County Property Appraiser/);
-    // The home page squares carry the full hub strip: Welcome Hub first and
-    // Lending Hub right after Studio Design, with the hub photos wired.
+    // HYBRID FRONT PAGE (Miguel's ruling, Dec 4 2026 — one door, six
+    // stages): the home page no longer opens with the hub squares. It
+    // opens with the one door — the live land check — and the six grouped
+    // stages; the full hub strip moved to the Platform page, unchanged:
+    // Welcome Hub first and Lending Hub right after Studio Design, with
+    // the hub photos wired.
     const home = await (await fetch(`${base.replace('/api/v1', '')}/`)).text();
-    const panelsAt = home.indexOf('<div class="panels">');
-    assert.ok(panelsAt >= 0, 'hub squares present on the home page');
-    const welcomeAt = home.indexOf('tab-welcome-umbrella.jpg', panelsAt);
-    const landTileAt = home.indexOf('<strong>Smart Land</strong>', panelsAt);
-    const designTileAt = home.indexOf('<strong>Studio Design</strong>', panelsAt);
-    const lendingAt = home.indexOf('tab-lending.jpg', panelsAt);
-    const buildTileAt = home.indexOf('<strong>Build</strong>', panelsAt);
+    assert.ok(home.includes('id="pcForm"'), 'the home page opens with the live land-check door');
+    assert.ok(home.includes('Check your land — free'), 'the one call to action is the land check');
+    assert.ok(!home.includes('<div class="panels">'), 'the nine hub squares no longer open the home page');
+    const stageAt = (name: string) => home.indexOf(`<h3>${name}</h3>`);
+    assert.ok(stageAt('Land') >= 0 && stageAt('Land') < stageAt('Plan &amp; Permit') && stageAt('Plan &amp; Permit') < stageAt('Money') && stageAt('Money') < stageAt('Build') && stageAt('Build') < stageAt('Rent') && stageAt('Rent') < stageAt('Own'), 'the six stages run in journey order on the home page');
+    const platform = await (await fetch(`${base.replace('/api/v1', '')}/platform`)).text();
+    const panelsAt = platform.indexOf('<div class="panels">');
+    assert.ok(panelsAt >= 0, 'hub squares present on the Platform page');
+    const welcomeAt = platform.indexOf('tab-welcome-umbrella.jpg', panelsAt);
+    const landTileAt = platform.indexOf('<strong>Smart Land</strong>', panelsAt);
+    const designTileAt = platform.indexOf('<strong>Studio Design</strong>', panelsAt);
+    const lendingAt = platform.indexOf('tab-lending.jpg', panelsAt);
+    const buildTileAt = platform.indexOf('<strong>Build</strong>', panelsAt);
     assert.ok(welcomeAt > panelsAt && landTileAt > welcomeAt, 'Welcome Hub square first, before Smart Land');
     assert.ok(designTileAt > landTileAt && lendingAt > designTileAt && buildTileAt > lendingAt, 'Lending Hub square after Studio Design, before Build');
-    assert.match(home.slice(welcomeAt, welcomeAt + 200), /Welcome Hub/);
-    assert.match(home.slice(lendingAt, lendingAt + 200), /Lending Hub/);
+    assert.match(platform.slice(welcomeAt, welcomeAt + 200), /Welcome Hub/);
+    assert.match(platform.slice(lendingAt, lendingAt + 200), /Lending Hub/);
   } finally {
     a.server.close();
     (globalThis as any).fetch = realFetch;

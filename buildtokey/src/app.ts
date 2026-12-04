@@ -93,7 +93,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     const mode = process.env.CP_SITE_MODE === 'public' ? 'public' : 'private';
-    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/permitting': 'permitting', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations', '/smart-land': 'smartland', '/studio': 'studio', '/lending': 'lending', '/warranty-service': 'warrantyservice', '/cfo': 'cfo', '/home-record': 'homerecord', '/welcome': 'welcomehub' };
+    const PAGES: Record<string, m28.SitePage> = { '/': 'home', '/pricing': 'pricing', '/land': 'land', '/design': 'design', '/build': 'build', '/permitting': 'permitting', '/contact': 'contact', '/mission': 'mission', '/locations': 'locations', '/smart-land': 'smartland', '/studio': 'studio', '/lending': 'lending', '/warranty-service': 'warrantyservice', '/cfo': 'cfo', '/home-record': 'homerecord', '/welcome': 'welcomehub', '/platform': 'platform' };
     if (req.method === 'GET' && path === '/accounting') {
       // The old accounting tab page retired the night the CFO standalone
       // shipped (Dec 2 2026): the tab strip points at /cfo now, and this
@@ -251,6 +251,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
         + '<url><loc>https://buildtokey.com/welcome</loc></url>\n'
         + '<url><loc>https://buildtokey.com/permitting</loc></url>\n'
         + '<url><loc>https://buildtokey.com/home-record</loc></url>\n'
+        + '<url><loc>https://buildtokey.com/platform</loc></url>\n'
         + '</urlset>\n');
       return;
     }
