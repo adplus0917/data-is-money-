@@ -36,7 +36,7 @@ import * as m27 from './modules/27-accounting.ts';
 import * as m28 from './modules/28-site.ts';
 import { SITE_IMAGES } from './site-images.ts';
 import { WALK_IMAGES } from './site-walk-images.ts';
-import { HERO_MP4_B64, HERO_POSTER_JPG_B64 } from './site-video.ts';
+import { HERO_MP4_B64, HERO_POSTER_JPG_B64, HERO_BUILD_MP4_B64 } from './site-video.ts';
 import * as m29 from './modules/29-vendors.ts';
 import * as m30 from './modules/30-energy.ts';
 import * as m31 from './modules/31-field.ts';
@@ -204,6 +204,7 @@ export function createApp(opts: { dbPath: string; blobDir: string; adminKey: str
         let buf: Buffer | null = null;
         try { buf = readFileSync(fileURLToPath(new URL(`./assets/${name}`, import.meta.url))); } catch { /* embedded copy below */ }
         if (!buf && isVideo && name === 'hero.mp4') buf = Buffer.from(HERO_MP4_B64, 'base64');
+        if (!buf && isVideo && name === 'hero-build.mp4') buf = Buffer.from(HERO_BUILD_MP4_B64, 'base64');
         if (!buf && name === 'hero-poster.jpg') buf = Buffer.from(HERO_POSTER_JPG_B64, 'base64');
         if (!buf && SITE_IMAGES[name]) buf = Buffer.from(SITE_IMAGES[name], 'base64');
         if (!buf && WALK_IMAGES[name]) buf = Buffer.from(WALK_IMAGES[name], 'base64');
