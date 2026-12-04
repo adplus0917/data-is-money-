@@ -7,7 +7,7 @@
 // it PROPOSES; the user confirms (R3). Every turn is kept as memory.
 
 import { all, one, run } from '../core/db.ts';
-import { App, BUILDER_ROLES, HttpError, forbidden, need, newId, now, requireFields } from '../core/http.ts';
+import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newId, now, requireFields } from '../core/http.ts';
 import { configure, previewChange, registerFor } from '../core/register.ts';
 import { appendHomeEvent, catalogFor, loadProject, observe, saveProject } from '../core/repo.ts';
 import { homeAccess } from './19-home-record.ts';
@@ -31,6 +31,39 @@ export const TOOLS = [
 ] as const;
 
 type ToolName = (typeof TOOLS)[number]['name'];
+
+// ---------- Home Record page agent (Dec 3, 2026) ----------
+// The /home-record "describe the problem" entry runs over THIS module's
+// real warranty tool + module 19's homeAccess — the same creation path
+// the in-app agent (/agent/command) and the model use. The page entry is
+// propose -> confirm: describing a problem stores a PENDING proposal and
+// opens NOTHING; only the confirm route creates the ticket, which then
+// shows on the home's record (warranty_opened event + the Warranty desk).
+export function createWarrantyTicket(c: any, homeId: string, category: string, description: string): { ticketId: string; routedTo: string } {
+  const isBuilder = c.auth.isAdmin || BUILDER_ROLES.includes(c.auth.role);
+  const { home, isOwner } = homeAccess(c.db, c.auth, homeId);
+  if (!isOwner && !isBuilder) throw forbidden();
+  const id = newId('wt');
+  const data = { category: String(category).slice(0, 40), description: String(description).slice(0, 4000), photoSha256: null, openedBy: c.auth.accountId, routedTo: 'builder', manufacturerTenantId: null, resolution: null, openedVia: 'agent' };
+  run(c.db, 'INSERT INTO warranty_tickets (id, tenant_id, home_id, json, status, updated_at) VALUES (?,?,?,?,?,?)', id, home.tenant_id, home.id, JSON.stringify(data), 'open', now());
+  appendHomeEvent(c.db, home.id, 'warranty_opened', { ticketId: id, category: data.category, via: 'agent' }, c.auth.accountId, isBuilder);
+  observe(c.db, home.tenant_id, 'warranty_ticket', null, { category: data.category });
+  return { ticketId: id, routedTo: 'builder' };
+}
+
+const HOME_PROBLEM_CATS: Array<[RegExp, string]> = [[/roof|techo|shingle/, 'roof'], [/leak|plumb|pipe|toilet|faucet|drip|fuga|agua/, 'plumbing'], [/electric|outlet|breaker|spark|luz/, 'electrical'], [/\bac\b|a\/c|hvac|air condition|aire|cooling|heating/, 'hvac'], [/appliance|fridge|refrigerator|oven|dishwasher|washer|dryer/, 'appliance'], [/crack|wall|ceiling|floor|door|window/, 'general']];
+export function warrantyCategoryFor(text: string): string {
+  const t = String(text ?? '').toLowerCase();
+  return HOME_PROBLEM_CATS.find(([re]) => re.test(t))?.[1] ?? 'general';
+}
+export function isHomeProblem(text: string): boolean {
+  const t = String(text ?? '').toLowerCase();
+  return /leak|broken|not working|doesn.t work|won.t|no cold|not cooling|not heating|crack|drip|flood|stain|spark|damage|problem|issue|repair|warranty|ticket|claim|fuga|roto|no funciona/.test(t);
+}
+export function homeRecordProblemAnswer(text: string): string {
+  const category = warrantyCategoryFor(text);
+  return `I'm the Home Record agent, working on this home's own record. That sounds like a ${category} problem, and the way it opens here is: signed in, describe the problem and I propose a warranty ticket on the home's record — nothing is opened until you confirm it, and only the confirm creates the ticket the Warranty desk and the home's record show. Signed out, I cannot open a ticket for you: sign in on this page so the ticket lands on YOUR home's record, then describe the problem and confirm. No ticket has been opened yet, and I will not invent one.`;
+}
 
 function execTool(c: any, name: ToolName, input: any): any {
   const isBuilder = c.auth.isAdmin || BUILDER_ROLES.includes(c.auth.role);
@@ -59,14 +92,7 @@ function execTool(c: any, name: ToolName, input: any): any {
       return { task: r.taskName, shiftedWorkdays: r.shiftedWorkdays, finishBefore: r.finishBefore, finishAfter: r.finishAfter };
     }
     case 'open_warranty_ticket': {
-      const { home, isOwner } = homeAccess(c.db, c.auth, input.homeId);
-      if (!isOwner && !isBuilder) throw forbidden();
-      const id = newId('wt');
-      const data = { category: String(input.category).slice(0, 40), description: String(input.description).slice(0, 4000), photoSha256: null, openedBy: c.auth.accountId, routedTo: 'builder', manufacturerTenantId: null, resolution: null, openedVia: 'agent' };
-      run(c.db, 'INSERT INTO warranty_tickets (id, tenant_id, home_id, json, status, updated_at) VALUES (?,?,?,?,?,?)', id, home.tenant_id, home.id, JSON.stringify(data), 'open', now());
-      appendHomeEvent(c.db, home.id, 'warranty_opened', { ticketId: id, category: data.category, via: 'agent' }, c.auth.accountId, isBuilder);
-      observe(c.db, home.tenant_id, 'warranty_ticket', null, { category: data.category });
-      return { ticketId: id, routedTo: 'builder' };
+      return createWarrantyTicket(c, input.homeId, input.category, input.description);
     }
     case 'create_option': {
       if (!isBuilder) throw forbidden();
@@ -250,6 +276,45 @@ export function mount(app: App) {
     saveProject(c.db, p);
     run(c.db, "UPDATE agent_proposals SET status = 'confirmed' WHERE id = ?", pr.id);
     return { confirmed: true, register: registerFor(p, cat) };
+  });
+
+  // Home Record agent command (Dec 3, 2026): the /home-record panel's
+  // "describe the problem" entry. Propose -> confirm only: this route
+  // stores a PENDING proposal and opens NO ticket; only the confirm
+  // route below creates it, through createWarrantyTicket (module 21's
+  // warranty tool + module 19's homeAccess).
+  app.post('/home-record/agent/command', 'any', (c) => {
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).slice(0, 4000);
+    let homeId = c.body.homeId ? String(c.body.homeId) : '';
+    if (!homeId) {
+      const rows = all(c.db, "SELECT id FROM home_records WHERE owner_account_id = ? OR (tenant_id = ? AND ? IN ('builder_owner','builder_staff')) ORDER BY created_at DESC LIMIT 2", c.auth.accountId, c.auth.tenantId, c.auth.role);
+      if (rows.length === 1) homeId = rows[0].id;
+      else if (!rows.length) return { reply: 'I’m the Home Record agent. There is no home on your record yet, so there is nowhere for a warranty ticket to land — once your home’s record is on BuildToKey and assigned to you, describe the problem here and I’ll propose the ticket on it. Nothing was opened, and I won’t invent a home or a ticket.', sent: false, noHome: true };
+      else return { reply: 'I’m the Home Record agent. You have more than one home on this record — open the right home’s record and describe the problem there, so the ticket lands on the right house. Nothing was opened.', sent: false, needsHome: true };
+    }
+    const { home } = homeAccess(c.db, c.auth, homeId);
+    if (!isHomeProblem(text)) {
+      const open = all(c.db, "SELECT id, json, status FROM warranty_tickets WHERE home_id = ? AND status NOT IN ('closed','resolved') ORDER BY updated_at DESC", home.id)
+        .map((r) => { const d = JSON.parse(r.json); return `${r.id} (${d.category ?? 'general'}: ${String(d.description ?? '').slice(0, 80)})`; });
+      return { reply: `I’m the Home Record agent, working on home ${home.id}’s own record. ${open.length ? `Open warranty tickets on this record: ${open.join('; ')}.` : 'There are no open warranty tickets on this record right now.'} Describe a problem with the home and I’ll propose a warranty ticket — nothing opens until you confirm it.`, sent: false, homeId: home.id, openTickets: open.length };
+    }
+    const category = warrantyCategoryFor(text);
+    const id = newId('prop');
+    run(c.db, 'INSERT INTO agent_proposals (id, tenant_id, account_id, project_id, json, status, created_at) VALUES (?,?,?,?,?,?,?)',
+      id, c.auth.tenantId, c.auth.accountId, '', JSON.stringify({ kind: 'home_record_warranty_ticket', homeId: home.id, category, description: text }), 'pending', now());
+    return { reply: `I can open a ${category} warranty ticket on home ${home.id}’s record for: “${text.slice(0, 200)}”. Review, then confirm: no ticket exists yet — only your confirm opens it, and then it shows on the home’s record and the Warranty desk.`, proposalId: id, needsConfirmation: true, sent: false, homeId: home.id, category };
+  });
+
+  app.post('/home-record/agent/proposals/:id/confirm', 'any', (c) => {
+    const pr = need(one(c.db, 'SELECT * FROM agent_proposals WHERE id = ?', c.params[0]), 'Proposal');
+    if (pr.tenant_id !== c.auth.tenantId || pr.account_id !== c.auth.accountId) throw forbidden();
+    if (pr.status !== 'pending') throw new HttpError(409, `Proposal is ${pr.status}`);
+    const d = JSON.parse(pr.json);
+    if (d.kind !== 'home_record_warranty_ticket') throw bad('That proposal is not a Home Record warranty ticket');
+    const r = createWarrantyTicket(c, d.homeId, d.category, d.description);
+    run(c.db, "UPDATE agent_proposals SET status = 'confirmed' WHERE id = ?", pr.id);
+    return { confirmed: true, sent: true, ticketId: r.ticketId, homeId: d.homeId, next: `Warranty ticket ${r.ticketId} is open on the home’s record — the Warranty desk and the home’s record both show it.` };
   });
 
   app.get('/agent/history', 'any', (c) =>
