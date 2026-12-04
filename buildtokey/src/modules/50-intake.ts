@@ -23,7 +23,7 @@ const NEXT: Record<string, Partial<Record<ProjectRole, string>>> = {
   'Smart Land': { builder: 'Design on the lot and get the buyer to approve it', homeowner: 'Make your design choices' },
   'Studio Design': { builder: 'Send the construction loan application', homeowner: 'Your builder is arranging the loan', lender: 'Review the application' },
   Lending: { builder: 'Submit the permit', homeowner: 'The budget is set — the permit comes next', lender: 'Budget frozen; watch for the permit' },
-  'Smart Path': { builder: 'Run the Job Walk and request the draw for the passed work', homeowner: 'Inspections are passing', lender: 'Review the draw evidence', sub: 'Upload photos for your completed work' },
+  'Permitting': { builder: 'Run the Job Walk and request the draw for the passed work', homeowner: 'Inspections are passing', lender: 'Review the draw evidence', sub: 'Upload photos for your completed work' },
   Build: { builder: 'Book the first inspection', homeowner: 'Construction has started', lender: 'Day 0 — first draw follows the first passed inspection', sub: 'Check your work orders' },
   'Your Personal CFO': { builder: 'Keep building; next draw after the next inspection', homeowner: 'A draw was funded', lender: 'Watch the holdback' },
   Rentals: { builder: 'Open the Rentals desk — leases, rent and requests run on this record', homeowner: 'Your home’s rentals desk — your lease, rent and requests' },

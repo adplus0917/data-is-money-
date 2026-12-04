@@ -384,7 +384,7 @@ function render() {
   // Tab order follows the platform areas (Miguel, Dec 1 2026, final names
   // ~9:25 AM): Welcome Hub first (the welcome tab in the strip — the /app
   // home and the sign-in landing view), then Smart
-  // Land, Studio Design, Lending Hub, Build, Your Personal CFO, Smart Path,
+  // Land, Studio Design, Lending Hub, Build, Your Personal CFO, Permitting,
   // Warranty & Service — Lending sits BEFORE Build, so the Lending Hub tab
   // precedes the build/back-office group here. The Lending Hub tab is a
   // PLAIN LABEL only (no logo/icon until Miguel approves a design).
@@ -393,8 +393,8 @@ function render() {
   // reachable): the CFO tab renders module 27's job cost / bills / trial
   // balance per project, and the Warranty tab renders module 41's panel —
   // home picker, closing date, Preload button, service calendar — without
-  // burying it inside Home Records. No separate Smart Path tab exists in
-  // /app yet — permit tools live in Back office; Smart Path is live in the
+  // burying it inside Home Records. No separate Permitting tab exists in
+  // /app yet — permit tools live in Back office; Permitting is live in the
   // public tab strip.
   const tabs = builder ? [['portal', 'Project Portal'], ['design', 'Design + price'], ['lender', 'Lending Hub'], ['build', 'Build'], ['prices', 'My prices'], ['office', 'Back office'], ['cfo', 'Your Personal CFO'], ['loans', 'Loans'], ['homes', 'Home Records'], ['warranty', 'Warranty & Service']] : lender ? (S.lendOn ? [['portal', 'Project Portal'], ['pipeline', 'Pipeline'], ['draws', 'Draw desk'], ['portfolio', 'Portfolio'], ['products', 'Products + pricing'], ['loans', 'Draw packages'], ['lender', 'Lending Hub']] : [['portal', 'Project Portal'], ['loans', 'Loans'], ['lender', 'Lending Hub']]) : vendor ? [['vendor', 'My desk']] : [['portal', 'Project Portal'], ['homes', 'My home'], ['warranty', 'Warranty & Service']];
   const body = { welcome: welcomeView, portal: portalView, design: designView, prices: pricesView, office: officeView, build: buildView, cfo: cfoView, homes: homesView, warranty: warrantyView, loans: loansView, lender: lenderView, vendor: vendorView, pipeline: pipelineView, draws: drawDeskView, portfolio: portfolioView, products: productsView, intake: intakeView }[S.tab]();
@@ -558,7 +558,7 @@ function welcomeView() {
     ['Build', 'The build itself, checked against the model and the photos as it goes — no progress claimed without proof.'],
     ['Lending Hub', 'Draws released against verified work, with the schedule and the reasons in plain view.'],
     ['Your Personal CFO', 'The money of the project in one place — budget, bills, draws and margin, always current.'],
-    ['Smart Path', 'Permitting — the permit package as its own stage: assembled, sealed and filed, and the draw schedule that follows it. (Smart Path is permitting only; the 360 Job Walk lives inside Build.)'],
+    ['Permitting', 'The permit package as its own stage: assembled, sealed and filed, and the draw schedule that follows it. (The Permitting hub is permitting only; the 360 Job Walk lives inside Build.)'],
     ['Warranty & Service', 'After the keys: warranty cover, service and maintenance, all booked against the home.'],
     ['Home Record', 'The record of the home for life — every document, photo and number kept, like a Carfax for the house. It transfers with the house.'],
   ];

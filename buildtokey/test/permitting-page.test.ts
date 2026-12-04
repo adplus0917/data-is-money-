@@ -1,5 +1,7 @@
-// Permitting standalone (Smart Scheduling) — Dec 3 2026 finisher; hub renamed
-// Smart Path → Smart Scheduling and the six 360-walk photos + desk tags added Dec 3 2026 (Miguel).
+// Permitting standalone — Dec 3 2026 finisher; hub renamed Smart Path → Permitting
+// (Miguel, Dec 3 2026 ~7:13 PM ET: "Permitting is better — the permits are the draw hub";
+// a same-evening Smart Scheduling stop was superseded) and the six 360-walk photos +
+// desk tags added Dec 3 2026 (Miguel).
 // /permitting is its own working page: pmApp desk, jurisdiction lookup
 // (public, sourced), package desk + admin queue + hub thread (module 09).
 import { test } from 'node:test';
@@ -35,12 +37,12 @@ async function bootPublic(t: any) {
 }
 const scriptsOf = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 
-test('Permitting standalone: own route, Smart Scheduling desk, issuance rules, no invented pricing', async (t) => {
+test('Permitting standalone: own route, Permitting desk, issuance rules, no invented pricing', async (t) => {
   const s = await bootPublic(t);
   const { status, html } = await s.page('/permitting');
   assert.equal(status, 200);
   assert.equal(html, renderSite(s.a.db, 'public', 'permitting'));
-  for (const needle of ['sa-subnav', 'Smart Scheduling', '/assets/walk-land.jpg', '/assets/walk-exterior.jpg', '/assets/walk-golden.jpg', '/assets/walk-interior.jpg', '/assets/walk-tablet.jpg', '/assets/walk-finished.jpg', 'Upload photos here', 'Pass inspection here', 'id="pmApp"', 'Loading the desk', 'The desk — the package, live',
+  for (const needle of ['sa-subnav', 'Permitting', '/assets/walk-land.jpg', '/assets/walk-exterior.jpg', '/assets/walk-golden.jpg', '/assets/walk-interior.jpg', '/assets/walk-tablet.jpg', '/assets/walk-finished.jpg', 'Upload photos here', 'Pass inspection here', 'id="pmApp"', 'Loading the desk', 'The desk — the package, live',
     'Day 0 starts', 'Permitted square footage locks', 'The reference set locks', 'No money moves',
     'What does your city require?', '/public/permit-checklists', '/permitting/desk', 'permit-messages',
     'December 31, 2026', 'What it never does', 'It never files without the seals', 'Next stop: Build', '4211 W Waters Ave']) {

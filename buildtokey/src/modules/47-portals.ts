@@ -25,10 +25,10 @@ const STOPS: Array<{ stop: string; reachedBy: string[] }> = [
   { stop: 'Smart Land', reachedBy: ['land.determined'] },
   { stop: 'Lending', reachedBy: ['loan.approved', 'budget.frozen'] },
   { stop: 'Studio Design', reachedBy: ['design.approved', 'design.locked'] },
-  { stop: 'Smart Path', reachedBy: ['permit.issued'] },
+  { stop: 'Permitting', reachedBy: ['permit.issued'] },
   { stop: 'Build', reachedBy: ['inspection.passed', 'work.verified', 'walk.captured', 'photo.verified'] },
   { stop: 'Your Personal CFO', reachedBy: ['draw.funded'] },
-  // Rentals takes its seat after Smart Path and before Warranty (Miguel, Dec 3 2026).
+  // Rentals takes its seat after Permitting and before Warranty (Miguel, Dec 3 2026).
   // Positional for now: no project event marks a home becoming a rental yet.
   { stop: 'Rentals', reachedBy: [] },
   { stop: 'Warranty & Service', reachedBy: ['co.issued'] },

@@ -35,7 +35,7 @@ test('app script parse: the served /app inline script compiles', async () => {
     assert.ok(html.length > 100_000, `/app page is the full app (got ${html.length} bytes)`);
 
     // Every tab name must be present in the served page.
-    for (const tab of ['Welcome Hub', 'Smart Land', 'Studio Design', 'Lending Hub', 'Build', 'Your Personal CFO', 'Smart Path', 'Warranty & Service']) {
+    for (const tab of ['Welcome Hub', 'Smart Land', 'Studio Design', 'Lending Hub', 'Build', 'Your Personal CFO', 'Permitting', 'Warranty & Service']) {
       assert.ok(html.includes(tab), `tab present: ${tab}`);
     }
 
