@@ -7,7 +7,9 @@
 import { all, one, run } from '../core/db.ts';
 import { App, bad, need, now, requireFields } from '../core/http.ts';
 import { emit } from '../core/events.ts';
+import { sendEmail } from '../core/notify.ts';
 import { journey } from './47-portals.ts';
+import { rentalsPublic } from './63-rentals.ts';
 
 export function mount(app: App) {
   app.get('/admin/overview', 'admin', (c) => {
@@ -66,5 +68,57 @@ export function mount(app: App) {
       ON CONFLICT(project_id, account_id) DO UPDATE SET role = excluded.role, removed_at = NULL`, c.params[0], c.body.accountId, c.body.role, 'platform_admin', now());
     emit(c.db, c.params[0], 'member.added_by_admin', { accountId: c.body.accountId, role: c.body.role, reason: String(c.body.reason).slice(0, 500) }, 'platform_admin', 'admin');
     return { added: true };
+  });
+
+  // ---------- Rentals: the hub's own admin back page (G-4, Dec 4 2026 finish) ----------
+  // Miguel's standing rule: every hub gets its own admin back page where staff do the
+  // paperwork and talk to the customer through the hub. For Rentals that is: the
+  // rentals-interest leads the public /rentals/start form collects (invisible to staff
+  // until now), a reply path through the hub (core/notify mail, the thread kept on the
+  // lead record with its delivery status), portfolio oversight across every company,
+  // and the preview switch's live state (the switch itself is the CP_RENTALS_PREVIEW /
+  // CP_SITE_MODE environment — reported honestly here, never faked from code).
+  const rentalInterestLeads = (db: any) => all(db, "SELECT id, json, created_at FROM leads WHERE json_extract(json,'$.source') = 'rentals' ORDER BY created_at DESC")
+    .map((r) => ({ id: r.id, createdAt: r.created_at, ...JSON.parse(r.json) }));
+
+  app.get('/admin/rentals', 'admin', (c) => {
+    const portfolios = all(c.db, `SELECT p.tenant_id, t.name AS company, COUNT(DISTINCT p.id) AS properties,
+        (SELECT COUNT(*) FROM rental_units u JOIN rental_properties p2 ON p2.id = u.property_id WHERE p2.tenant_id = p.tenant_id) AS units,
+        (SELECT COUNT(*) FROM leases l JOIN rental_properties p3 ON p3.id = l.property_id WHERE p3.tenant_id = p.tenant_id AND l.status = 'active') AS activeLeases,
+        (SELECT COUNT(*) FROM rental_requests r JOIN rental_properties p4 ON p4.id = r.property_id WHERE p4.tenant_id = p.tenant_id AND r.status IN ('new','assigned')) AS openRequests,
+        (SELECT COUNT(*) FROM rental_requests r JOIN rental_properties p5 ON p5.id = r.property_id WHERE p5.tenant_id = p.tenant_id AND r.status = 'sent_to_warranty') AS atWarranty
+      FROM rental_properties p JOIN tenants t ON t.id = p.tenant_id GROUP BY p.tenant_id ORDER BY t.name`)
+      .map((r) => ({ tenantId: r.tenant_id, company: r.company, properties: Number(r.properties), units: Number(r.units), activeLeases: Number(r.activeLeases), openRequests: Number(r.openRequests), atWarranty: Number(r.atWarranty) }));
+    const leads = rentalInterestLeads(c.db);
+    return {
+      hub: 'Property Management · AI Rentals',
+      preview: { rentalsPublic: rentalsPublic(), siteMode: process.env.CP_SITE_MODE ?? 'private', rentalsPreviewEnv: String(process.env.CP_RENTALS_PREVIEW ?? '').trim() === '1',
+        note: 'The preview switch is the CP_RENTALS_PREVIEW / CP_SITE_MODE environment on the server — this page reports it; it does not change it.' },
+      totals: { companies: portfolios.length, properties: portfolios.reduce((n, x) => n + x.properties, 0), units: portfolios.reduce((n, x) => n + x.units, 0),
+        activeLeases: portfolios.reduce((n, x) => n + x.activeLeases, 0), openRequests: portfolios.reduce((n, x) => n + x.openRequests, 0),
+        atWarranty: portfolios.reduce((n, x) => n + x.atWarranty, 0), interestLeads: leads.length, unansweredLeads: leads.filter((l: any) => !(l.messages ?? []).length).length },
+      portfolios,
+      leads,
+    };
+  });
+
+  app.get('/admin/rentals/leads', 'admin', (c) => ({ leads: rentalInterestLeads(c.db) }));
+
+  // Staff talk to the customer through the hub: the reply is kept on the lead's
+  // thread with its delivery status, and sent by mail when delivery is asked for.
+  app.post('/admin/rentals/leads/:id/reply', 'admin', async (c) => {
+    requireFields(c.body, ['text']);
+    const row = need(one(c.db, 'SELECT id, json, created_at FROM leads WHERE id = ?', c.params[0]), 'Lead');
+    const d = JSON.parse(row.json);
+    if (d.source !== 'rentals') throw bad('That lead is not a rentals-interest lead');
+    const text = String(c.body.text).slice(0, 4000);
+    const entry: any = { from: 'staff', text, at: now(), by: c.auth.accountId, delivery: null };
+    if (c.body.deliver === 'email') {
+      if (!d.email) throw bad('This lead has no email address to send to');
+      entry.delivery = await sendEmail(c.db, d.email, 'About BuildToKey Rentals', text);
+    }
+    d.messages = [...(d.messages ?? []), entry];
+    run(c.db, 'UPDATE leads SET json = ? WHERE id = ?', JSON.stringify(d), row.id);
+    return { id: row.id, createdAt: row.created_at, ...d, delivery: entry.delivery };
   });
 }

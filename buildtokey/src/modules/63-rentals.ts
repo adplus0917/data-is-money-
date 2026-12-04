@@ -33,11 +33,23 @@
 // the delinquency ladder (Florida's pay-or-vacate notice, Fla. Stat. 83.56 — no rule loaded, no
 // notice generated), the warranty round trip closing back onto the request, a portfolio statement
 // the Personal CFO hub reads, and the admin tenant guard on property creation.
+//
+// Dec 4 2026 finish pass (G-4..G-7): rent money now POSTS into the Personal CFO journal
+// (module 27's double-entry books, idempotently, as each rent-ledger entry lands — charges
+// and late fees as receivable/revenue, payments as cash/receivable, credits reversing
+// revenue; deposits are never income and never post); the Home Record LEARNS the rental
+// happened (lease started/ended, repair completed, warranty sent/closed are written onto
+// the linked home's tamper-evident record via appendHomeEvent); and the warranty round
+// trip closes on READ as well as on the manager's sync call — a request list read syncs
+// any sent_to_warranty request whose ticket the desk has closed, so the resident is
+// never left watching "sent to warranty" forever. The staff-side rentals console (G-4)
+// lives in module 49-admin (/admin/rentals).
 
 import { randomBytes } from 'node:crypto';
 import { all, one, run, tx } from '../core/db.ts';
 import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newApiKey, newId, now, requireFields, sha256 } from '../core/http.ts';
-import { assertTenantHasBlob } from '../core/repo.ts';
+import { appendHomeEvent, assertTenantHasBlob } from '../core/repo.ts';
+import { post as postJournal } from './27-accounting.ts';
 import { checkPassword, createSession, setPassword } from '../core/session.ts';
 import { chargeWithSplit } from '../core/payments.ts';
 import { sendEmail } from '../core/notify.ts';
@@ -88,7 +100,44 @@ const myLeaseIds = (db: any, accountId: string) => all(db, "SELECT lease_id FROM
 
 // ---------------- the ledger ----------------
 function post(db: any, leaseId: string, kind: string, amount: number, by: string, extra: { period?: string | null; memo?: string | null; ref?: string | null } = {}) {
-  run(db, 'INSERT INTO rent_ledger (lease_id, kind, amount_cents, period, memo, ref, at, by) VALUES (?,?,?,?,?,?,?,?)', leaseId, kind, amount, extra.period ?? null, extra.memo ?? null, extra.ref ?? null, now(), by);
+  const r = run(db, 'INSERT INTO rent_ledger (lease_id, kind, amount_cents, period, memo, ref, at, by) VALUES (?,?,?,?,?,?,?,?)', leaseId, kind, amount, extra.period ?? null, extra.memo ?? null, extra.ref ?? null, now(), by);
+  mirrorRentToJournal(db, leaseId, kind, amount, Number((r as any).lastInsertRowid));
+}
+
+// G-5 — Rent money reaches the Personal CFO hub: every rent-ledger entry that is income
+// or a collection mirrors into module 27's double-entry journal for the property's
+// company, so the owner's rent sits beside the rest of their money in the CFO books
+// (readable at /ledger/journal and /ledger/trial-balance). Idempotent per ledger row:
+// the journal carries ref_kind rental_* + ref_id rent_ledger:<id>, and a row already
+// mirrored is never posted twice. Deposits never post — they are the resident's money
+// held by the owner, not income, and BuildToKey never holds them.
+const JOURNAL_FOR: Record<string, { refKind: string; debit: string; credit: string }> = {
+  charge: { refKind: 'rental_charge', debit: 'Accounts Receivable', credit: 'Revenue' },
+  late_fee: { refKind: 'rental_charge', debit: 'Accounts Receivable', credit: 'Revenue' },
+  payment: { refKind: 'rental_payment', debit: 'Cash', credit: 'Accounts Receivable' },
+  credit: { refKind: 'rental_credit', debit: 'Revenue', credit: 'Accounts Receivable' },
+};
+export function mirrorRentToJournal(db: any, leaseId: string, kind: string, amountCents: number, ledgerRowId: number) {
+  const m = JOURNAL_FOR[kind];
+  if (!m || !(amountCents > 0)) return null;
+  const refId = `rent_ledger:${ledgerRowId}`;
+  if (one(db, 'SELECT 1 FROM journal WHERE ref_kind = ? AND ref_id = ?', m.refKind, refId)) return null;
+  const prop = one(db, 'SELECT p.tenant_id FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE l.id = ?', leaseId);
+  if (!prop) return null;
+  return postJournal(db, prop.tenant_id, null, [
+    { account: m.debit as any, debit: amountCents, memo: `Rent ${kind} — lease ${leaseId}` },
+    { account: m.credit as any, credit: amountCents, memo: `Rent ${kind} — lease ${leaseId}` },
+  ], m.refKind, refId);
+}
+
+// G-6 — The Home Record learns the rental happened: lease start/end, a completed
+// repair, and the warranty send/close are written onto the linked home's lifetime
+// record (module 19's tamper-evident chain), verified, by the rentals hub.
+function noteHome(db: any, propertyId: string, type: string, data: Record<string, unknown>, actor: string) {
+  const p = one(db, 'SELECT json FROM rental_properties WHERE id = ?', propertyId);
+  const homeId = p ? JSON.parse(p.json).homeId : null;
+  if (!homeId || !one(db, 'SELECT 1 FROM home_records WHERE id = ?', homeId)) return null;
+  return appendHomeEvent(db, homeId, type, data, actor, true);
 }
 export function balanceOf(db: any, leaseId: string) {
   const r = one(db, `SELECT
@@ -441,6 +490,7 @@ export function mount(app: App) {
     tx(c.db, () => {
       run(c.db, 'INSERT INTO leases (id, unit_id, property_id, json, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)', id, u.id, u.property_id, JSON.stringify(d), 'active', now(), now());
       run(c.db, "UPDATE rental_units SET status = 'occupied', status_since = ? WHERE id = ?", c.body.startOn, u.id);
+      noteHome(c.db, u.property_id, 'rental_lease_started', { leaseId: id, unitLabel: u.label, startOn: c.body.startOn, endOn: c.body.endOn ?? null, rentCents: d.rentCents, residents: residents.map((x: any) => x.name) }, c.auth.accountId);
       run(c.db, "UPDATE rental_listings SET status = 'closed' WHERE unit_id = ? AND status = 'open'", u.id);
       if (d.deposit?.receivedOn) post(c.db, id, 'deposit_received', depositCents, c.auth.accountId, { memo: 'Security deposit received' });
     });
@@ -577,6 +627,7 @@ export function mount(app: App) {
     tx(c.db, () => {
       run(c.db, "UPDATE leases SET json = ?, status = 'ended', updated_at = ? WHERE id = ?", JSON.stringify(l.d), now(), l.id);
       run(c.db, "UPDATE rental_units SET status = 'vacant', status_since = ? WHERE id = ?", c.body.movedOutOn, l.unit_id);
+      noteHome(c.db, l.property_id, 'rental_lease_ended', { leaseId: l.id, unitLabel: l.d.unitLabel, movedOutOn: c.body.movedOutOn }, c.auth.accountId);
     });
     const pd = propertyOf(c.db, l.property_id).d;
     const rule = DEPOSIT_RULES[pd.state];
@@ -660,10 +711,10 @@ export function mount(app: App) {
   });
 
   app.get('/rentals/requests', 'any', (c) => {
-    if (isManagerRole(c.auth)) return { requests: all(c.db, 'SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE p.tenant_id = ? ORDER BY r.created_at DESC', c.auth.tenantId).map(reqView) };
+    if (isManagerRole(c.auth)) return { requests: syncSentRequests(c.db, all(c.db, 'SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE p.tenant_id = ? ORDER BY r.created_at DESC', c.auth.tenantId), c.auth.accountId).map(reqView) };
     if (c.auth.tenantKind === 'vendor') return { requests: all(c.db, "SELECT * FROM rental_requests WHERE json_extract(json,'$.vendorTenantId') = ? ORDER BY created_at DESC", c.auth.tenantId).map(reqView) };
     const leases = myLeaseIds(c.db, c.auth.accountId);
-    return { requests: all(c.db, 'SELECT * FROM rental_requests ORDER BY created_at DESC').map(reqView).filter((r) => r.openedBy === c.auth.accountId || leases.includes(r.leaseId)) };
+    return { requests: syncSentRequests(c.db, all(c.db, 'SELECT * FROM rental_requests ORDER BY created_at DESC'), c.auth.accountId).map(reqView).filter((r) => r.openedBy === c.auth.accountId || leases.includes(r.leaseId)) };
   });
 
   app.post('/rentals/requests/:id/to-warranty', 'any', (c) => {
@@ -679,22 +730,34 @@ export function mount(app: App) {
     enrichClaimAtIntake(c.db, home, one(c.db, 'SELECT * FROM warranty_tickets WHERE id = ?', tid), c.auth.accountId);
     d.warrantyTicketId = tid;
     run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'sent_to_warranty', now(), r.id);
+    noteHome(c.db, r.property_id, 'rental_warranty_sent', { requestId: r.id, ticketId: tid, category: d.category }, c.auth.accountId);
     return { ...reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id)), warrantyTicketId: tid };
   });
 
   // The round trip closes: read the warranty desk's answer back onto the request, so the resident
-  // is not left watching "sent to warranty" after the desk has finished with it.
-  app.post('/rentals/requests/:id/warranty-sync', 'any', (c) => {
-    const { r, d } = reqOf(c, ['manager']);
-    if (r.status !== 'sent_to_warranty' || !d.warrantyTicketId) throw new HttpError(409, 'This request is not at the warranty desk');
-    const t = need(one(c.db, 'SELECT * FROM warranty_tickets WHERE id = ?', d.warrantyTicketId), 'Warranty ticket');
+  // is not left watching "sent to warranty" after the desk has finished with it. One sync
+  // function, three callers (G-7 finish): the manager's explicit sync, the resident's own
+  // sync, and every request-list read — a closed ticket completes the request on sight.
+  const syncWarranty = (db: any, r: any, d: any, actor: string) => {
+    if (r.status !== 'sent_to_warranty' || !d.warrantyTicketId) return r;
+    const t = one(db, 'SELECT * FROM warranty_tickets WHERE id = ?', d.warrantyTicketId);
+    if (!t) return r;
     const td = JSON.parse(t.json);
-    d.warrantySync = { ticketStatus: t.status, resolution: td.resolution ?? null, at: now(), by: c.auth.accountId };
+    d.warrantySync = { ticketStatus: t.status, resolution: td.resolution ?? null, at: now(), by: actor };
     if (t.status === 'closed') {
-      d.completed = { at: now(), by: c.auth.accountId, note: 'Handled by the builder’s warranty desk', photoSha256: null, payment: null, costCents: null };
-      run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'completed', now(), r.id);
-    } else run(c.db, 'UPDATE rental_requests SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), now(), r.id);
-    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+      d.completed = { at: now(), by: actor, note: 'Handled by the builder’s warranty desk', photoSha256: null, payment: null, costCents: null };
+      run(db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'completed', now(), r.id);
+      noteHome(db, r.property_id, 'rental_warranty_closed', { requestId: r.id, ticketId: t.id, category: d.category, resolution: td.resolution ?? null }, actor);
+    } else run(db, 'UPDATE rental_requests SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), now(), r.id);
+    return one(db, 'SELECT * FROM rental_requests WHERE id = ?', r.id);
+  };
+  const syncSentRequests = (db: any, rows: any[], actor: string) => rows.map((r) => r.status === 'sent_to_warranty' ? syncWarranty(db, r, JSON.parse(r.json), actor) : r);
+
+  app.post('/rentals/requests/:id/warranty-sync', 'any', (c) => {
+    const { r, d } = reqOf(c, ['manager', 'resident']);
+    if (r.status !== 'sent_to_warranty' || !d.warrantyTicketId) throw new HttpError(409, 'This request is not at the warranty desk');
+    need(one(c.db, 'SELECT * FROM warranty_tickets WHERE id = ?', d.warrantyTicketId), 'Warranty ticket');
+    return reqView(syncWarranty(c.db, r, d, c.auth.accountId));
   });
 
   app.get('/rentals/requests/:id/trades', 'any', (c) => {
@@ -729,6 +792,7 @@ export function mount(app: App) {
     }
     d.completed = { at: now(), by: c.auth.accountId, note: txt(c.body.note, 1000), photoSha256: photo, payment, costCents: payment?.amountCents ?? null };
     run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'completed', now(), r.id);
+    noteHome(c.db, r.property_id, 'rental_repair_completed', { requestId: r.id, category: d.category, costCents: d.completed.costCents, note: d.completed.note }, c.auth.accountId);
     return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
   });
 
