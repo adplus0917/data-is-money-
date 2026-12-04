@@ -2956,7 +2956,7 @@ export function mount(app: App) {
     if (hub === 'build' || page === 'build') {
       const q = String(c.body.question ?? '');
       if (/stall|activity|counts?|how many|board|jobs?\b/i.test(q) && /stall|activit|count|how many|which|what jobs|board/i.test(q)) {
-        return { answer: 'I’m the Build agent, and the board I read is real: work orders, purchase orders and bills counted in the four lanes — Received, To Do, Pending Approval, Complete — plus the stall watch, the Brain’s open findings on jobs with no field evidence for 15 days (stalled), 30 days (escalated) or 45 days (critical). This chat is signed out, so it cannot see any job’s board — and I will not invent counts or name stalled jobs I cannot see. Sign in and ask me here: signed in, I read your real board — job search, the current activity counts and which jobs are stalled — and a schedule shift is proposed first and moves only when you confirm it.', hub };
+        return { answer: 'I’m the Build agent, and the board I read is real: work orders, purchase orders and bills counted in the four lanes — Received, To Do, Pending Approval, Complete — plus the stall watch, the Brain’s open findings on jobs with no field evidence for 15 days (stalled), 30 days (escalated) or 45 days (critical). This chat is signed out, so it cannot see any job’s board — and I will not invent counts or name stalled jobs I cannot see. Sign in and ask me here: signed in, I read your real board — job search, the current activity counts and which jobs are stalled — and a schedule shift is proposed first and moves only when you confirm it.', hub: 'build' };
       }
     }
     // Home Record agent tools (Dec 3, 2026): on /home-record, a described

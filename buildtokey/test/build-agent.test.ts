@@ -54,6 +54,10 @@ test('build agent: real board counts/stalls, job search, schedule shift propose 
       assert.match(chat.answer, /Sign in/, 'signed-out fallback names the signed-in path');
       assert.doesNotMatch(chat.answer, /photo and 360 evidence is locked to the lot/, 'not the generic guide');
     }
+    // The watchdog's exact call shape (page only, no path) also lands on the Build agent.
+    const chat2 = ok(await call(null, 'POST', '/public/brain-chat', { question: WATCHDOG_Q, page: 'build' }));
+    assert.equal(chat2.hub, 'build', 'page-only brain-chat still answers as the Build agent');
+    assert.match(chat2.answer, /will not invent counts/);
     // Signed-out command refused — no fake board, no fake shift.
     assert.equal((await call(null, 'POST', '/build/agent/command', { text: WATCHDOG_Q })).status, 401, 'signed-out command refused');
 
