@@ -3,10 +3,12 @@
 // run: node --test tests/front-door.test.js
 // Boots the real server on a throwaway JSON database and walks:
 //   GET /        → the WELCOME front page: the NEW approved front
-//                  door (Miguel, Dec 3 2026 ~5:09 PM "Make it" —
-//                  live deploy of the approved preview): patrimony
-//                  headline, the real DATA Patrimonio logo, EN/ES
-//                  toggle, hero CTA pointing at /screen, and NO
+//                  door (Miguel, Dec 4 2026 ~7:21 AM "Let's approve
+//                  it now" — ship of the approved sample in
+//                  data-sample-colors-2026-12-04/final): "Data Is
+//                  Money" brand, money headline, approved lion
+//                  emblem, EN/ES toggle, the one CTA pointing at
+//                  /screen, buyer + affiliate side doors, and NO
 //                  on-page funnel (no #panel, no data-view="valua").
 //   GET /screen  → the funnel's own page: it HAS #panel/#start
 //                  (the funnel moved here, behind the CTA).
@@ -46,15 +48,31 @@ test("front door is the welcome page; the funnel lives at /screen", async () => 
   const { child, base } = await boot();
   try {
     const home = await (await fetch(base + "/")).text();
-    // welcome front page: the NEW approved front door (Dec 3 2026)
-    assert.match(home, /<title>DATA Patrimonio \| Your Company's Data Is Patrimony<\/title>/);
-    assert.ok(home.includes("Your company's data is <em>patrimony.</em> We buy a copy — outright."), "new patrimony headline present");
-    assert.ok(home.includes('src="data:image/png;base64,') && home.includes("DATA Patrimonio logo"), "real DATA Patrimonio logo present (inlined — connector pushes are UTF-8 only)");
+    // welcome front page: the NEW approved front door (Dec 4 2026)
+    assert.match(home, /<title>Data Is Money — Your company's data is money<\/title>/);
+    assert.ok(home.includes("Your company's data is money. We buy a copy — outright."), "new money headline present, exactly");
+    assert.ok(!/patrim/i.test(home), "patrimony/patrimonio appear nowhere on the page (count 0)");
+    assert.ok(!home.includes("DATA Patrimonio"), "brand is Data Is Money everywhere");
+    assert.ok(home.includes('src="data:image/png;base64,') && home.includes("Gold lion emblem of Data Is Money"), "approved live lion emblem present (inlined data URI)");
     assert.ok(home.includes('id="lang-es"'), "EN/ES toggle present");
-    assert.ok(home.includes('href="/screen"'), "hero CTA points at /screen");
+    // ONE call to action, named the same everywhere, pointing at /screen
+    const ctas = [...home.matchAll(/<a class="cta" href="([^"]+)">([^<]+)<\/a>/g)];
+    assert.equal(ctas.length, 3, "three CTA placements (hero, worth, close)");
+    for (const [, href, label] of ctas) {
+      assert.equal(href, "/screen", "CTA points at the /screen funnel");
+      assert.equal(label, "How Much Is Your Data Worth?", "CTA name is the same everywhere");
+    }
+    // two quiet side doors: buyer contact path + affiliate door
+    assert.ok(home.includes("Buying data? Talk to our team"), "buyer side door present");
+    assert.ok(home.includes('href="mailto:hola@dataismoney.ai"'), "buyer door links the existing contact path");
+    assert.ok(home.includes("Refer sellers — earn 5%"), "affiliate side door present");
+    assert.ok(home.includes('href="/affiliate"'), "affiliate door links the existing /affiliate page");
+    assert.ok(!home.includes('href="/buyers"'), "no dead /buyers link");
+    // money line said once
+    assert.equal(home.split('class="money-line"').length - 1, 1, "money line said once (one money-line element)");
+    assert.ok(home.includes("$40,000") && home.includes("$4M"), "$40K floor / up to $4M present");
     assert.ok(!home.includes("Preview — for approval only"), "no preview banner on the live page");
-    assert.ok(!home.includes("Not live"), "no preview-bar remnant text on the live page");
-    assert.ok(!home.includes("Nothing changes until you approve"), "no preview-bar remnant text on the live page");
+    assert.ok(!home.includes("Sample — preview only"), "no sample note on the live page");
     // NO on-page funnel anymore
     assert.ok(!home.includes('id="panel"'), "no funnel panel on the home page");
     assert.ok(!home.includes('data-view="valua"'), "no funnel view on the home page");
