@@ -2102,7 +2102,7 @@ boot();}
     pageTitle = `Your Personal CFO — ${cfg.brand}`;
     pageDesc = 'BuildToKey Your Personal CFO: the books on the same record as the build — job cost against the lines the buyer approved, bills in one queue, and a double-entry ledger that balances, with every price change kept as append-only history.';
     pageUrl = 'https://buildtokey.com/cfo';
-    body = `<div class="subnav"><a class="brand" href="/"><img class="brand-logo" src="/assets/buildtokey-logo.png" alt="BuildToKey"></a><span class="subnav-links"><a href="#books">The Books</a><a href="#how">How it works</a><a href="#company">Company</a></span><span class="subnav-tag">Personal CFO</span></div>
+    body = `<div class="subnav"><a class="brand" href="/"><img class="brand-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey"></a><span class="subnav-links"><a href="#books">The Books</a><a href="#how">How it works</a><a href="#company">Company</a></span><span class="subnav-tag">Personal CFO</span></div>
 <div class="cf3-wrap">
 <section class="cf3-hero">
 <span class="cf3-pill">Personal CFO · The Books</span>
