@@ -8,6 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const { scoreLead } = require("./options");
+const intakeLogic = require("./intake");
 
 const YEAR = () => new Date().getFullYear();
 const folioOf = (year, n) => `DP-${year}-${String(n).padStart(4, "0")}`;
@@ -604,6 +605,170 @@ function postgres(url) {
       const { rows } = await pool.query(`SELECT status, changed_at FROM status_history WHERE folio=$1 ORDER BY id`, [folio]);
       return rows;
     },
+    /* ----- seller intake backend (Dec 5 2026, blueprint Part 3) -----
+       One intake = one folio from the SAME counter as submissions,
+       so the team works one queue. The state machine and the
+       signed-agreement gate live in server/intake.js and are
+       re-checked HERE (transitionIntake / createTransfer) so no
+       caller can move an intake — or move data — past the gate
+       by writing states directly. */
+    async createIntake(v) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const y = YEAR();
+        const { rows: [c] } = await client.query(
+          `INSERT INTO folio_counters (year, n) VALUES ($1, 1)
+           ON CONFLICT (year) DO UPDATE SET n = folio_counters.n + 1 RETURNING n`, [y]);
+        const folio = folioOf(y, c.n);
+        const { rows: [row] } = await client.query(
+          `INSERT INTO intakes (id, folio, company_name, contact_name, email, phone, lang, token_hash, details)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+          [v.id, folio, v.company_name, v.contact_name, v.email, v.phone || null, v.lang || null, v.token_hash, JSON.stringify(v.details || {})]);
+        await client.query(`INSERT INTO intake_history (intake_id, folio, from_state, to_state, actor) VALUES ($1,$2,NULL,'draft',$3)`,
+          [v.id, folio, v.actor || "seller"]);
+        await client.query("COMMIT");
+        return row;
+      } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    },
+    async getIntakeById(id) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ""))) return null;
+      const { rows } = await pool.query(`SELECT * FROM intakes WHERE id=$1`, [id]);
+      return rows[0] || null;
+    },
+    async getIntakeByFolio(folio) {
+      const { rows } = await pool.query(`SELECT * FROM intakes WHERE folio=$1`, [folio]);
+      return rows[0] || null;
+    },
+    async listIntakes(f = {}) {
+      const w = [], v = [];
+      if (f.state) { v.push(f.state); w.push(`state=$${v.length}`); }
+      const { rows } = await pool.query(`SELECT * FROM intakes ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY created_at DESC LIMIT 5000`, v);
+      return rows;
+    },
+    // Save-as-you-go: details are writable ONLY while the intake
+    // is a draft — once it is in review the record is what our
+    // side valued, and it no longer moves under the seller.
+    async saveIntakeDetails(id, details) {
+      const { rows: [r] } = await pool.query(
+        `UPDATE intakes SET details=$2, updated_at=now() WHERE id=$1 AND state='draft' RETURNING *`,
+        [id, JSON.stringify(details || {})]);
+      return r || null;
+    },
+    // Returns { intake } on success, { error } when the state
+    // machine or the agreement gate refuses, null when missing.
+    async transitionIntake(id, to, actor, detail = {}, patch = {}) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const { rows: [row] } = await client.query(`SELECT * FROM intakes WHERE id=$1 FOR UPDATE`, [id]);
+        if (!row) { await client.query("ROLLBACK"); return null; }
+        const { rows: [agr] } = await client.query(`SELECT * FROM intake_agreements WHERE intake_id=$1`, [id]);
+        const chk = intakeLogic.assertTransition(row, to, agr || null);
+        if (!chk.ok) { await client.query("ROLLBACK"); return { error: chk }; }
+        const sets = ["state=$2", "updated_at=now()"], v = [id, to];
+        for (const k of ["terms_note", "terms_amount", "terms_by", "qc_note", "buyer_note", "clawback_note", "assigned_to"])
+          if (patch[k] !== undefined) { v.push(patch[k]); sets.push(`${k}=$${v.length}`); }
+        if (to === "terms_sent") sets.push("terms_at=now()");
+        const { rows: [r] } = await client.query(`UPDATE intakes SET ${sets.join(", ")} WHERE id=$1 RETURNING *`, v);
+        await client.query(`INSERT INTO intake_history (intake_id, folio, from_state, to_state, actor, detail) VALUES ($1,$2,$3,$4,$5,$6)`,
+          [id, row.folio, row.state, to, actor || null, JSON.stringify(detail || {})]);
+        await client.query("COMMIT");
+        return { intake: r };
+      } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    },
+    async listIntakeHistory(folio) {
+      const { rows } = await pool.query(`SELECT * FROM intake_history WHERE folio=$1 ORDER BY id`, [folio]);
+      return rows;
+    },
+    /* ----- the purchase-agreement record (the gate) ----- */
+    async getAgreement(intakeId) {
+      const { rows } = await pool.query(`SELECT * FROM intake_agreements WHERE intake_id=$1`, [intakeId]);
+      return rows[0] || null;
+    },
+    async upsertAgreement(a) {
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO intake_agreements (id, intake_id, folio, status, document_ref)
+         VALUES ($1,$2,$3,'draft',$4)
+         ON CONFLICT (intake_id) DO UPDATE SET document_ref = COALESCE(EXCLUDED.document_ref, intake_agreements.document_ref), updated_at = now()
+         RETURNING *`,
+        [a.id, a.intake_id, a.folio, a.document_ref || null]);
+      return r;
+    },
+    async setAgreementStatus(intakeId, status, f = {}) {
+      const { rows: [r] } = await pool.query(
+        `UPDATE intake_agreements SET status=$2,
+           document_ref = COALESCE($3, document_ref),
+           sent_at   = CASE WHEN $2='sent'   THEN now() ELSE sent_at END,
+           signed_at = CASE WHEN $2='signed' THEN now() ELSE signed_at END,
+           signer_name = COALESCE($4, signer_name),
+           signed_by   = CASE WHEN $2='signed' THEN $5 ELSE signed_by END,
+           updated_at = now()
+         WHERE intake_id=$1 RETURNING *`,
+        [intakeId, status, f.document_ref || null, f.signer_name || null, f.signed_by || null]);
+      return r || null;
+    },
+    /* ----- connector slots (interface records only) ----- */
+    async upsertConnector(c) {
+      const { rows: [r] } = await pool.query(
+        `INSERT INTO intake_connectors (id, intake_id, folio, category, provider, status, external_ref, note)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (intake_id, category, provider) DO UPDATE SET
+           status = EXCLUDED.status, external_ref = COALESCE(EXCLUDED.external_ref, intake_connectors.external_ref),
+           note = COALESCE(EXCLUDED.note, intake_connectors.note), updated_at = now()
+         RETURNING *`,
+        [c.id, c.intake_id, c.folio, c.category, c.provider, c.status || "slot_open", c.external_ref || null, c.note || null]);
+      return r;
+    },
+    async getConnector(id) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ""))) return null;
+      const { rows } = await pool.query(`SELECT * FROM intake_connectors WHERE id=$1`, [id]);
+      return rows[0] || null;
+    },
+    async listConnectors(folio) {
+      const { rows } = await pool.query(`SELECT * FROM intake_connectors WHERE folio=$1 ORDER BY created_at`, [folio]);
+      return rows;
+    },
+    /* ----- transfers (opened ONLY behind the signed gate) ----- */
+    async createTransfer(t) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const { rows: [row] } = await client.query(`SELECT * FROM intakes WHERE id=$1 FOR UPDATE`, [t.intake_id]);
+        if (!row) { await client.query("ROLLBACK"); return null; }
+        const { rows: [agr] } = await client.query(`SELECT * FROM intake_agreements WHERE intake_id=$1`, [t.intake_id]);
+        if (!agr || agr.status !== "signed") {
+          await client.query("ROLLBACK");
+          return { error: { ok: false, error_code: "agreement_not_signed", error: "no data moves before the purchase agreement is signed" } };
+        }
+        if (!["agreement_signed", "transfer_ready", "transfer_in_progress"].includes(row.state)) {
+          await client.query("ROLLBACK");
+          return { error: { ok: false, error_code: "bad_transition", error: `cannot open a transfer while the intake is ${row.state}` } };
+        }
+        const paths = intakeLogic.drivePairPaths(row.folio);
+        const { rows: [r] } = await client.query(
+          `INSERT INTO intake_transfers (id, intake_id, folio, method, connector_id, redaction_state, drive_original_path, drive_show_path, note, opened_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+          [t.id, t.intake_id, row.folio, t.method, t.connector_id || null, t.redaction_state || "pending",
+           paths.original, paths.show, t.note || null, t.opened_by || null]);
+        await client.query("COMMIT");
+        return { transfer: r };
+      } catch (e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
+    },
+    async updateTransfer(id, p) {
+      const sets = [], v = [];
+      for (const k of ["state", "redaction_state", "drive_original_id", "drive_show_id", "note"])
+        if (p[k] !== undefined) { v.push(p[k]); sets.push(`${k}=$${v.length}`); }
+      if (!sets.length) return null;
+      sets.push("updated_at = now()");
+      v.push(id);
+      const { rows: [r] } = await pool.query(`UPDATE intake_transfers SET ${sets.join(", ")} WHERE id=$${v.length} RETURNING *`, v);
+      return r || null;
+    },
+    async listTransfers(folio) {
+      const { rows } = await pool.query(`SELECT * FROM intake_transfers WHERE folio=$1 ORDER BY created_at DESC`, [folio]);
+      return rows;
+    },
     /* ----- customer accounts + recovery (Dec 2 2026) ----- */
     async createCustomerAccount(a) {
       const { rows: [r] } = await pool.query(
@@ -727,7 +892,7 @@ function jsonFile(dir) {
   let chain = Promise.resolve();
   const locked = fn => (chain = chain.then(fn, fn));            // one write at a time
   const load = () => { let d; try { d = JSON.parse(fs.readFileSync(file, "utf8")); } catch { d = {}; }
-    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [], customerAccounts: [], customerRecovery: [], sellerPipelines: [], agreementDocuments: [], affiliateDocuments: [] }, d); };
+    return Object.assign({ counters: {}, submissions: [], samples: [], feedback: [], history: [], ids: 0, chatSessions: [], chatMessages: [], contactMessages: [], bookings: [], leads: [], staffUsers: [], outbox: [], offers: [], partnerMessages: [], fileMessages: [], checklist: [], fileNotes: {}, emailVerifications: [], affiliates: [], affiliateDeals: [], affiliateAccruals: [], affiliatePayouts: [], intakes: [], intakeAgreements: [], intakeConnectors: [], intakeTransfers: [], intakeHistory: [], customerAccounts: [], customerRecovery: [], sellerPipelines: [], agreementDocuments: [], affiliateDocuments: [] }, d); };
   const save = d => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify(d, null, 1)); fs.renameSync(file + ".tmp", file); };
   const strip = s => { const { upload_token_hash, ...r } = s; return r; };
   const jsonResolve = async (d, code) => {
@@ -1114,6 +1279,110 @@ function jsonFile(dir) {
       s.assigned_to = email || null; save(d); return true;
     }),
     async listStatusHistory(folio) { return load().history.filter(h => h.folio === folio).map(h => ({ status: h.status, changed_at: h.changed_at })); },
+    /* ----- seller intake backend (JSON-file mirrors, Dec 5 2026) ----- */
+    createIntake: v => locked(() => {
+      const d = load(), y = YEAR();
+      d.counters[y] = (d.counters[y] || 0) + 1;
+      const now = new Date().toISOString();
+      const r = { id: v.id, folio: folioOf(y, d.counters[y]), created_at: now, updated_at: now, state: "draft",
+        company_name: v.company_name, contact_name: v.contact_name, email: v.email, phone: v.phone || null,
+        lang: v.lang || null, token_hash: v.token_hash, details: v.details || {},
+        terms_note: null, terms_amount: null, terms_at: null, terms_by: null,
+        qc_note: null, buyer_note: null, clawback_note: null, assigned_to: null };
+      d.intakes.push(r);
+      d.intakeHistory.push({ id: ++d.ids, intake_id: v.id, folio: r.folio, from_state: null, to_state: "draft", actor: v.actor || "seller", detail: {}, created_at: now });
+      save(d); return r;
+    }),
+    async getIntakeById(id) { return (load().intakes || []).find(x => x.id === String(id)) || null; },
+    async getIntakeByFolio(folio) { return (load().intakes || []).find(x => x.folio === folio) || null; },
+    async listIntakes(f = {}) { return (load().intakes || []).filter(x => !f.state || x.state === f.state).slice().reverse(); },
+    saveIntakeDetails: (id, details) => locked(() => {
+      const d = load(), r = (d.intakes || []).find(x => x.id === String(id));
+      if (!r || r.state !== "draft") return null;
+      r.details = details || {}; r.updated_at = new Date().toISOString(); save(d); return r;
+    }),
+    transitionIntake: (id, to, actor, detail = {}, patch = {}) => locked(() => {
+      const d = load(), r = (d.intakes || []).find(x => x.id === String(id));
+      if (!r) return null;
+      const agr = (d.intakeAgreements || []).find(a => a.intake_id === r.id) || null;
+      const chk = intakeLogic.assertTransition(r, to, agr);
+      if (!chk.ok) return { error: chk };
+      const from = r.state;
+      r.state = to;
+      for (const k of ["terms_note", "terms_amount", "terms_by", "qc_note", "buyer_note", "clawback_note", "assigned_to"])
+        if (patch[k] !== undefined) r[k] = patch[k];
+      if (to === "terms_sent") r.terms_at = new Date().toISOString();
+      r.updated_at = new Date().toISOString();
+      d.intakeHistory.push({ id: ++d.ids, intake_id: r.id, folio: r.folio, from_state: from, to_state: to, actor: actor || null, detail: detail || {}, created_at: r.updated_at });
+      save(d); return { intake: r };
+    }),
+    async listIntakeHistory(folio) { return (load().intakeHistory || []).filter(h => h.folio === folio); },
+    async getAgreement(intakeId) { return (load().intakeAgreements || []).find(a => a.intake_id === String(intakeId)) || null; },
+    upsertAgreement: a => locked(() => {
+      const d = load();
+      let r = (d.intakeAgreements || []).find(x => x.intake_id === a.intake_id);
+      if (r) { if (a.document_ref) r.document_ref = a.document_ref; r.updated_at = new Date().toISOString(); }
+      else {
+        const now = new Date().toISOString();
+        r = { id: a.id, intake_id: a.intake_id, folio: a.folio, status: "draft", document_ref: a.document_ref || null,
+          sent_at: null, signed_at: null, signer_name: null, signed_by: null, created_at: now, updated_at: now };
+        d.intakeAgreements.push(r);
+      }
+      save(d); return r;
+    }),
+    setAgreementStatus: (intakeId, status, f = {}) => locked(() => {
+      const d = load(), r = (d.intakeAgreements || []).find(x => x.intake_id === String(intakeId));
+      if (!r) return null;
+      const now = new Date().toISOString();
+      r.status = status;
+      if (f.document_ref) r.document_ref = f.document_ref;
+      if (status === "sent") r.sent_at = now;
+      if (status === "signed") { r.signed_at = now; r.signed_by = f.signed_by || null; }
+      if (f.signer_name) r.signer_name = f.signer_name;
+      r.updated_at = now; save(d); return r;
+    }),
+    upsertConnector: c => locked(() => {
+      const d = load();
+      let r = (d.intakeConnectors || []).find(x => x.intake_id === c.intake_id && x.category === c.category && x.provider === c.provider);
+      if (r) {
+        r.status = c.status || r.status;
+        if (c.external_ref) r.external_ref = c.external_ref;
+        if (c.note) r.note = c.note;
+        r.updated_at = new Date().toISOString();
+      } else {
+        const now = new Date().toISOString();
+        r = { id: c.id, intake_id: c.intake_id, folio: c.folio, category: c.category, provider: c.provider,
+          status: c.status || "slot_open", external_ref: c.external_ref || null, note: c.note || null, created_at: now, updated_at: now };
+        d.intakeConnectors.push(r);
+      }
+      save(d); return r;
+    }),
+    async getConnector(id) { return (load().intakeConnectors || []).find(x => x.id === String(id)) || null; },
+    async listConnectors(folio) { return (load().intakeConnectors || []).filter(x => x.folio === folio); },
+    createTransfer: t => locked(() => {
+      const d = load(), r = (d.intakes || []).find(x => x.id === t.intake_id);
+      if (!r) return null;
+      const agr = (d.intakeAgreements || []).find(a => a.intake_id === r.id) || null;
+      if (!agr || agr.status !== "signed")
+        return { error: { ok: false, error_code: "agreement_not_signed", error: "no data moves before the purchase agreement is signed" } };
+      if (!["agreement_signed", "transfer_ready", "transfer_in_progress"].includes(r.state))
+        return { error: { ok: false, error_code: "bad_transition", error: `cannot open a transfer while the intake is ${r.state}` } };
+      const paths = intakeLogic.drivePairPaths(r.folio);
+      const now = new Date().toISOString();
+      const row = { id: t.id, intake_id: r.id, folio: r.folio, method: t.method, connector_id: t.connector_id || null,
+        state: "opened", redaction_state: t.redaction_state || "pending",
+        drive_original_path: paths.original, drive_show_path: paths.show,
+        drive_original_id: null, drive_show_id: null, note: t.note || null, opened_by: t.opened_by || null,
+        created_at: now, updated_at: now };
+      d.intakeTransfers.push(row); save(d); return { transfer: row };
+    }),
+    updateTransfer: (id, p) => locked(() => {
+      const d = load(), r = (d.intakeTransfers || []).find(x => x.id === String(id));
+      if (!r) return null;
+      for (const k of ["state", "redaction_state", "drive_original_id", "drive_show_id", "note"]) if (p[k] !== undefined) r[k] = p[k];
+      r.updated_at = new Date().toISOString(); save(d); return r;
+    }),
+    async listTransfers(folio) { return (load().intakeTransfers || []).filter(x => x.folio === folio).slice().reverse(); },
     /* ----- customer accounts + recovery (JSON-file mirrors, Dec 2 2026) ----- */
     createCustomerAccount: a => locked(() => {
       const d = load();

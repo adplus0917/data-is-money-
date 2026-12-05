@@ -711,6 +711,123 @@ DO $$ BEGIN
 END $$;
 
 -- ============================================================
+-- SELLER INTAKE BACKEND (Dec 5 2026, on the Dec 4 blueprint
+-- Part 3 — Miguel's ruling: details first → agreement second →
+-- connect-and-pull LAST; nothing moves before the paper is
+-- signed). One intake = one folio from the SAME folio_counters
+-- the submissions use, so the team's queue stays one list.
+-- The intake state machine lives in server/intake.js; the
+-- agreement gate is enforced in the route + db layers: a
+-- transfer row can only be opened when the intake's agreement
+-- record is 'signed'. DATA buys a copy outright with full
+-- rights — there is no license concept anywhere in this model.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS intakes (
+  id            uuid PRIMARY KEY,
+  folio         text UNIQUE NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  state         text NOT NULL DEFAULT 'draft' CHECK (state IN
+                ('draft','in_review','terms_sent','agreement_pending','agreement_signed',
+                 'transfer_ready','transfer_in_progress','sample_qc','buyer_review',
+                 'approved','payout_ready','paid','clawback','rejected','cancelled')),
+  company_name  text NOT NULL,
+  contact_name  text NOT NULL,
+  email         text NOT NULL,
+  phone         text,
+  lang          text,
+  token_hash    text NOT NULL,               -- sha256 of the seller's private intake token
+  details       jsonb NOT NULL DEFAULT '{}', -- tools[] + legal{} + company block (server/intake.js)
+  terms_note    text,                        -- the terms our side returned at review (step 2)
+  terms_amount  numeric,
+  terms_at      timestamptz,
+  terms_by      text,
+  qc_note       text,                        -- sample verification note (step 5)
+  buyer_note    text,                        -- buyer approval note (step 5)
+  clawback_note text,                        -- why the corpus proved materially false
+  assigned_to   text
+);
+CREATE INDEX IF NOT EXISTS intakes_state_idx ON intakes (state, created_at DESC);
+CREATE INDEX IF NOT EXISTS intakes_email_idx ON intakes (lower(email));
+
+-- Intake state history: every transition, who made it, when.
+CREATE TABLE IF NOT EXISTS intake_history (
+  id         bigserial PRIMARY KEY,
+  intake_id  uuid NOT NULL REFERENCES intakes(id) ON DELETE CASCADE,
+  folio      text NOT NULL,
+  from_state text,
+  to_state   text NOT NULL,
+  actor      text,
+  detail     jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS intake_history_folio_idx ON intake_history (folio, id);
+
+-- The purchase-agreement record. The paper itself is drafted by
+-- Andrew Manie (full-disclosure purchase paper); this row is the
+-- GATE: status flips draft → sent → signed, and only 'signed'
+-- unlocks the transfer step. document_ref points at the paper
+-- wherever it is stored — no legal text lives in this table.
+CREATE TABLE IF NOT EXISTS intake_agreements (
+  id            uuid PRIMARY KEY,
+  intake_id     uuid UNIQUE NOT NULL REFERENCES intakes(id) ON DELETE CASCADE,
+  folio         text NOT NULL,
+  status        text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','sent','signed','void')),
+  document_ref  text,
+  sent_at       timestamptz,
+  signed_at     timestamptz,
+  signer_name   text,
+  signed_by     text,                        -- staff actor who recorded the signature
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Connector slots: one row per seller system our side may pull
+-- from AFTER the gate. A slot is an interface record only —
+-- 'credentials_pending' until a real connector is wired; no
+-- third-party connection exists in this build.
+CREATE TABLE IF NOT EXISTS intake_connectors (
+  id            uuid PRIMARY KEY,
+  intake_id     uuid NOT NULL REFERENCES intakes(id) ON DELETE CASCADE,
+  folio         text NOT NULL,
+  category      text NOT NULL,               -- one of the 8 intake categories
+  provider      text NOT NULL,               -- google_drive | dropbox | box | onedrive | s3 | sftp | manual_upload
+  status        text NOT NULL DEFAULT 'slot_open' CHECK (status IN
+                ('slot_open','credentials_pending','connected','pulling','done','failed','revoked')),
+  external_ref  text,
+  note          text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (intake_id, category, provider)
+);
+CREATE INDEX IF NOT EXISTS intake_connectors_folio_idx ON intake_connectors (folio);
+
+-- Transfers: opened only behind the signed gate. Two methods:
+-- connect_pull (through a connector slot) and drive_pair_upload
+-- (structured upload into the client's Drive folder pair —
+-- ORIGINAL locked masters / SHOW watermarked copies, the Dec 3
+-- regulation; never an open public link). Redaction state rides
+-- every transfer: identifiers are stripped by the seller before
+-- transfer, or redacted on our side under the agreement.
+CREATE TABLE IF NOT EXISTS intake_transfers (
+  id            uuid PRIMARY KEY,
+  intake_id     uuid NOT NULL REFERENCES intakes(id) ON DELETE CASCADE,
+  folio         text NOT NULL,
+  method        text NOT NULL CHECK (method IN ('connect_pull','drive_pair_upload')),
+  connector_id  uuid REFERENCES intake_connectors(id),
+  state         text NOT NULL DEFAULT 'opened' CHECK (state IN ('opened','in_progress','received','failed','cancelled')),
+  redaction_state text NOT NULL DEFAULT 'pending' CHECK (redaction_state IN
+                ('pending','stripped_by_seller','redacted_by_data','verified_clean')),
+  drive_original_path text,                  -- the pair paths (server/intake.js drivePairPaths)
+  drive_show_path     text,
+  drive_original_id   text,                  -- folder ids once a Drive client creates the pair
+  drive_show_id       text,
+  note          text,
+  opened_by     text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS intake_transfers_folio_idx ON intake_transfers (folio, created_at DESC);
 -- CUSTOMER ACCOUNTS + PASSWORD RECOVERY (Dec 2 2026, Miguel's order).
 -- Sellers/customers get their OWN login (email + scrypt password,
 -- server/customer-auth.js), separate from staff (staff_users),

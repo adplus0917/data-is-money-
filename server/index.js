@@ -103,6 +103,13 @@ require("./console-routes")(app, { db, limiter, log });
 // Its admin endpoints live under /api/admin/console/affiliates/* and
 // render in their OWN "Affiliates" tab of the team panel — separate
 // from the leads/CRM tabs by Miguel's direction (Nov 30 2026).
+
+/* ---------- seller intake backend (Dec 5 2026, on the Dec 4
+   blueprint Part 3): details first → agreement second →
+   connect-and-pull last. The intake rides the same folio model;
+   the signed-agreement gate is enforced in server/intake.js,
+   server/db.js and server/intake-routes.js. ---------- */
+require("./intake-routes")(app, { db, limiter, log });
 require("./affiliate-routes")(app, { db, limiter, log, approvals });
 // Referrer paperwork vault (P2, Dec 3 2026): the referrer's own
 // documents (agreement copy once legal issues it, tax/payment
