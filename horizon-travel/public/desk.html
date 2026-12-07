@@ -41,7 +41,8 @@
     <div class="tabs" id="tabs">
       <button data-t="inquiry" class="on">Inquiry</button><button data-t="search">Search all channels</button>
       <button data-t="portal">Record portal price</button><button data-t="history">Price history</button>
-      <button data-t="alerts">Alerts</button><button data-t="suppliers">Suppliers</button><button data-t="customers">Circle customers</button>
+      <button data-t="customers">Customers</button><button data-t="comeback">Come back</button>
+      <button data-t="alerts">Alerts</button><button data-t="emails">Emails</button><button data-t="suppliers">Suppliers</button>
     </div>
 
     <div data-p="inquiry"><div class="panel" id="inq-detail"><p class="muted">Pick an inquiry on the left.</p></div></div>
@@ -111,12 +112,15 @@
       <div id="history-out"></div>
     </div>
 
+    <div data-p="customers" hidden>
+      <div class="panel"><form id="cust-search" class="row" style="align-items:end"><div class="field"><label>Search name, email or phone</label><input name="q"></div><div class="field"><button class="btn" type="submit">Search</button></div></form></div>
+      <div class="panel table-scroll" id="cust-list"></div>
+      <div id="cust-detail"></div>
+    </div>
+    <div data-p="comeback" hidden><div class="panel"><h3>Who to contact this week</h3><p class="small muted">Birthdays in the next 30 days, about a year since the last trip, credit about to expire, close to the next Horizon Circle level, unused Escape for Two.</p><div id="comeback-out"></div></div></div>
+    <div data-p="emails" hidden><div class="panel table-scroll" id="emails-out"></div></div>
     <div data-p="alerts" hidden><div class="panel" id="alerts-out"></div></div>
     <div data-p="suppliers" hidden><div class="panel table-scroll" id="suppliers-out"></div></div>
-    <div data-p="customers" hidden>
-      <div class="panel table-scroll" id="customers-out"><p class="muted">Loading Horizon Circle customers…</p></div>
-      <div class="panel" id="customer-detail" hidden></div>
-    </div>
   </main>
 </div>
 <script src="/js/desk.js"></script>

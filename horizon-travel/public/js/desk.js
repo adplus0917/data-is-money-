@@ -46,6 +46,8 @@
     document.querySelectorAll('[data-p]').forEach(p => { p.hidden = p.dataset.p !== tab; });
     if (tab === 'alerts') loadAlerts();
     if (tab === 'customers') loadCustomers();
+    if (tab === 'comeback') loadComeback();
+    if (tab === 'emails') loadEmails();
   }
   $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.t); });
   $('#filters').addEventListener('click', e => {
@@ -88,8 +90,31 @@
         <div class="field"><button class="btn secondary" id="save-inq">Save</button></div>
         <div class="field"><button class="btn" id="search-inq">Search all channels for this trip</button></div>
       </div>
+      ${i.customerId ? `<p class="small"><a href="#" data-cust="${i.customerId}">Open customer record →</a></p>` : ''}
+      <h3 style="margin-top:10px">Record the booking</h3>
+      <form id="book-form" class="row" style="align-items:end">
+        <div class="field"><label>Supplier</label><select name="supplier">${supplierOptions}</select></div>
+        <div class="field"><label>Resort / ship / flight</label><input name="product" required></div>
+        <div class="field"><label>Confirmation #</label><input name="supplierConfirmation"></div>
+        <div class="field"><label>Customer total $</label><input name="customerTotalUsd" type="number" step="0.01" min="0" required></div>
+        <div class="field"><label>Horizon margin $</label><input name="horizonMarginUsd" type="number" step="0.01" min="0" required></div>
+        <div class="field"><label>Trip starts</label><input name="travelStartDate" type="date" value="${esc(i.departDate || '')}"></div>
+        <div class="field"><label>Trip ends</label><input name="travelEndDate" type="date" value="${esc(i.returnDate || '')}"></div>
+        <div class="field"><label>Use travel credit $</label><input name="creditAppliedUsd" type="number" step="0.01" min="0" value="0"></div>
+        <div class="field"><label>Use Escape for Two $</label><input name="escapeAppliedUsd" type="number" step="0.01" min="0" value="0"></div>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="registeredInResortProgram" style="width:auto;min-height:0"> Registered in resort program</label>
+        <input type="hidden" name="inquiryId" value="${i.id}">
+        <div class="field"><button class="btn" type="submit">Save booking</button></div>
+      </form>
+      <div class="msg" id="book-msg" hidden></div>
       <h3 style="margin-top:10px">History</h3>
       <ul class="small">${events.map(ev => `<li>${new Date(ev.at).toLocaleString()} - ${esc(ev.actor)}: ${esc(ev.note)}</li>`).join('')}</ul>`;
+    $('#book-form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const d = formData(ev.target); d.registeredInResortProgram = !!ev.target.registeredInResortProgram.checked;
+      try { const r = await api('/bookings', { method: 'POST', body: JSON.stringify(d) }); msg($('#book-msg'), 'ok', `Booking #${r.id} saved. Mark it completed after the trip to post Horizon Circle credit.`); loadList(); }
+      catch (err) { msg($('#book-msg'), 'err', err.message); }
+    });
     $('#save-inq').addEventListener('click', async () => {
       const body = { status: $('#st').value }; if ($('#adv').value) body.advisorId = $('#adv').value;
       await api('/inquiries/' + i.id, { method: 'PATCH', body: JSON.stringify(body) });
@@ -135,8 +160,10 @@
   });
 
   // ---------- portal price ----------
+  let supplierOptions = '';
   async function loadSuppliers() {
     const { suppliers } = await api('/suppliers');
+    supplierOptions = suppliers.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
     $('#portal-supplier').innerHTML = suppliers.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
     $('#suppliers-out').innerHTML = `<table><thead><tr><th>Supplier</th><th>Channel</th><th>Sells</th><th class="num">Land %</th><th class="num">Air %</th><th>Wave</th><th>Mode</th><th>Notes</th></tr></thead><tbody>${
       suppliers.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.channel)}</td><td>${esc(s.kinds.join(', '))}</td><td class="num">${(s.landCommissionRate * 100).toFixed(0)}%</td><td class="num">${(s.airCommissionRate * 100).toFixed(0)}%</td><td>${s.wave}</td><td><span class="status ${s.mode === 'sample' ? 'new' : s.mode === 'off' ? 'closed' : 'booked'}">${esc(s.mode)}</span></td><td class="small">${esc(s.notes)}</td></tr>`).join('')
@@ -172,66 +199,88 @@
     $('#history-out').innerHTML = h;
   });
 
-  // ---------- Horizon Circle CRM ----------
-  async function loadCustomers() {
-    const list = await api('/customers');
-    $('#customers-out').innerHTML = list.length ? `<table><thead><tr><th>Customer</th><th>Tier</th><th class="num">Points</th><th class="num">Booked 12 mo</th><th>Next tier</th><th>Last trip</th><th>Flags</th></tr></thead><tbody>${
-      list.map(c => `<tr data-cust="${c.id}" style="cursor:pointer">
-        <td><b>${esc(c.name)}</b><div class="small muted">${esc(c.email)}${c.homeAirport ? ' · ' + esc(c.homeAirport) : ''}</div></td>
-        <td>${esc(c.tierName)}</td>
-        <td class="num">${c.pointsBalance.toLocaleString()}</td>
-        <td class="num">${money(c.rollingSpendUsd)}</td>
-        <td>${c.nextTierName ? `${money(c.nextTierGapUsd)} to ${esc(c.nextTierName)}` : '-'}</td>
-        <td>${c.lastTripAt ? esc(c.lastTripAt.slice(0, 10)) : '-'}</td>
-        <td>${c.dormant12mo ? '<span class="note">no trip in 12 months</span> ' : ''}${c.pointsExpiringSoon > 0 ? `<span class="note">${c.pointsExpiringSoon.toLocaleString()} pts expiring &lt;60d</span>` : ''}</td>
-      </tr>`).join('')}</tbody></table>` : '<p class="muted">No Circle customers yet. Accounts open on the public site under My account.</p>';
-    document.querySelectorAll('[data-cust]').forEach(tr => tr.addEventListener('click', () => openCustomer(Number(tr.dataset.cust))));
-  }
-
-  async function openCustomer(id) {
-    const { summary: s, ledger, trips, savedSearches } = await api('/customers/' + id);
-    const c = s.customer;
-    const el = $('#customer-detail');
-    el.hidden = false;
-    el.innerHTML = `
-      <h3>${esc(c.name)} <span class="small muted">${esc(c.email)}${c.phone ? ' · ' + esc(c.phone) : ''} · home ${esc(c.homeAirport || '-')} · ref ${esc(c.referralCode)}</span></h3>
-      <p><b>${esc(s.tier.name)}</b> · ${s.pointsBalance.toLocaleString()} points ($${s.creditUsd.toFixed(2)} credit) · ${money(s.rollingSpendUsd)} booked in 12 months${s.next ? ` · ${money(s.next.gapUsd)} to ${esc(s.next.name)}` : ''}${s.pointsExpiringSoon ? ` · <span class="note">${s.pointsExpiringSoon.toLocaleString()} points expiring in 60 days</span>` : ''}</p>
-      <div class="row" style="align-items:end">
-        <form id="cust-credit" class="row" style="align-items:end">
-          <div class="field"><label>Credit a booked trip $</label><input name="amountUsd" type="number" step="0.01" min="0" required></div>
-          <div class="field"><label>Note</label><input name="note"></div>
-          <div class="field"><button class="btn" type="submit">Credit points</button></div>
-        </form>
-        <form id="cust-adjust" class="row" style="align-items:end">
-          <div class="field"><label>Adjust points (+ add / - redeem)</label><input name="points" type="number" step="1" required></div>
-          <div class="field"><label>Note</label><input name="note"></div>
-          <div class="field"><button class="btn secondary" type="submit">Apply</button></div>
-        </form>
-      </div>
-      <div class="msg" hidden></div>
-      <div class="row" style="align-items:start">
-        <div style="flex:1;min-width:260px"><h4>Trips</h4>${trips.length ? `<ul class="small">${trips.map(b => `<li>${esc(b.supplier)} - ${money(b.customerTotalUsd)} · ${esc((b.createdAt ?? '').slice(0, 10))}</li>`).join('')}</ul>` : '<p class="muted small">None credited yet.</p>'}</div>
-        <div style="flex:1;min-width:260px"><h4>Saved searches</h4>${savedSearches.length ? `<ul class="small">${savedSearches.map(x => `<li>${esc(x.params.origin ?? '')} → ${esc(x.params.destination)} ${esc(x.params.departDate)}${x.lastBestUsd != null ? ' · best ' + money(x.lastBestUsd) : ''}</li>`).join('')}</ul>` : '<p class="muted small">None.</p>'}</div>
-        <div style="flex:1;min-width:260px"><h4>Points ledger</h4>${ledger.length ? `<ul class="small">${ledger.map(l => `<li>${l.points > 0 ? '+' : ''}${l.points.toLocaleString()} - ${esc(l.note ?? l.kind)} <span class="muted">(${esc((l.createdAt ?? '').slice(0, 10))})</span></li>`).join('')}</ul>` : '<p class="muted small">No entries yet.</p>'}</div>
-      </div>`;
-    const m = el.querySelector('.msg');
-    $('#cust-credit').addEventListener('submit', async e => {
-      e.preventDefault();
-      try { const r = await api(`/customers/${id}/credit`, { method: 'POST', body: JSON.stringify(formData(e.target)) }); msg(m, 'ok', `Credited ${r.pointsEarned.toLocaleString()} points (${esc(r.tierBefore)} rate)${r.referralPaid ? ' + referral bonus paid to both sides' : ''}`); loadCustomers(); }
-      catch (err) { msg(m, 'err', err.message); }
-    });
-    $('#cust-adjust').addEventListener('submit', async e => {
-      e.preventDefault();
-      try { const d = formData(e.target); d.points = Number(d.points); await api(`/customers/${id}/adjust`, { method: 'POST', body: JSON.stringify(d) }); msg(m, 'ok', 'Points adjusted.'); openCustomer(id); loadCustomers(); }
-      catch (err) { msg(m, 'err', err.message); }
-    });
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
   // ---------- alerts ----------
   async function loadAlerts() {
     const a = await api('/alerts');
     $('#alerts-out').innerHTML = a.length ? '<ul>' + a.map(x => `<li>${new Date(x.createdAt).toLocaleString()} - ${esc(x.message)}${x.advisorId ? ' (' + esc(x.advisorId) + ')' : ''}</li>`).join('') + '</ul>' : '<p class="muted">No price-drop alerts yet. They come from the watch-list job once real prices are recorded.</p>';
+  }
+
+  // ---------- CRM ----------
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-cust]');
+    if (a) { e.preventDefault(); show('customers'); openCustomer(Number(a.dataset.cust)); }
+  });
+  $('#cust-search').addEventListener('submit', e => { e.preventDefault(); loadCustomers(e.target.q.value); });
+
+  async function loadCustomers(q = '') {
+    const list = await api('/customers' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    $('#cust-list').innerHTML = list.length ? `<table><thead><tr><th>Customer</th><th>Status</th><th class="num">Spent this year</th><th class="num">Lifetime spend</th><th class="num">Lifetime margin</th><th class="num">Credit</th><th class="num">Trips</th><th>Last trip</th></tr></thead><tbody>${
+      list.map(c => `<tr data-cust="${c.id}" style="cursor:pointer"><td><b>${esc(c.name)}</b><div class="small muted">${esc(c.email)}${c.marketingOptIn ? ' · opted in' : ''}</div></td><td>${esc(c.tier)}</td><td class="num">${money(c.spendThisYear)}</td><td class="num">${money(c.lifetimeSpend)}</td><td class="num">${money(c.lifetimeMargin)}</td><td class="num">${money(c.creditUsd)}${c.escapeUsd ? '<div class="small">+ ' + money(c.escapeUsd) + ' escape</div>' : ''}</td><td class="num">${c.trips}${c.upcoming ? ' <span class="small muted">(+' + c.upcoming + ' booked)</span>' : ''}</td><td>${esc(c.lastTrip || '-')}</td></tr>`).join('')
+    }</tbody></table>` : '<p class="muted">No customers yet. Every inquiry and Founding Traveler signup creates one.</p>';
+  }
+
+  async function openCustomer(id) {
+    const d = await api('/customers/' + id);
+    const c = d.customer, s = d.status, b = d.balance;
+    $('#cust-detail').innerHTML = `<div class="panel">
+      <p class="small muted">Customer #${c.id} · since ${new Date(c.createdAt).toLocaleDateString()} · source: ${esc(c.source)}${d.referredByName ? ' · referred by ' + esc(d.referredByName) : ''} · friend code ${esc(c.referralCode)}</p>
+      <h2>${esc(c.name)}</h2>
+      <p><a href="mailto:${esc(c.email)}">${esc(c.email)}</a>${c.phone ? ' · ' + esc(c.phone) : ''} · ${esc(c.language)}${c.birthday ? ' · birthday ' + esc(c.birthday) : ''}</p>
+      <div class="grid" style="margin:12px 0">
+        <div class="card"><div class="eyebrow">Horizon Circle</div><div class="stat">${esc(s.tier.name)}</div><div class="small muted">${money(s.spendThisYear)} this year · ${money(s.spendLastYear)} last year${s.heldFromLastYear ? ' (status held)' : ''}</div>${s.next ? `<div class="small">${money(s.next.remainingUsd)} to ${esc(s.next.tier.name)}</div>` : ''}</div>
+        <div class="card"><div class="eyebrow">Travel credit</div><div class="stat">${money(b.creditUsd)}</div>${b.escapeUsd ? `<div class="small">Escape for Two ${money(b.escapeUsd)}</div>` : ''}</div>
+      </div>
+      <form id="cust-edit" class="row" style="align-items:end">
+        <div class="field"><label>Phone</label><input name="phone" value="${esc(c.phone || '')}"></div>
+        <div class="field"><label>Birthday (MM-DD)</label><input name="birthday" value="${esc(c.birthday || '')}" maxlength="5"></div>
+        <div class="field"><label>Tags (comma separated)</label><input name="tags" value="${esc(c.tags.join(', '))}"></div>
+        <div class="field" style="grid-column:1/-1"><label>Notes (desk only)</label><textarea name="notes" rows="3">${esc(c.notes || '')}</textarea></div>
+        <div class="field"><button class="btn secondary" type="submit">Save notes</button></div>
+      </form>
+      <h3>Trips</h3>
+      <div class="table-scroll"><table><thead><tr><th>#</th><th>Trip</th><th>Dates</th><th>Status</th><th class="num">Total</th><th class="num">Margin</th><th class="num">Credit used</th><th></th></tr></thead><tbody>${
+        d.bookings.map(x => `<tr><td>${x.id}</td><td>${esc(x.product || x.supplier)}<div class="small muted">${esc(x.supplier)}${x.supplierConfirmation ? ' · ' + esc(x.supplierConfirmation) : ''}</div></td><td>${esc(x.travelStartDate || '')} → ${esc(x.travelEndDate || '')}</td><td><span class="status ${x.status === 'traveled' ? 'booked' : x.status === 'cancelled' ? 'closed' : 'quoted'}">${esc(x.status)}</span></td><td class="num">${money(x.customerTotalUsd)}</td><td class="num">${money(x.horizonMarginUsd)}</td><td class="num">${money(x.creditAppliedUsd)}</td><td>${x.status === 'confirmed' ? `<button class="lang" data-traveled="${x.id}">Mark completed</button> <button class="lang" data-cancel="${x.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No bookings yet.</td></tr>'
+      }</tbody></table></div>
+      <h3 style="margin-top:16px">Credit activity</h3>
+      <ul class="list">${d.ledger.slice().reverse().map(e => `<li><span>${esc(e.note)}<br><span class="small muted">${new Date(e.createdAt).toLocaleDateString()} · ${esc(e.kind)} · by ${esc(e.actor)}${e.expiresAt ? ' · expires ' + esc(e.expiresAt) : ''}</span></span><span class="${e.amountUsd > 0 ? 'plus' : 'minus'}">${e.amountUsd > 0 ? '+' : '−'}${money(Math.abs(e.amountUsd))}</span></li>`).join('') || '<li class="muted">None yet.</li>'}</ul>
+      <form id="cust-credit" class="row" style="align-items:end;margin-top:12px">
+        <div class="field"><label>Adjust credit $ (+ or −)</label><input name="amountUsd" type="number" step="0.01"></div>
+        <div class="field" style="grid-column:span 2"><label>Reason (required)</label><input name="note"></div>
+        <div class="field"><button class="btn secondary" type="submit">Adjust</button></div>
+      </form>
+      <div class="msg" id="cust-msg" hidden></div>
+    </div>`;
+    $('#cust-edit').addEventListener('submit', async e => {
+      e.preventDefault();
+      try { await api('/customers/' + id, { method: 'PATCH', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); msg($('#cust-msg'), 'ok', 'Saved.'); }
+      catch (err) { msg($('#cust-msg'), 'err', err.message); }
+    });
+    $('#cust-credit').addEventListener('submit', async e => {
+      e.preventDefault();
+      try { await api('/customers/' + id + '/credit', { method: 'POST', body: JSON.stringify(formData(e.target)) }); await openCustomer(id); loadCustomers(); }
+      catch (err) { msg($('#cust-msg'), 'err', err.message); }
+    });
+    $('#cust-detail').querySelectorAll('[data-traveled]').forEach(btn => btn.addEventListener('click', async () => {
+      try { const r = await api(`/bookings/${btn.dataset.traveled}/traveled`, { method: 'POST', body: '{}' }); await openCustomer(id); msg($('#cust-msg'), 'ok', r.posted.length ? 'Posted: ' + r.posted.map(p => money(p.amountUsd) + ' ' + p.kind).join(', ') : 'Marked completed (no credit on this trip).'); loadCustomers(); }
+      catch (err) { msg($('#cust-msg'), 'err', err.message); }
+    }));
+    $('#cust-detail').querySelectorAll('[data-cancel]').forEach(btn => btn.addEventListener('click', async () => {
+      try { await api(`/bookings/${btn.dataset.cancel}/cancel`, { method: 'POST', body: '{}' }); await openCustomer(id); }
+      catch (err) { msg($('#cust-msg'), 'err', err.message); }
+    }));
+    $('#cust-detail').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function loadComeback() {
+    const list = await api('/reminders');
+    const label = { birthday: 'Birthday', anniversary: 'Rebook', lapsed: 'Check in', expiring: 'Credit expiring', near_tier: 'Near next level', escape: 'Escape for Two' };
+    $('#comeback-out').innerHTML = list.length ? '<ul class="list">' + list.map(r => `<li><span><a href="#" data-cust="${r.customerId}"><b>${esc(r.name)}</b></a> · ${esc(r.reason)}<br><span class="small muted">${esc(r.email)}</span></span><span class="pill">${esc(label[r.kind] || r.kind)}</span></li>`).join('') + '</ul>' : '<p class="muted">Nobody to chase this week.</p>';
+  }
+
+  async function loadEmails() {
+    const o = await api('/outbox');
+    $('#emails-out').innerHTML = (o.providerConfigured ? '' : '<p class="sample-note">No email provider is set up yet, so these emails were saved but not sent. Set RESEND_API_KEY and MAIL_FROM on the server.</p>') +
+      `<table><thead><tr><th>When</th><th>To</th><th>Subject</th><th>Sent</th></tr></thead><tbody>${o.messages.map(m => `<tr><td>${new Date(m.createdAt).toLocaleString()}</td><td>${esc(m.to)}</td><td>${esc(m.subject)}</td><td>${m.sentAt ? 'Yes' : m.error ? '<span class="note">' + esc(m.error) + '</span>' : 'No'}</td></tr>`).join('')}</tbody></table>`;
   }
 
   if (token) start().catch(() => signOut());

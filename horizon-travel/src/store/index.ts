@@ -1,21 +1,26 @@
-import type { Customer, Inquiry, InquiryStatus, LedgerEntry, LedgerKind, PricedOption, SavedSearch, TripRequest } from '../types.js';
-
-export interface NewCustomer {
-  name: string; email: string; phone?: string; homeAirport?: string; birthday?: string;
-  language: string; passwordHash: string; referralCode: string; referredBy?: number;
-}
-
-export interface CircleStats {
-  rollingSpendUsd: number;   // booked spend credited in the last 12 months
-  pointsBalance: number;
-  pointsExpiringSoon: number; // unspent points expiring within 60 days
-  lastTripAt?: string | null; // most recent booking credited to this customer
-}
+import type { Booking, BookingStatus, Customer, Inquiry, InquiryStatus, LedgerEntry, LedgerKind, PricedOption, TripRequest } from '../types.js';
 
 export interface NewInquiry {
   service: string; name: string; email: string; phone?: string; language: string;
   destination?: string; origin?: string; departDate?: string; returnDate?: string;
   adults: number; children: number; flexibility: Inquiry['flexibility']; notes?: string;
+  customerId?: number;
+}
+
+export interface NewCustomer { email: string; name: string; phone?: string; language: string; source: string; referredBy?: number; marketingOptIn?: boolean }
+export interface CustomerPatch { name?: string; phone?: string | null; language?: string; birthday?: string | null; notes?: string | null; tags?: string[]; marketingOptIn?: boolean }
+export interface NewBooking {
+  inquiryId: number; customerId?: number; observationId?: number; supplier: string; supplierConfirmation?: string; product?: string;
+  customerTotalUsd: number; horizonMarginUsd: number; registeredInResortProgram: boolean;
+  travelStartDate?: string; travelEndDate?: string; creditAppliedUsd?: number;
+}
+export interface NewLedger { customerId: number; kind: LedgerKind; amountUsd: number; bookingId?: number; expiresAt?: string; note: string; actor: string }
+
+/** Random, readable referral code (no 0/O/1/I). */
+export function newReferralCode(): string {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(7));
+  return 'HZ' + [...bytes].map(b => abc[b % abc.length]).join('');
 }
 
 export interface ObservationRow {
@@ -36,47 +41,38 @@ export interface Store {
   recordObservation(searchId: number, req: TripRequest, o: PricedOption, seasonTags: string[]): Promise<number>;
   observations(filter: { destination: string; origin?: string; product?: string }): Promise<ObservationRow[]>;
 
-  recordBooking(b: { inquiryId: number; observationId?: number; supplier: string; supplierConfirmation?: string;
-    customerTotalUsd: number; horizonMarginUsd: number; registeredInResortProgram: boolean; customerId?: number }): Promise<number>;
+  recordBooking(b: NewBooking): Promise<number>;
+  getBooking(id: number): Promise<Booking | undefined>;
+  listBookings(f: { customerId?: number }): Promise<Booking[]>;
+  updateBooking(id: number, patch: { status?: BookingStatus; travelStartDate?: string; travelEndDate?: string }): Promise<Booking | undefined>;
+
+  // CRM
+  findOrCreateCustomer(c: NewCustomer): Promise<{ customer: Customer; created: boolean }>;
+  getCustomer(id: number): Promise<Customer | undefined>;
+  getCustomerByEmail(email: string): Promise<Customer | undefined>;
+  getCustomerByReferralCode(code: string): Promise<Customer | undefined>;
+  listCustomers(q?: string): Promise<Customer[]>;
+  updateCustomer(id: number, patch: CustomerPatch): Promise<Customer | undefined>;
+  listInquiriesForCustomer(customerId: number): Promise<Inquiry[]>;
+
+  // Horizon Circle ledger
+  addLedger(e: NewLedger): Promise<LedgerEntry>;
+  listLedger(customerId: number): Promise<LedgerEntry[]>;
+
+  // Customer sign-in
+  saveLoginToken(tokenHash: string, customerId: number, expiresAt: Date): Promise<void>;
+  useLoginToken(tokenHash: string): Promise<number | undefined>;
+
+  // Email outbox
+  addOutbox(m: { to: string; subject: string; body: string }): Promise<number>;
+  markOutbox(id: number, r: { sentAt?: Date; error?: string }): Promise<void>;
+  listOutbox(limit?: number): Promise<{ id: number; createdAt: string; to: string; subject: string; body: string; sentAt?: string | null; error?: string | null }[]>;
 
   addFoundingTraveler(t: { name: string; email: string; interest?: string; language: string }): Promise<'added' | 'exists'>;
   countFoundingTravelers(): Promise<number>;
 
   addAlert(a: { advisorId?: string | null; inquiryId?: number | null; message: string }): Promise<void>;
   listAlerts(advisorId?: string): Promise<{ id: number; createdAt: string; advisorId?: string | null; inquiryId?: number | null; message: string; seen: boolean }[]>;
-
-  // ---- Horizon Circle ----
-  createCustomer(c: NewCustomer): Promise<Customer>;
-  getCustomerByEmail(email: string): Promise<(Customer & { passwordHash: string }) | undefined>;
-  getCustomerById(id: number): Promise<Customer | undefined>;
-  getCustomerByReferralCode(code: string): Promise<Customer | undefined>;
-  updateCustomerProfile(id: number, patch: { name?: string; phone?: string; homeAirport?: string; birthday?: string; language?: string }): Promise<Customer | undefined>;
-  listCustomers(): Promise<Customer[]>;
-
-  createCustomerSession(tokenHash: string, customerId: number, expiresAt: string): Promise<void>;
-  customerForSession(tokenHash: string): Promise<Customer | undefined>;
-  deleteCustomerSession(tokenHash: string): Promise<void>;
-
-  /** Credit rows carry pointsRemaining + expiresAt; debit rows consume the oldest credits first (FIFO). */
-  addLedgerCredit(e: { customerId: number; kind: LedgerKind; points: number; spendUsd?: number; bookingId?: number; note?: string; expiresAt?: string }): Promise<LedgerEntry>;
-  addLedgerDebit(e: { customerId: number; kind: LedgerKind; points: number; note?: string }): Promise<LedgerEntry>;
-  listLedger(customerId: number): Promise<LedgerEntry[]>;
-  /** Writes 'expire' rows for credit lots past expiry that still hold points. Returns points expired. */
-  expirePoints(customerId: number, nowIso: string): Promise<number>;
-  circleStats(customerId: number, nowIso: string): Promise<CircleStats>;
-  hasLedgerKind(customerId: number, kind: LedgerKind): Promise<boolean>;
-  lastLedgerKindAt(customerId: number, kind: LedgerKind): Promise<string | null>;
-
-  createSavedSearch(customerId: number, params: TripRequest): Promise<SavedSearch>;
-  listSavedSearches(customerId?: number): Promise<SavedSearch[]>;
-  updateSavedSearch(id: number, patch: { lastBestUsd?: number; lastCheckedAt?: string; lastAlertedUsd?: number }): Promise<void>;
-  deleteSavedSearch(customerId: number, id: number): Promise<boolean>;
-
-  addCustomerAlert(customerId: number, message: string): Promise<void>;
-  listCustomerAlerts(customerId: number): Promise<{ id: number; createdAt: string; message: string; seen: boolean }[]>;
-
-  linkBookingCustomer(bookingId: number, customerId: number): Promise<void>;
-  customerBookings(customerId: number): Promise<{ id: number; createdAt: string; supplier: string; customerTotalUsd: number; destination?: string | null; departDate?: string | null }[]>;
 
   close(): Promise<void>;
 }

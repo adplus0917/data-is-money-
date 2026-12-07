@@ -63,56 +63,24 @@ export interface FlexResult {
   anySample: boolean;
 }
 
-/** Horizon Circle customer account (never carries the password hash to the client). */
 export interface Customer {
-  id: number;
-  createdAt: string;
-  name: string;
-  email: string;
-  phone?: string | null;
-  homeAirport?: string | null;
-  birthday?: string | null;
-  language: string;
-  referralCode: string;
-  referredBy?: number | null;
+  id: number; createdAt: string; email: string; name: string; phone?: string | null; language: string;
+  birthday?: string | null; notes?: string | null; tags: string[]; source: string;
+  referralCode: string; referredBy?: number | null; marketingOptIn: boolean;
 }
 
-export type LedgerKind = 'earn' | 'redeem' | 'expire' | 'bonus' | 'referral' | 'adjust';
+export type BookingStatus = 'confirmed' | 'traveled' | 'cancelled';
+export interface Booking {
+  id: number; createdAt: string; inquiryId: number; customerId?: number | null; observationId?: number | null;
+  supplier: string; supplierConfirmation?: string | null; product?: string | null;
+  customerTotalUsd: number; horizonMarginUsd: number; registeredInResortProgram: boolean;
+  status: BookingStatus; travelStartDate?: string | null; travelEndDate?: string | null; creditAppliedUsd: number;
+}
 
+export type LedgerKind = 'earn' | 'redeem' | 'referral' | 'escape' | 'escape_used' | 'adjust';
 export interface LedgerEntry {
-  id: number;
-  createdAt: string;
-  customerId: number;
-  kind: LedgerKind;
-  points: number;
-  pointsRemaining?: number | null;
-  spendUsd?: number | null;
-  bookingId?: number | null;
-  note?: string | null;
-  expiresAt?: string | null;
-}
-
-export interface SavedSearch {
-  id: number;
-  createdAt: string;
-  customerId: number;
-  params: TripRequest;
-  lastBestUsd?: number | null;
-  lastCheckedAt?: string | null;
-  lastAlertedUsd?: number | null;
-}
-
-/** One row of the desk CRM list: everything Olga and Jennifer work from. */
-export interface CrmCustomer extends Customer {
-  rollingSpendUsd: number;
-  tierId: string;
-  tierName: string;
-  pointsBalance: number;
-  pointsExpiringSoon: number;      // unspent points expiring within 60 days
-  nextTierName?: string | null;
-  nextTierGapUsd?: number | null;  // booked spend still needed to reach the next tier
-  lastTripAt?: string | null;      // most recent credited booking
-  dormant12mo: boolean;            // no credited trip in the last 12 months
+  id: number; createdAt: string; customerId: number; kind: LedgerKind; amountUsd: number;
+  bookingId?: number | null; expiresAt?: string | null; note: string; actor: string;
 }
 
 export interface Inquiry {
@@ -134,4 +102,5 @@ export interface Inquiry {
   children: number;
   flexibility: Flexibility;
   notes?: string | null;
+  customerId?: number | null;
 }

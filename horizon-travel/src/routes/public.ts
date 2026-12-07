@@ -41,6 +41,8 @@ export function publicRoutes(app: App) {
     });
   });
 
+  r.get('/circle', (_req, res) => res.json(app.loyalty.program()));
+
   r.post('/search', async (req, res, next) => {
     try {
       if (limited(req.ip ?? 'x', Number(process.env.PUBLIC_SEARCH_PER_MINUTE ?? 10))) return res.status(429).json({ error: 'Too many searches - please wait a minute.' });
@@ -59,7 +61,10 @@ export function publicRoutes(app: App) {
 
   r.post('/inquiries', async (req, res, next) => {
     try {
-      const i = await app.store.createInquiry(parseInquiry(req.body));
+      const data = parseInquiry(req.body);
+      const customer = await app.loyalty.customerFor({ email: data.email, name: data.name, phone: data.phone, language: data.language,
+        source: 'inquiry', referralCode: str(req.body.ref, 20) || undefined });
+      const i = await app.store.createInquiry({ ...data, customerId: customer.id });
       res.status(201).json({ reference: i.reference, replyWithinBusinessHours: app.settings.serviceStandard.replyWithinBusinessHours });
     } catch (e) { next(e); }
   });
@@ -69,7 +74,9 @@ export function publicRoutes(app: App) {
       const name = str(req.body.name, 120); const email = str(req.body.email, 200);
       if (!name) throw new BadRequest('name is required');
       if (!EMAIL.test(email)) throw new BadRequest('a valid email is required');
-      const result = await app.store.addFoundingTraveler({ name, email, interest: str(req.body.interest, 200) || undefined, language: req.body.language === 'es' ? 'es' : 'en' });
+      const language = req.body.language === 'es' ? 'es' : 'en';
+      const result = await app.store.addFoundingTraveler({ name, email, interest: str(req.body.interest, 200) || undefined, language });
+      await app.loyalty.customerFor({ email, name, language, source: 'founding', marketingOptIn: true, referralCode: str(req.body.ref, 20) || undefined });
       res.status(result === 'added' ? 201 : 200).json({ ok: true, alreadyOnList: result === 'exists' });
     } catch (e) { next(e); }
   });

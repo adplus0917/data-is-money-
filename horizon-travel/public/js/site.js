@@ -17,6 +17,11 @@
     return s;
   };
   window.htgT = t;
+
+  // Friend link: /?ref=HZ... is remembered for this visit and sent with the inquiry / signup.
+  const refParam = (params.get('ref') || '').toUpperCase();
+  if (/^HZ[A-Z0-9]{7}$/.test(refParam)) { try { sessionStorage.setItem('htg-ref', refParam); } catch {} }
+  window.htgRef = () => { try { return sessionStorage.getItem('htg-ref') || undefined; } catch { return /^HZ[A-Z0-9]{7}$/.test(refParam) ? refParam : undefined; } };
   window.htgLang = () => lang;
 
   function applyLang() {
@@ -46,7 +51,6 @@
         <a href="/deals"${here === '/deals' ? ' aria-current="page"' : ''} data-i18n="nav.deals"></a>
         <a href="/circle"${here === '/circle' ? ' aria-current="page"' : ''} data-i18n="nav.circle"></a>
         <a href="/account"${here === '/account' ? ' aria-current="page"' : ''} data-i18n="nav.account"></a>
-        <a href="/#standard" data-i18n="nav.standard"></a>
         <button class="lang" type="button"></button>
       </nav>
     </div></header>`;
@@ -55,7 +59,7 @@
     <footer><div class="wrap">
       <div><b style="color:#fff">Horizon Travel Group LLC</b><p data-i18n="footer.about"></p></div>
       <div><p data-i18n="footer.terms"></p><p class="small" id="foot-contact"></p></div>
-      <div><p><a href="/">Horizon Travel Group</a> · <a href="/jets" data-i18n="nav.jets"></a> · <a href="/deals" data-i18n="nav.deals"></a> · <a href="/circle" data-i18n="nav.circle"></a> · <a href="/account" data-i18n="nav.account"></a></p><p class="small">© ${new Date().getFullYear()} Horizon Travel Group LLC · Wyoming</p></div>
+      <div><p><a href="/">Horizon Travel Group</a> · <a href="/jets" data-i18n="nav.jets"></a> · <a href="/deals" data-i18n="nav.deals"></a></p><p class="small">© ${new Date().getFullYear()} Horizon Travel Group LLC · Wyoming</p></div>
     </div></footer>`;
 
   document.addEventListener('click', e => {
@@ -88,7 +92,7 @@
     const out = f.querySelector('.msg'); const btn = f.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      const d = Object.fromEntries(new FormData(f)); d.language = lang;
+      const d = Object.fromEntries(new FormData(f)); d.language = lang; d.ref = window.htgRef();
       const r = await window.htgPost('/api/founding-travelers', d);
       window.htgMsg(out, 'ok', t(r.alreadyOnList ? 'founding.again' : 'founding.ok'));
       f.reset();

@@ -112,70 +112,60 @@ CREATE TABLE IF NOT EXISTS alerts (
   seen         BOOLEAN NOT NULL DEFAULT FALSE
 );
 
--- ---------------------------------------------------------------------------
--- Horizon Circle: customer accounts, points, tiers, referrals, saved searches.
--- ---------------------------------------------------------------------------
+-- ===================== CRM, customer login, Horizon Circle =====================
 
 CREATE TABLE IF NOT EXISTS customers (
-  id            SERIAL PRIMARY KEY,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  name          TEXT NOT NULL,
-  email         TEXT UNIQUE NOT NULL,            -- stored lower-cased
-  phone         TEXT,
-  home_airport  TEXT,                            -- IATA, e.g. TPA
-  birthday      DATE,
-  language      TEXT NOT NULL DEFAULT 'en',
-  password_hash TEXT NOT NULL,                   -- scrypt, "salt:hash" hex
-  referral_code TEXT UNIQUE NOT NULL,
-  referred_by   INT REFERENCES customers(id)
+  id             SERIAL PRIMARY KEY,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  email          TEXT UNIQUE NOT NULL,           -- stored lower-case
+  name           TEXT NOT NULL,
+  phone          TEXT,
+  language       TEXT NOT NULL DEFAULT 'en',
+  birthday       TEXT,                           -- MM-DD, optional, customer-entered
+  notes          TEXT,                           -- advisor notes (desk only)
+  tags           TEXT[] NOT NULL DEFAULT '{}',
+  source         TEXT NOT NULL DEFAULT 'inquiry',
+  referral_code  TEXT UNIQUE NOT NULL,
+  referred_by    INT REFERENCES customers(id),
+  marketing_opt_in BOOLEAN NOT NULL DEFAULT FALSE
 );
 
-CREATE TABLE IF NOT EXISTS customer_sessions (
-  token_hash  TEXT PRIMARY KEY,                  -- sha256 of the bearer token
-  customer_id INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  expires_at  TIMESTAMPTZ NOT NULL
-);
-CREATE INDEX IF NOT EXISTS customer_sessions_customer ON customer_sessions (customer_id);
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS customer_id INT REFERENCES customers(id);
+ALTER TABLE bookings  ADD COLUMN IF NOT EXISTS customer_id INT REFERENCES customers(id);
+ALTER TABLE bookings  ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'confirmed';  -- confirmed | traveled | cancelled
+ALTER TABLE bookings  ADD COLUMN IF NOT EXISTS product TEXT;
+ALTER TABLE bookings  ADD COLUMN IF NOT EXISTS travel_start_date DATE;
+ALTER TABLE bookings  ADD COLUMN IF NOT EXISTS travel_end_date DATE;
+ALTER TABLE bookings  ADD COLUMN IF NOT EXISTS credit_applied_usd NUMERIC(10,2) NOT NULL DEFAULT 0;
 
--- One row per points movement. Credit rows (earn/bonus/referral/adjust+) carry
--- points_remaining so redemptions and expiry consume the oldest points first.
-CREATE TABLE IF NOT EXISTS points_ledger (
-  id              SERIAL PRIMARY KEY,
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-  customer_id     INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
-  kind            TEXT NOT NULL CHECK (kind IN ('earn','redeem','expire','bonus','referral','adjust')),
-  points          INT NOT NULL,                  -- signed: credits +, debits -
-  points_remaining INT,                          -- credit rows only: unspent remainder
-  spend_usd       NUMERIC(10,2),                 -- earn rows: the booking spend that earned them
-  booking_id      INT REFERENCES bookings(id),
-  note            TEXT,
-  expires_at      TIMESTAMPTZ                    -- credit rows: 24 months after earning
+-- Every reward movement. Balance = unexpired credits minus what has been used (oldest credit used first).
+CREATE TABLE IF NOT EXISTS loyalty_ledger (
+  id           SERIAL PRIMARY KEY,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  customer_id  INT NOT NULL REFERENCES customers(id),
+  kind         TEXT NOT NULL,      -- earn | redeem | referral | adjust (travel credit) ; escape | escape_used (Escape for Two)
+  amount_usd   NUMERIC(10,2) NOT NULL,   -- + credit, - used
+  booking_id   INT REFERENCES bookings(id),
+  expires_at   DATE,
+  note         TEXT NOT NULL,
+  actor        TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS points_ledger_customer ON points_ledger (customer_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS ledger_one_earn_per_booking ON loyalty_ledger (booking_id) WHERE kind = 'earn';
 
-CREATE TABLE IF NOT EXISTS saved_searches (
-  id              SERIAL PRIMARY KEY,
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-  customer_id     INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
-  params          JSONB NOT NULL,                -- the TripRequest
-  last_best_usd   NUMERIC(10,2),                 -- best real (non-sample) total seen
-  last_checked_at TIMESTAMPTZ,
-  last_alerted_usd NUMERIC(10,2)
+CREATE TABLE IF NOT EXISTS login_tokens (
+  token_hash   TEXT PRIMARY KEY,
+  customer_id  INT NOT NULL REFERENCES customers(id),
+  expires_at   TIMESTAMPTZ NOT NULL,
+  used_at      TIMESTAMPTZ
 );
-CREATE INDEX IF NOT EXISTS saved_searches_customer ON saved_searches (customer_id);
 
--- Price-drop and account notices for customers. Also the email outbox record:
--- when SMTP is configured these are emailed; until then they wait in-account.
-CREATE TABLE IF NOT EXISTS customer_alerts (
+-- Every email the system wants to send. Sent through the email provider when one is configured.
+CREATE TABLE IF NOT EXISTS outbox (
   id          SERIAL PRIMARY KEY,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  customer_id INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
-  message     TEXT NOT NULL,
-  seen        BOOLEAN NOT NULL DEFAULT FALSE,
-  emailed_at  TIMESTAMPTZ
+  to_email    TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  body        TEXT NOT NULL,
+  sent_at     TIMESTAMPTZ,
+  error       TEXT
 );
-CREATE INDEX IF NOT EXISTS customer_alerts_customer ON customer_alerts (customer_id);
-
--- Bookings can be credited to a Circle customer (desk does this in v1).
-ALTER TABLE bookings ADD COLUMN IF NOT EXISTS customer_id INT REFERENCES customers(id);

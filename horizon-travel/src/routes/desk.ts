@@ -5,9 +5,8 @@ import { BadRequest, parseTrip, str } from '../validate.js';
 import { flexibleSearch } from '../brain/flex.js';
 import { SUPPLIERS, supplierById, DESTINATIONS } from '../connectors/suppliers.js';
 import { runWatchList } from '../jobs/watchlist.js';
-import { accountSummary, buildCrm, creditBooking } from '../circle/service.js';
-import { addMonths } from '../circle/tiers.js';
 import type { InquiryStatus, SupplierQuote } from '../types.js';
+import { isValidDate } from '../brain/dates.js';
 
 /**
  * Desk logins: DESK_TOKENS="olga:long-random-token,jennifer:another-long-random-token"
@@ -110,75 +109,93 @@ export function deskRoutes(app: App) {
   r.post('/bookings', async (req, res, next) => {
     try {
       const inquiryId = Number(req.body.inquiryId);
-      if (!(await app.store.getInquiry(inquiryId))) throw new BadRequest('unknown inquiry');
+      const inq = await app.store.getInquiry(inquiryId);
+      if (!inq) throw new BadRequest('unknown inquiry');
       const supplier = str(req.body.supplier);
       if (!supplier) throw new BadRequest('supplier is required');
-      const customerId = req.body.customerId ? Number(req.body.customerId) : undefined;
-      if (customerId && !(await app.store.getCustomerById(customerId))) throw new BadRequest('unknown customer');
-      const id = await app.store.recordBooking({
-        inquiryId, observationId: req.body.observationId ? Number(req.body.observationId) : undefined, supplier,
-        supplierConfirmation: str(req.body.supplierConfirmation, 80) || undefined,
+      const date = (v: unknown, f: string) => { const d = str(v); if (!d) return undefined; if (!isValidDate(d)) throw new BadRequest(`${f} must be YYYY-MM-DD`); return d; };
+      const travelStartDate = date(req.body.travelStartDate, 'travelStartDate'), travelEndDate = date(req.body.travelEndDate, 'travelEndDate');
+      if (travelStartDate && travelEndDate && travelEndDate < travelStartDate) throw new BadRequest('trip ends before it starts');
+      const id = await app.loyalty.book({
+        inquiryId, customerId: inq.customerId ?? undefined, observationId: req.body.observationId ? Number(req.body.observationId) : undefined, supplier,
+        supplierConfirmation: str(req.body.supplierConfirmation, 80) || undefined, product: str(req.body.product, 200) || undefined,
         customerTotalUsd: num(req.body.customerTotalUsd, 'customerTotalUsd'), horizonMarginUsd: num(req.body.horizonMarginUsd, 'horizonMarginUsd'),
-        registeredInResortProgram: !!req.body.registeredInResortProgram, customerId,
-      });
+        registeredInResortProgram: !!req.body.registeredInResortProgram, travelStartDate, travelEndDate,
+        creditAppliedUsd: num(req.body.creditAppliedUsd, 'creditAppliedUsd'), escapeAppliedUsd: num(req.body.escapeAppliedUsd, 'escapeAppliedUsd'),
+      }, (req as any).advisor);
       res.status(201).json({ id });
     } catch (e) { next(e); }
   });
 
-  // ---- Horizon Circle CRM ----
-  r.get('/customers', async (_req, res, next) => {
-    try { res.json(await buildCrm(app.store, app.settings)); } catch (e) { next(e); }
+  r.post('/bookings/:id/traveled', async (req, res, next) => {
+    try {
+      const end = str(req.body.travelEndDate) || undefined;
+      if (end && !isValidDate(end)) throw new BadRequest('travelEndDate must be YYYY-MM-DD');
+      res.json(await app.loyalty.markTraveled(Number(req.params.id), (req as any).advisor, end));
+    } catch (e) { next(e); }
+  });
+
+  r.post('/bookings/:id/cancel', async (req, res, next) => {
+    try { res.json(await app.loyalty.cancel(Number(req.params.id))); } catch (e) { next(e); }
+  });
+
+  // ---------- CRM ----------
+  r.get('/customers', async (req, res, next) => {
+    try {
+      const list = await app.store.listCustomers(str(req.query.q, 100) || undefined);
+      const rows = await Promise.all(list.map(async c => {
+        const s = (await app.loyalty.summary(c.id))!;
+        const traveled = s.bookings.filter(b => b.status === 'traveled');
+        return { id: c.id, name: c.name, email: c.email, phone: c.phone, source: c.source, tier: s.status.tier.name,
+          spendThisYear: s.status.spendThisYear, lifetimeSpend: traveled.reduce((x, b) => x + b.customerTotalUsd, 0),
+          lifetimeMargin: traveled.reduce((x, b) => x + b.horizonMarginUsd, 0), creditUsd: s.balance.creditUsd, escapeUsd: s.balance.escapeUsd,
+          trips: traveled.length, upcoming: s.bookings.filter(b => b.status === 'confirmed').length,
+          lastTrip: traveled.map(b => b.travelEndDate).sort().pop() ?? null, marketingOptIn: c.marketingOptIn };
+      }));
+      res.json(rows);
+    } catch (e) { next(e); }
   });
 
   r.get('/customers/:id', async (req, res, next) => {
     try {
-      const c = await app.store.getCustomerById(Number(req.params.id));
-      if (!c) return res.status(404).json({ error: 'Not found' });
-      res.json({
-        summary: await accountSummary(app.store, app.settings, c),
-        ledger: await app.store.listLedger(c.id),
-        trips: await app.store.customerBookings(c.id),
-        savedSearches: await app.store.listSavedSearches(c.id),
-      });
+      const s = await app.loyalty.summary(Number(req.params.id));
+      if (!s) return res.status(404).json({ error: 'Not found' });
+      const referredBy = s.customer.referredBy ? await app.store.getCustomer(s.customer.referredBy) : undefined;
+      res.json({ ...s, referredByName: referredBy?.name ?? null });
     } catch (e) { next(e); }
   });
 
-  /** Credit a booked trip's spend to a Circle account (earns points; fires referral/anniversary rules). */
+  r.patch('/customers/:id', async (req, res, next) => {
+    try {
+      const patch: Record<string, unknown> = {};
+      if (req.body.notes !== undefined) patch.notes = str(req.body.notes, 5000) || null;
+      if (req.body.phone !== undefined) patch.phone = str(req.body.phone, 40) || null;
+      if (req.body.birthday !== undefined) {
+        const b = str(req.body.birthday, 5);
+        if (b && !/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(b)) throw new BadRequest('birthday must be MM-DD');
+        patch.birthday = b || null;
+      }
+      if (req.body.tags !== undefined) patch.tags = String(req.body.tags).split(',').map(t => t.trim()).filter(Boolean).slice(0, 20);
+      const c = await app.store.updateCustomer(Number(req.params.id), patch);
+      if (!c) return res.status(404).json({ error: 'Not found' });
+      res.json(c);
+    } catch (e) { next(e); }
+  });
+
   r.post('/customers/:id/credit', async (req, res, next) => {
     try {
-      const c = await app.store.getCustomerById(Number(req.params.id));
-      if (!c) return res.status(404).json({ error: 'Not found' });
-      const amountUsd = num(req.body.amountUsd, 'amountUsd');
-      if (amountUsd <= 0) throw new BadRequest('amountUsd must be above zero');
-      const bookingId = req.body.bookingId ? Number(req.body.bookingId) : undefined;
-      if (bookingId) await app.store.linkBookingCustomer(bookingId, c.id);
-      const result = await creditBooking(app.store, app.settings, {
-        customerId: c.id, amountUsd, bookingId, note: str(req.body.note, 300) || undefined,
-      });
-      res.status(201).json({ ...result, summary: await accountSummary(app.store, app.settings, c) });
+      const id = Number(req.params.id);
+      if (!(await app.store.getCustomer(id))) return res.status(404).json({ error: 'Not found' });
+      res.status(201).json(await app.loyalty.adjust(id, Number(req.body.amountUsd), str(req.body.note, 300), (req as any).advisor));
     } catch (e) { next(e); }
   });
 
-  /** Manual points adjustment: positive points add credit, negative redeem/remove (oldest points first). */
-  r.post('/customers/:id/adjust', async (req, res, next) => {
-    try {
-      const c = await app.store.getCustomerById(Number(req.params.id));
-      if (!c) return res.status(404).json({ error: 'Not found' });
-      const points = Number(req.body.points);
-      if (!Number.isInteger(points) || points === 0) throw new BadRequest('points must be a non-zero whole number');
-      const note = str(req.body.note, 300) || undefined;
-      if (points > 0) {
-        await app.store.addLedgerCredit({
-          customerId: c.id, kind: 'adjust', points, note,
-          expiresAt: addMonths(new Date().toISOString(), app.settings.circle.expiryMonths),
-        });
-      } else {
-        const summary = await accountSummary(app.store, app.settings, c);
-        if (summary.pointsBalance < -points) throw new BadRequest(`only ${summary.pointsBalance} points available`);
-        await app.store.addLedgerDebit({ customerId: c.id, kind: req.body.kind === 'redeem' ? 'redeem' : 'adjust', points: -points, note });
-      }
-      res.status(201).json(await accountSummary(app.store, app.settings, c));
-    } catch (e) { next(e); }
+  r.get('/reminders', async (_req, res, next) => {
+    try { res.json(await app.loyalty.reminders()); } catch (e) { next(e); }
+  });
+
+  r.get('/outbox', async (_req, res, next) => {
+    try { res.json({ providerConfigured: app.mailer.configured, messages: await app.store.listOutbox(100) }); } catch (e) { next(e); }
   });
 
   r.get('/history', async (req, res, next) => {

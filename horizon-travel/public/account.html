@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My account - Horizon Circle - Horizon Travel Group</title>
-<meta name="description" content="Your Horizon Circle account: points, tier progress, trips, saved searches and price-drop alerts.">
+<title>My Horizon - Horizon Travel Group</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Sign in to see your trips, Horizon Circle status and travel credit.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/site.css">
 </head>
@@ -12,67 +13,41 @@
 <div id="site-header"></div>
 
 <main id="main">
-  <section>
-    <div class="wrap">
-      <p class="eyebrow" data-i18n="circle.eyebrow"></p>
-      <h1 data-i18n="acct.title"></h1>
-
-      <div id="auth-box" class="grid">
-        <div class="card">
-          <h3 data-i18n="acct.signin"></h3>
-          <form id="login-form" novalidate>
-            <div class="field"><label for="li-email" data-i18n="acct.email"></label><input id="li-email" name="email" type="email" autocomplete="email" required></div>
-            <div class="field"><label for="li-pass" data-i18n="acct.password"></label><input id="li-pass" name="password" type="password" autocomplete="current-password" required></div>
-            <button class="btn" type="submit" data-i18n="acct.signin"></button>
-            <div class="msg" hidden role="alert"></div>
-          </form>
-        </div>
-        <div class="card">
-          <h3 data-i18n="acct.register"></h3>
-          <form id="register-form" novalidate>
-            <div class="field"><label for="rg-name" data-i18n="acct.name"></label><input id="rg-name" name="name" autocomplete="name" required></div>
-            <div class="field"><label for="rg-email" data-i18n="acct.email"></label><input id="rg-email" name="email" type="email" autocomplete="email" required></div>
-            <div class="field"><label for="rg-pass" data-i18n="acct.password"></label><input id="rg-pass" name="password" type="password" autocomplete="new-password" required></div>
-            <div class="row">
-              <div class="field"><label for="rg-airport" data-i18n="acct.airport"></label><input id="rg-airport" name="homeAirport" maxlength="3" autocapitalize="characters"></div>
-              <div class="field"><label for="rg-ref" data-i18n="acct.refcode"></label><input id="rg-ref" name="referralCode"></div>
-            </div>
-            <button class="btn" type="submit" data-i18n="acct.register"></button>
-            <div class="msg" hidden role="alert"></div>
-          </form>
-        </div>
-      </div>
-      <p class="muted" id="auth-note" data-i18n="acct.needlogin"></p>
-
-      <div id="account-box" hidden>
-        <div class="card" id="summary-card"></div>
-        <div class="grid" style="margin-top:24px">
-          <div class="card"><h3 data-i18n="acct.trips"></h3><div id="trips"></div></div>
-          <div class="card"><h3 data-i18n="acct.searches"></h3><div id="searches"></div></div>
-        </div>
-        <div class="grid" style="margin-top:24px">
-          <div class="card"><h3 data-i18n="acct.ledger"></h3><div id="ledger"></div></div>
-          <div>
-            <div class="card"><h3 data-i18n="acct.alerts"></h3><div id="alerts"></div></div>
-            <div class="card" style="margin-top:24px">
-              <h3 data-i18n="acct.profile"></h3>
-              <form id="profile-form" novalidate>
-                <div class="field"><label for="pf-name" data-i18n="acct.name"></label><input id="pf-name" name="name"></div>
-                <div class="row">
-                  <div class="field"><label for="pf-phone" data-i18n="acct.phone"></label><input id="pf-phone" name="phone" type="tel"></div>
-                  <div class="field"><label for="pf-airport" data-i18n="acct.airport"></label><input id="pf-airport" name="homeAirport" maxlength="3" autocapitalize="characters"></div>
-                  <div class="field"><label for="pf-bday" data-i18n="acct.birthday"></label><input id="pf-bday" name="birthday" type="date"></div>
-                </div>
-                <button class="btn secondary" type="submit" data-i18n="acct.save"></button>
-                <div class="msg" hidden role="status"></div>
-              </form>
-              <p style="margin-top:16px"><button class="btn secondary" id="signout" type="button" data-i18n="acct.signout"></button></p>
-            </div>
-          </div>
-        </div>
+  <section><div class="wrap">
+    <h1 data-i18n="acct.title"></h1>
+    <div id="signin" hidden>
+      <div class="msg err" id="expired" hidden data-i18n="acct.expired"></div>
+      <div class="panel" style="max-width:480px">
+        <h2 data-i18n="acct.signin"></h2><p class="muted" data-i18n="acct.signin.d"></p>
+        <form id="login-form" novalidate>
+          <div class="field"><label for="lg-email" data-i18n="f.email"></label><input id="lg-email" name="email" type="email" autocomplete="email" required></div>
+          <button class="btn" type="submit" data-i18n="acct.send"></button>
+          <div class="msg" hidden role="status"></div>
+        </form>
       </div>
     </div>
-  </section>
+    <div id="dash" hidden>
+      <p class="lead" id="hello"></p>
+      <div class="grid" id="cards"></div>
+      <div style="display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:18px">
+        <div class="panel"><h3 data-i18n="acct.trips"></h3><div id="trips"></div></div>
+        <div class="panel"><h3 data-i18n="acct.requests"></h3><div id="requests"></div>
+          <p><a class="btn" href="/#plan" data-i18n="acct.new"></a></p></div>
+        <div class="panel"><h3 data-i18n="acct.activity"></h3><div id="activity"></div></div>
+        <div class="panel"><h3 data-i18n="acct.ref"></h3><p class="small muted" id="ref-help"></p>
+          <div style="display:flex;gap:8px"><input id="ref-link" readonly><button class="btn secondary" type="button" id="copy" data-i18n="acct.copy"></button></div></div>
+        <div class="panel"><h3 data-i18n="acct.profile"></h3>
+          <form id="profile" novalidate>
+            <div class="field"><label for="pf-name" data-i18n="f.name"></label><input id="pf-name" name="name"></div>
+            <div class="field"><label for="pf-phone" data-i18n="f.phone"></label><input id="pf-phone" name="phone" type="tel"></div>
+            <div class="field"><label for="pf-bday" data-i18n="acct.birthday"></label><input id="pf-bday" name="birthday" placeholder="07-14" maxlength="5"></div>
+            <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="marketingOptIn" style="width:auto;min-height:0"> <span data-i18n="acct.optin"></span></label>
+            <p><button class="btn" type="submit" data-i18n="acct.save"></button> <button class="btn secondary" type="button" id="logout" data-i18n="acct.logout"></button></p>
+            <div class="msg" hidden role="status"></div>
+          </form></div>
+      </div>
+    </div>
+  </div></section>
 </main>
 
 <div id="site-footer"></div>

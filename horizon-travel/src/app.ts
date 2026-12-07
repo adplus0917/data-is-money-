@@ -7,15 +7,14 @@ import { SearchService } from './brain/search.js';
 import { History } from './brain/history.js';
 import { publicRoutes } from './routes/public.js';
 import { deskRoutes } from './routes/desk.js';
-import { circleRoutes } from './routes/circle.js';
-
-// The other Horizon domains exist only to land people on the one real site.
-const SECONDARY_HOSTS = ['htgtravel.io', 'htgtravel.org', 'htgtravel.store', 'htgtravel.tech', 'htgtravel.app'];
-const PRIMARY_HOST = process.env.PRIMARY_HOST ?? 'htgtravel.ai';
 import { BadRequest } from './validate.js';
+import { Mailer } from './mailer.js';
+import { LoyaltyService } from './loyalty/service.js';
+import { accountRoutes } from './routes/account.js';
 
 export interface App {
   settings: Settings; store: Store; connectors: Connector[]; search: SearchService; history: History;
+  mailer: Mailer; loyalty: LoyaltyService;
   http: express.Express;
 }
 
@@ -25,6 +24,8 @@ export async function createApp(opts: { store?: Store; settings?: Settings; conn
   const connectors = opts.connectors ?? buildConnectors();
   const search = new SearchService(connectors, store, settings);
   const history = new History(store, settings);
+  const mailer = new Mailer(store);
+  const loyalty = new LoyaltyService(store, settings, mailer);
 
   const http = express();
   http.disable('x-powered-by');
@@ -37,16 +38,11 @@ export async function createApp(opts: { store?: Store; settings?: Settings; conn
     next();
   });
 
-  const app: App = { settings, store, connectors, search, history, http };
-  http.use((req, res, next) => {
-    const host = (req.hostname ?? '').toLowerCase().replace(/^www\./, '');
-    if (SECONDARY_HOSTS.includes(host)) return res.redirect(301, `https://${PRIMARY_HOST}${req.originalUrl}`);
-    next();
-  });
+  const app: App = { settings, store, connectors, search, history, http, mailer, loyalty };
   http.get('/healthz', (_req, res) => res.json({ ok: true }));
   http.use('/api', publicRoutes(app));
   http.use('/api/desk', deskRoutes(app));
-  http.use('/api/circle', circleRoutes(app));
+  http.use('/', accountRoutes(app));
   http.use(express.static(join(process.cwd(), 'public'), { extensions: ['html'] }));
 
   http.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

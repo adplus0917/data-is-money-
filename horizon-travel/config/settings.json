@@ -1,6 +1,5 @@
 {
   "_note": "Olga and Jennifer can change this file without a programmer. Restart the server after saving. Every value marked TODO_DECIDE needs a decision before launch.",
-
   "company": {
     "name": "Horizon Travel Group LLC",
     "state": "Wyoming",
@@ -8,26 +7,45 @@
     "email": "hello@horizontravelgroup.example",
     "phone": "TODO_DECIDE"
   },
-
   "advisors": [
-    { "id": "olga", "name": "Olga Aguiar", "languages": ["English", "Spanish"], "specialties": ["Cruises", "All-inclusive resorts"] },
-    { "id": "jennifer", "name": "Jennifer Aguiar", "languages": ["English", "Spanish"], "specialties": ["Vacation packages", "Groups", "Private jets"] }
+    {
+      "id": "olga",
+      "name": "Olga Aguiar",
+      "languages": [
+        "English",
+        "Spanish"
+      ],
+      "specialties": [
+        "Cruises",
+        "All-inclusive resorts"
+      ]
+    },
+    {
+      "id": "jennifer",
+      "name": "Jennifer Aguiar",
+      "languages": [
+        "English",
+        "Spanish"
+      ],
+      "specialties": [
+        "Vacation packages",
+        "Groups",
+        "Private jets"
+      ]
+    }
   ],
-
   "serviceStandard": {
     "_note": "Published on the site and signed by Olga and Jennifer. TODO_DECIDE: confirm the reply window before launch.",
     "replyWithinBusinessHours": 4,
     "preDepartureReview": true,
     "dayOfTravelContact": true
   },
-
   "fees": {
     "_note": "Master plan: $25-$50 domestic, $50-$100 international per ticket. Shown as their own line, never hidden in taxes.",
     "ticketingDomesticUsd": 35,
     "ticketingInternationalUsd": 75,
     "planningFeeUsd": 0
   },
-
   "airMarkup": {
     "_note": "Applied above the consolidator net fare. Floor and ceiling stop a quote being gouged or given away.",
     "percent": 8,
@@ -35,44 +53,134 @@
     "ceilingUsd": 400,
     "premiumCabinsNeedAdvisorReview": true
   },
-
   "channelPreference": {
     "_note": "When two channels give the customer the same total, prefer the one paying Horizon more. The customer's total always wins first.",
     "customerTotalToleranceUsd": 0
   },
-
   "flexibleDates": {
     "minSavingToShowUsd": 50,
     "testMidweek": true,
     "testShoulderWeeks": true
   },
-
   "publicClaims": {
     "_note": "Gate from the master plan: no savings percentage, 'cheapest' claim or guarantee is published until warehouse data and supplier terms support it.",
     "showHistoricalAdvice": false
   },
-
-  "circle": {
-    "_note": "Horizon Circle loyalty program. Points: 100 points = $1 of travel credit. Points expire 24 months after earning. Tiers are set by booked spend in the last 12 months.",
-    "pointValueUsd": 0.01,
-    "expiryMonths": 24,
-    "referralBonusPoints": 10000,
-    "goldAnniversaryCreditPoints": 25000,
-    "tiers": [
-      { "id": "member", "name": "Member", "minRollingSpendUsd": 0, "pointsPerDollar": 1,
-        "benefits": ["1 point per $1 booked", "Saved searches with price-drop alerts", "Birthday surprise from Olga and Jennifer"] },
-      { "id": "silver", "name": "Silver", "minRollingSpendUsd": 10000, "pointsPerDollar": 1.25,
-        "benefits": ["1.25 points per $1 booked", "One free date change per trip", "Priority advisor - first in the reply queue"] },
-      { "id": "gold", "name": "Gold", "minRollingSpendUsd": 25000, "pointsPerDollar": 1.5,
-        "benefits": ["1.5 points per $1 booked", "$250 anniversary travel credit every year", "One free airport transfer per year", "One free date change per trip", "Priority advisor"] },
-      { "id": "circle", "name": "Circle", "minRollingSpendUsd": 50000, "pointsPerDollar": 2,
-        "benefits": ["2 points per $1 booked", "A free trip for two every year you hold Circle - 5 nights all-inclusive plus flights, from our partner resort list", "$250 anniversary travel credit every year", "One free airport transfer per year", "Free date changes", "First call from Olga and Jennifer"] }
-    ]
-  },
-
   "watchList": [
-    { "kind": "package", "origin": "MCO", "destination": "PUJ", "label": "Orlando - Punta Cana" },
-    { "kind": "package", "origin": "TPA", "destination": "CUN", "label": "Tampa - Cancun / Riviera Maya" },
-    { "kind": "package", "origin": "MIA", "destination": "PUJ", "label": "Miami - Punta Cana" }
-  ]
+    {
+      "kind": "package",
+      "origin": "MCO",
+      "destination": "PUJ",
+      "label": "Orlando - Punta Cana"
+    },
+    {
+      "kind": "package",
+      "origin": "TPA",
+      "destination": "CUN",
+      "label": "Tampa - Cancun / Riviera Maya"
+    },
+    {
+      "kind": "package",
+      "origin": "MIA",
+      "destination": "PUJ",
+      "label": "Miami - Punta Cana"
+    }
+  ],
+  "loyalty": {
+    "_note": "Horizon Circle. Status comes from completed (traveled) trips in a calendar year; you keep a status through the following year. Credit is posted after the trip is completed, never before.",
+    "programName": "Horizon Circle",
+    "tiers": [
+      {
+        "id": "explorer",
+        "name": "Explorer",
+        "minSpendUsd": 0,
+        "creditPct": 1,
+        "waiveTicketingFees": false,
+        "escapeForTwoUsd": 0,
+        "perks": [
+          "1% of every completed trip back as Horizon travel credit",
+          "Your own advisor, Olga or Jennifer, on every trip",
+          "Birthday and anniversary trip ideas"
+        ],
+        "perksEs": [
+          "1% de cada viaje completado como crédito de viaje Horizon",
+          "Su propia asesora, Olga o Jennifer, en cada viaje",
+          "Ideas de viaje para cumpleaños y aniversarios"
+        ]
+      },
+      {
+        "id": "voyager",
+        "name": "Voyager",
+        "minSpendUsd": 10000,
+        "creditPct": 1.5,
+        "waiveTicketingFees": true,
+        "escapeForTwoUsd": 0,
+        "perks": [
+          "1.5% back as travel credit",
+          "Horizon ticketing fees waived",
+          "First look at Deals, honestly"
+        ],
+        "perksEs": [
+          "1.5% como crédito de viaje",
+          "Sin cargos de emisión de Horizon",
+          "Primero en ver Ofertas, con honestidad"
+        ]
+      },
+      {
+        "id": "navigator",
+        "name": "Navigator",
+        "minSpendUsd": 25000,
+        "creditPct": 2,
+        "waiveTicketingFees": true,
+        "escapeForTwoUsd": 0,
+        "perks": [
+          "2% back as travel credit",
+          "Ticketing fees waived",
+          "Welcome amenity requested on every resort stay",
+          "Priority replies"
+        ],
+        "perksEs": [
+          "2% como crédito de viaje",
+          "Sin cargos de emisión",
+          "Detalle de bienvenida solicitado en cada resort",
+          "Respuestas prioritarias"
+        ]
+      },
+      {
+        "id": "horizon",
+        "name": "Horizon",
+        "minSpendUsd": 50000,
+        "creditPct": 2,
+        "waiveTicketingFees": true,
+        "escapeForTwoUsd": 1200,
+        "perks": [
+          "2% back as travel credit",
+          "Escape for Two once a year: up to $1,200 toward a 3-night all-inclusive for two",
+          "Ticketing fees waived",
+          "Welcome amenity and upgrade requests on every trip"
+        ],
+        "perksEs": [
+          "2% como crédito de viaje",
+          "Escapada para Dos una vez al año: hasta $1,200 para un todo incluido de 3 noches para dos",
+          "Sin cargos de emisión",
+          "Detalle de bienvenida y solicitudes de upgrade en cada viaje"
+        ]
+      }
+    ],
+    "maxShareOfMarginPct": 35,
+    "creditExpiresMonths": 24,
+    "escapeExpiresMonths": 12,
+    "referralCreditUsd": 100,
+    "maxManualAdjustUsd": 250,
+    "noCreditEarnOrRedeemSuppliers": [
+      "royal_caribbean",
+      "carnival"
+    ],
+    "_suppliersNote": "Royal Caribbean / Celebrity ban agent rebating and Carnival bans advertising it. Cruise spend still counts toward status, but credit is not earned or used on these lines. Confirm each line's current policy at registration."
+  },
+  "account": {
+    "_note": "Customer sign-in by email link. No passwords.",
+    "loginLinkMinutes": 20,
+    "sessionDays": 30
+  }
 }

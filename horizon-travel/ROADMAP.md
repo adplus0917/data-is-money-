@@ -23,7 +23,11 @@ This is the coding side of the Master Plan (December 7, 2026). It covers the web
 | Historical price map: best-day heatmap, lead-time curve | Built (fills from January) | `src/brain/history.ts` |
 | Watch-list re-pricing + price-drop alerts to the owning advisor | Built | `src/jobs/watchlist.ts` |
 | Settings file Olga and Jennifer can edit (fees, markup, minimum saving) | Built | `config/settings.json` |
-| Tests | 20 passing | `npm test` |
+| Customer CRM: every inquiry / signup becomes a customer record; trips, spend, margin, notes, tags | Built | desk -> Customers |
+| Customer sign-in by email link, My Horizon page | Built (needs an email provider to send links) | `/account` |
+| Horizon Circle rewards: 4 levels, travel credit, Escape for Two, friend referrals | Built | `/circle`, `docs/HORIZON-CIRCLE.md` |
+| "Come back" list: birthdays, one year since last trip, expiring credit, close to next level | Built | desk -> Come back |
+| Tests | 30 passing | `npm test` |
 
 ### Rules written into the code
 - **No made-up prices.** Every price is either a live supplier return or marked `sample`. The website labels sample prices: "Sample pricing - confirmed by your advisor within one business day."
@@ -55,7 +59,7 @@ Also in January:
 ## Phase 2 - February to March 2027
 - Wave-2 suppliers: Pleasant Holidays, Classic Vacations, Picasso, more resort-direct programs (`CONNECTOR_PLEASANT=portal` etc.).
 - "Deals, honestly" page fed from the desk: an advisor picks a real booked-able option and it is published, itemized, with her name on it.
-- Email: send the inquiry reference to the customer, and a new-inquiry alert to the desk (needs an email provider - the code does not send email yet).
+- Email: connect the email provider (sign-in links and welcome-home emails already use it); add the inquiry confirmation and a new-inquiry alert to the desk.
 - Group pages: one page per group with guest registration.
 
 ## Phase 3 - Spring 2027
@@ -76,3 +80,6 @@ Also in January:
 | Advisor photos | add images and swap the initials circles in `home.js` | initials |
 | Cruise-line commission rates | `suppliers.ts` | 10% placeholder |
 | Delta Vacations tier | `suppliers.ts` | 10% placeholder (not published) |
+| Horizon Circle levels, credit %, Escape for Two amount | `settings.json` -> `loyalty` | 1% / 1.5% / 2% / 2%; $10k / $25k / $50k; Escape $1,200 |
+| Cruise lines' rebate rules | `settings.json` -> `loyalty.noCreditEarnOrRedeemSuppliers` | Royal Caribbean, Carnival excluded from credit |
+| Email provider + session secret | server environment | not set |
