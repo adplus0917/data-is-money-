@@ -149,7 +149,7 @@
       {
         "id": "horizon",
         "name": "Horizon",
-        "minSpendUsd": 50000,
+        "minSpendUsd": 60000,
         "creditPct": 2,
         "waiveTicketingFees": true,
         "escapeForTwoUsd": 1200,

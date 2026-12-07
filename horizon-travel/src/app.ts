@@ -12,6 +12,10 @@ import { Mailer } from './mailer.js';
 import { LoyaltyService } from './loyalty/service.js';
 import { accountRoutes } from './routes/account.js';
 
+// The other Horizon domains exist only to land people on the one real site.
+const SECONDARY_HOSTS = ['htgtravel.io', 'htgtravel.org', 'htgtravel.store', 'htgtravel.tech', 'htgtravel.app'];
+const PRIMARY_HOST = process.env.PRIMARY_HOST ?? 'htgtravel.ai';
+
 export interface App {
   settings: Settings; store: Store; connectors: Connector[]; search: SearchService; history: History;
   mailer: Mailer; loyalty: LoyaltyService;
@@ -39,6 +43,11 @@ export async function createApp(opts: { store?: Store; settings?: Settings; conn
   });
 
   const app: App = { settings, store, connectors, search, history, http, mailer, loyalty };
+  http.use((req, res, next) => {
+    const host = (req.hostname ?? '').toLowerCase().replace(/^www\./, '');
+    if (SECONDARY_HOSTS.includes(host)) return res.redirect(301, `https://${PRIMARY_HOST}${req.originalUrl}`);
+    next();
+  });
   http.get('/healthz', (_req, res) => res.json({ ok: true }));
   http.use('/api', publicRoutes(app));
   http.use('/api/desk', deskRoutes(app));
