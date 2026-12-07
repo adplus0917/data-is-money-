@@ -182,7 +182,7 @@ section.paper .tier.top { background: var(--ink); }
 .hero-photo .wrap { position: relative; display: block; }
 .hero-copy { max-width: 720px; }
 .hero-photo h1 { color: #fff; font-size: clamp(2.4rem, 6vw, 3.9rem); }
-.hero-photo .lead { color: rgba(255,255,255,.92); font-size: 1.18rem; max-width: 36em; }
+.hero-photo p.lead { color: rgba(255,255,255,.94); font-size: 1.18rem; max-width: 36em; }
 .eyebrow.gold { color: #f3c98a; }
 .quickbar { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 8px; background: rgba(255,255,255,.97); border-radius: 18px; padding: 8px; box-shadow: 0 12px 32px rgba(10,25,40,.28); max-width: 760px; margin-top: 26px; }
 .quickbar select, .quickbar input { border: 0; background: transparent; min-height: 48px; }
