@@ -18,8 +18,8 @@ const bk = (over: Partial<Booking>): Booking => ({ id: 1, createdAt: '', inquiry
 test('tiers by completed spend; status held through the next year', () => {
   assert.equal(tierForSpend(0, L.tiers).id, 'explorer');
   assert.equal(tierForSpend(10_000, L.tiers).id, 'voyager');
-  assert.equal(tierForSpend(49_999, L.tiers).id, 'navigator');
-  assert.equal(tierForSpend(50_000, L.tiers).id, 'horizon');
+  assert.equal(tierForSpend(59_999, L.tiers).id, 'navigator');
+  assert.equal(tierForSpend(60_000, L.tiers).id, 'horizon');
   const today = `${thisYear}-03-01`;
   const st = status([bk({ customerTotalUsd: 30_000, travelEndDate: `${thisYear - 1}-08-01` })], L, today);
   assert.equal(st.tier.id, 'navigator');
@@ -91,7 +91,7 @@ test('reaching Horizon status grants Escape for Two once a year', async () => {
   const a = await trip(store, svc, c.id, 30_000, 2700, `${thisYear}-01-05` < daysAgo(1) ? `${thisYear}-01-05` : daysAgo(2));
   await svc.markTraveled(a, 'olga');
   assert.equal((await svc.summary(c.id))!.balance.escapeUsd, 0);
-  const b = await trip(store, svc, c.id, 25_000, 2200, daysAgo(1));
+  const b = await trip(store, svc, c.id, 30_000, 2700, daysAgo(1));
   const r = await svc.markTraveled(b, 'olga');
   assert.ok(r.posted.some(p => p.kind === 'escape' && p.amountUsd === 1200));
   const c2 = await trip(store, svc, c.id, 5_000, 450, daysAgo(1));

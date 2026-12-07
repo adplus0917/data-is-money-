@@ -7,7 +7,7 @@
 | Explorer | first trip | 1% | Named advisor, birthday / anniversary trip ideas |
 | Voyager | $10,000+ | 1.5% | Horizon ticketing fees waived, first look at deals |
 | Navigator | $25,000+ | 2% | Fees waived, welcome amenity requested at every resort, priority replies |
-| Horizon | $50,000+ | 2% | **Escape for Two** once a year: up to $1,200 toward a 3-night all-inclusive for two |
+| Horizon | $60,000+ | 2% | **Escape for Two** once a year: up to $1,200 toward a 3-night all-inclusive for two |
 
 - **Bring a friend:** when a friend joins with your link and comes home from their first trip, you each get $100 credit.
 - You join automatically with your first inquiry. Nothing to sign up for.
@@ -28,12 +28,12 @@ What it costs, assuming Horizon earns about 9% of a package total (10-15% commis
 | $5,000 (Explorer) | $450 | $50 | 11% |
 | $15,000 (Voyager) | $1,350 | $225 | 17% |
 | $30,000 (Navigator) | $2,700 | $600 | 22% |
-| $50,000 (Horizon) | $4,500 | $1,000 + up to $1,200 Escape* | about 46% |
+| $60,000 (Horizon) | $5,400 | $1,200 + up to $1,200 Escape* | about 44% |
 | $80,000 (Horizon) | $7,200 | $1,600 + up to $1,200 Escape* | about 37% |
 
 \* Horizon books the Escape for Two through a packager, so it earns commission on that trip too. The real cost is about $1,080, not $1,200.
 
-**The decision for Miguel:** the top level is generous right at $50,000. Two ways to tighten it, if wanted: lower `escapeForTwoUsd` to $1,000, or raise the Horizon level to $60,000. A "free trip for two" in full (about $2,500-$3,500 for flights and a resort) would cost more than half of what a $50,000 customer earns Horizon, so the code gives a credit with a cap instead.
+**Decision (Miguel, Dec 7, 2026):** the Horizon level is $60,000 - raised from the $50,000 first draft, and `config/settings.json` carries it (`minSpendUsd` 60000 on the Horizon tier). A "free trip for two" in full (about $2,500-$3,500 for flights and a resort) would cost about half of what a $60,000 customer earns Horizon, so the code gives a credit with a cap instead.
 
 ## Rules that limit what we can offer
 
