@@ -12,18 +12,45 @@
 <div id="site-header"></div>
 
 <main id="main">
-  <section class="hero">
+  <section class="hero hero-photo">
     <div class="wrap">
-      <div>
-        <p class="eyebrow" data-i18n="hero.eyebrow"></p>
+      <div class="hero-copy">
+        <p class="eyebrow gold" data-i18n="hero.eyebrow"></p>
         <h1 data-i18n="hero.title"></h1>
         <p class="lead" data-i18n="hero.lead"></p>
-        <p style="display:flex;gap:10px;flex-wrap:wrap">
-          <a class="btn" href="#plan" data-i18n="hero.cta"></a>
-          <a class="btn secondary" href="#founding" data-i18n="hero.cta2"></a>
-        </p>
+        <form class="quickbar" id="quick-form">
+          <select id="q-kind" aria-label="Trip type">
+            <option value="cruise" data-i18n="k.cruise"></option>
+            <option value="stay" data-i18n="k.stay"></option>
+            <option value="jet" data-i18n="svc.opt.jet"></option>
+            <option value="package" data-i18n="k.package"></option>
+            <option value="group" data-i18n="svc.opt.group"></option>
+          </select>
+          <input id="q-dest" data-i18n-ph="hero.where" autocomplete="off">
+          <button class="btn navy" type="submit" data-i18n="hero.start"></button>
+        </form>
+        <p class="trust"><span data-i18n="hero.trust1"></span><br><span data-i18n="hero.trust2"></span></p>
       </div>
-      <div class="advisors" id="advisors" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="paper" id="ask">
+    <div class="wrap">
+      <p class="eyebrow" data-i18n="brain.eyebrow"></p>
+      <h2 data-i18n="brain.title"></h2>
+      <p class="lead-sm" data-i18n="brain.lead"></p>
+      <form class="brain" id="ask-form" novalidate>
+        <div class="field"><label for="a-q" data-i18n="brain.q"></label>
+          <textarea id="a-q" name="question" rows="3" data-i18n-ph="brain.ph" required></textarea></div>
+        <div class="row">
+          <div class="field"><label for="a-name" data-i18n="f.name"></label><input id="a-name" name="name" autocomplete="name"></div>
+          <div class="field"><label for="a-email" data-i18n="f.email"></label><input id="a-email" name="email" type="email" autocomplete="email"></div>
+        </div>
+        <button class="btn" type="submit" data-i18n="brain.go"></button>
+        <div class="msg" hidden role="alert"></div>
+        <div class="ask-answer" id="ask-answer" aria-live="polite"></div>
+      </form>
+      <div class="advisors" id="advisors" aria-live="polite" style="margin-top:28px"></div>
     </div>
   </section>
 
@@ -32,10 +59,10 @@
       <p class="eyebrow" data-i18n="services.eyebrow"></p>
       <h2 data-i18n="services.title"></h2>
       <div class="grid">
-        <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l2 3h14l2-3M5 17l1-6h12l1 6M9 11V6h6v5M12 3v3"/></svg></div><h3 data-i18n="svc.cruise.t"></h3><p data-i18n="svc.cruise.d"></p></div>
-        <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 16l20-6-3-2-6 2-6-5-2 1 4 6-4 1-2-2-2 1z"/></svg></div><h3 data-i18n="svc.package.t"></h3><p data-i18n="svc.package.d"></p></div>
-        <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21V9l9-6 9 6v12M9 21v-6h6v6"/></svg></div><h3 data-i18n="svc.stay.t"></h3><p data-i18n="svc.stay.d"></p></div>
-        <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M5 9l7-3 7 3M7 18l5-2 5 2"/></svg></div><h3 data-i18n="svc.jet.t"></h3><p data-i18n="svc.jet.d"></p><a href="/jets" data-i18n="svc.more"></a></div>
+        <div class="card photo"><img src="https://colombia.reportnews.la/wp-content/uploads/sites/2/2025/12/oasis-of-the-seas-1.jpg" alt="A cruise ship sailing the Caribbean" loading="lazy"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l2 3h14l2-3M5 17l1-6h12l1 6M9 11V6h6v5M12 3v3"/></svg></div><h3 data-i18n="svc.cruise.t"></h3><p data-i18n="svc.cruise.d"></p></div>
+        <div class="card photo"><img src="https://dominicanrepublicsun.com/wp-content/uploads/2025/12/Punta-Cana-Revealed-As-The-Second-Most-Popular-Destination-For-American-Travelers-This-Winter.jpg" alt="An aerial view of a Punta Cana beach resort" loading="lazy"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 16l20-6-3-2-6 2-6-5-2 1 4 6-4 1-2-2-2 1z"/></svg></div><h3 data-i18n="svc.package.t"></h3><p data-i18n="svc.package.d"></p></div>
+        <div class="card photo"><img src="https://hashtaglife.co.uk/wp-content/uploads/2024/04/Ocean-View-Suite.jpg" alt="A resort suite with an ocean-view balcony" loading="lazy"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21V9l9-6 9 6v12M9 21v-6h6v6"/></svg></div><h3 data-i18n="svc.stay.t"></h3><p data-i18n="svc.stay.d"></p></div>
+        <div class="card photo"><img src="https://images.squarespace-cdn.com/content/v1/57d86bcd46c3c49c625850a1/0e87c390-0419-4539-9f7a-191772d633a7/Private-Jet-Trip-01.jpg?format=2500w" alt="Inside a private jet cabin" loading="lazy"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M5 9l7-3 7 3M7 18l5-2 5 2"/></svg></div><h3 data-i18n="svc.jet.t"></h3><p data-i18n="svc.jet.d"></p><a href="/jets" data-i18n="svc.more"></a></div>
       </div>
     </div>
   </section>
@@ -89,8 +116,8 @@
       <p class="eyebrow" data-i18n="dest.eyebrow"></p>
       <h2 data-i18n="dest.title"></h2>
       <div class="grid">
-        <div class="dest"><div class="art sun"></div><div class="body"><h3 data-i18n="dest.puj"></h3><p data-i18n="dest.puj.d"></p><a class="btn" href="#plan" data-dest="PUJ" data-i18n="dest.cta"></a></div></div>
-        <div class="dest"><div class="art cun"></div><div class="body"><h3 data-i18n="dest.cun"></h3><p data-i18n="dest.cun.d"></p><a class="btn" href="#plan" data-dest="CUN" data-i18n="dest.cta"></a></div></div>
+        <div class="dest"><img class="dest-img" src="https://www.caribjournal.com/wp-content/uploads/2024/05/finest-punta-cana-pool-with-thatched-roof.jpg" alt="A Punta Cana resort pool by the beach" loading="lazy"><div class="body"><h3 data-i18n="dest.puj"></h3><p data-i18n="dest.puj.d"></p><a class="btn" href="#plan" data-dest="PUJ" data-i18n="dest.cta"></a></div></div>
+        <div class="dest"><img class="dest-img" src="https://www.paxnews.com/storage/app/uploads/public/5e8/349/77f/5e834977f0629319059178.jpg" alt="A cruise ship lit up at dusk in the Caribbean" loading="lazy"><div class="body"><h3 data-i18n="dest.cun"></h3><p data-i18n="dest.cun.d"></p><a class="btn" href="#plan" data-dest="CUN" data-i18n="dest.cta"></a></div></div>
       </div>
     </div>
   </section>

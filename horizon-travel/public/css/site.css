@@ -175,3 +175,28 @@ section.paper .tier.top { background: var(--ink); }
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { padding: 9px 0; border-bottom: 1px solid var(--sand); display: flex; justify-content: space-between; gap: 12px; font-size: .93rem; }
 .plus { color: var(--ok); font-weight: 600; } .minus { color: var(--ink-2); font-weight: 600; }
+
+/* Photo hero (approved design: Teton lake photo + navy gradient) + Brain + photo cards */
+.hero-photo { position: relative; padding: 96px 0 64px; background: #0e2a3f url("https://i.pinimg.com/originals/18/cc/bf/18ccbf97be89cd1ce6c5709ffaa69062.jpg") center 38% / cover no-repeat; }
+.hero-photo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14,42,63,.70) 0%, rgba(14,42,63,.35) 50%, rgba(14,42,63,.80) 100%); }
+.hero-photo .wrap { position: relative; display: block; }
+.hero-copy { max-width: 720px; }
+.hero-photo h1 { color: #fff; font-size: clamp(2.4rem, 6vw, 3.9rem); }
+.hero-photo .lead { color: rgba(255,255,255,.92); font-size: 1.18rem; max-width: 36em; }
+.eyebrow.gold { color: #f3c98a; }
+.quickbar { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 8px; background: rgba(255,255,255,.97); border-radius: 18px; padding: 8px; box-shadow: 0 12px 32px rgba(10,25,40,.28); max-width: 760px; margin-top: 26px; }
+.quickbar select, .quickbar input { border: 0; background: transparent; min-height: 48px; }
+.quickbar select:focus, .quickbar input:focus { outline: none; }
+.btn.navy { background: #0e2a3f; border-radius: 12px; }
+.btn.navy:hover { background: #16394f; }
+.hero-photo .trust { color: rgba(255,255,255,.88); font-size: .92rem; margin-top: 16px; line-height: 1.7; }
+@media (max-width: 700px) { .quickbar { grid-template-columns: 1fr; } .hero-photo { padding: 64px 0 44px; } }
+.lead-sm { font-size: 1.05rem; color: var(--ink-2); max-width: 46em; }
+.brain { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px; box-shadow: var(--shadow); }
+.ask-answer { margin-top: 18px; }
+.ask-answer .answer { background: var(--sand); border-radius: 12px; padding: 16px 18px; font-size: 1rem; }
+.card.photo { padding: 0 0 22px; overflow: hidden; }
+.card.photo img { width: 100%; height: 150px; object-fit: cover; }
+.card.photo .icon, .card.photo h3, .card.photo p, .card.photo a { margin-left: 22px; margin-right: 22px; }
+.card.photo .icon { margin-top: 16px; }
+.dest-img { width: 100%; height: 170px; object-fit: cover; display: block; }

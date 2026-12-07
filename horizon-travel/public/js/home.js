@@ -94,6 +94,45 @@
     btn.disabled = false; btn.textContent = t('search.go');
   });
 
+  // ---------- quick bar (hero): pre-fills the planner / inquiry and scrolls there ----------
+  const quick = document.getElementById('quick-form');
+  if (quick) quick.addEventListener('submit', e => {
+    e.preventDefault();
+    const kindv = document.getElementById('q-kind').value;
+    const destText = document.getElementById('q-dest').value.trim();
+    if (kindv === 'jet') { window.location.href = '/jets'; return; }
+    if (kindv === 'cruise' || kindv === 'package' || kindv === 'stay') {
+      kind.value = kindv; syncKind();
+      if (/punta cana/i.test(destText)) document.getElementById('s-dest').value = 'PUJ';
+      if (/canc|riviera|tulum/i.test(destText)) document.getElementById('s-dest').value = 'CUN';
+      document.getElementById('plan').scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    const f = document.getElementById('inquiry-form');
+    f.service.value = 'group'; f.destination.value = destText;
+    document.getElementById('contact').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // ---------- ask Horizon (the Brain) ----------
+  const askForm = document.getElementById('ask-form');
+  const askOut = document.getElementById('ask-answer');
+  if (askForm) askForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const out = askForm.querySelector('.msg'); out.hidden = true;
+    const btn = askForm.querySelector('button[type=submit]');
+    btn.disabled = true; btn.textContent = t('brain.working');
+    askOut.innerHTML = '';
+    try {
+      const d = Object.fromEntries(new FormData(askForm));
+      d.language = window.htgLang(); d.ref = window.htgRef();
+      const r = await window.htgPost('/api/ask', d);
+      let h = `<div class="answer">${esc(r.answer)}</div>`;
+      if (r.options && r.options.length) h += r.options.map((o, i) => offerHtml(o, i === 0)).join('');
+      askOut.innerHTML = h;
+    } catch (err) { window.htgMsg(out, 'err', err.message); }
+    btn.disabled = false; btn.textContent = t('brain.go');
+  });
+
   // ---------- inquiry ----------
   const inq = document.getElementById('inquiry-form');
   inq.addEventListener('submit', async e => {
