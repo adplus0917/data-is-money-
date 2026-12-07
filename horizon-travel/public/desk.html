@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Agency desk - Horizon Travel Group</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<header class="site-header"><div class="wrap" style="max-width:none">
+  <a class="brand" href="/"><div><b>Horizon desk</b><span>Advisors only</span></div></a>
+  <div class="nav" style="display:flex;position:static;flex-direction:row;padding:0;border:0">
+    <span class="small muted" id="who"></span>
+    <button class="lang" id="logout" type="button" hidden>Sign out</button>
+  </div>
+</div></header>
+
+<div id="login" class="wrap" style="max-width:420px;padding-top:60px">
+  <div class="panel">
+    <h2>Sign in</h2>
+    <form id="login-form">
+      <div class="field"><label for="token">Desk token</label><input id="token" type="password" autocomplete="current-password" required></div>
+      <button class="btn" type="submit">Sign in</button>
+      <div class="msg" hidden></div>
+    </form>
+  </div>
+</div>
+
+<div class="desk" id="desk" hidden>
+  <aside>
+    <div style="padding:12px 16px;border-bottom:1px solid var(--line)">
+      <div class="tabs" id="filters" style="margin:0">
+        <button data-f="" class="on">All</button><button data-f="new">New</button><button data-f="quoted">Quoted</button><button data-f="booked">Booked</button>
+      </div>
+    </div>
+    <div id="inq-list"></div>
+  </aside>
+  <main>
+    <div class="tabs" id="tabs">
+      <button data-t="inquiry" class="on">Inquiry</button><button data-t="search">Search all channels</button>
+      <button data-t="portal">Record portal price</button><button data-t="history">Price history</button>
+      <button data-t="alerts">Alerts</button><button data-t="suppliers">Suppliers</button>
+    </div>
+
+    <div data-p="inquiry"><div class="panel" id="inq-detail"><p class="muted">Pick an inquiry on the left.</p></div></div>
+
+    <div data-p="search" hidden>
+      <div class="panel">
+        <form id="desk-search" class="row" style="align-items:end">
+          <div class="field"><label>Kind</label><select name="kind"><option>package</option><option>stay</option><option>flight</option><option>cruise</option></select></div>
+          <div class="field"><label>From</label><input name="origin" value="TPA" maxlength="3"></div>
+          <div class="field"><label>To</label><input name="destination" value="PUJ" maxlength="3"></div>
+          <div class="field"><label>Leaving</label><input name="departDate" type="date" required></div>
+          <div class="field"><label>Nights</label><input name="nights" type="number" value="7" min="1" max="30"></div>
+          <div class="field"><label>Adults</label><input name="adults" type="number" value="2" min="1" max="9"></div>
+          <div class="field"><label>Children</label><input name="children" type="number" value="0" min="0" max="8"></div>
+          <div class="field"><label>Flexibility</label><select name="flexibility"><option value="exact">Exact</option><option value="3" selected>± 3</option><option value="7">± 7</option><option value="month">Month</option></select></div>
+          <input type="hidden" name="inquiryId">
+          <div class="field"><button class="btn" type="submit">Search</button></div>
+        </form>
+        <div class="msg" hidden></div>
+      </div>
+      <div id="desk-results"></div>
+    </div>
+
+    <div data-p="portal" hidden>
+      <div class="panel">
+        <h3>Record a price from a supplier portal</h3>
+        <p class="small muted">For suppliers with a portal but no API. It is priced with the same rules and saved to the price warehouse as a real price.</p>
+        <form id="portal-form">
+          <div class="row">
+            <div class="field"><label>Supplier</label><select name="supplier" id="portal-supplier"></select></div>
+            <div class="field"><label>Kind</label><select name="kind"><option>package</option><option>stay</option><option>flight</option><option>cruise</option></select></div>
+            <div class="field"><label>Resort / ship / flight</label><input name="product" required></div>
+            <div class="field"><label>Room / fare</label><input name="roomOrFare"></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>From</label><input name="origin" maxlength="3"></div>
+            <div class="field"><label>To</label><input name="destination" maxlength="3" required></div>
+            <div class="field"><label>Leaving</label><input name="departDate" type="date" required></div>
+            <div class="field"><label>Nights</label><input name="nights" type="number" value="7"></div>
+            <div class="field"><label>Adults</label><input name="adults" type="number" value="2"></div>
+            <div class="field"><label>Children</label><input name="children" type="number" value="0"></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Air $</label><input name="airUsd" type="number" step="0.01" min="0" value="0"></div>
+            <div class="field"><label>Net air $ (consolidator)</label><input name="netAirUsd" type="number" step="0.01" min="0"></div>
+            <div class="field"><label>Stay / cruise $</label><input name="landUsd" type="number" step="0.01" min="0" value="0"></div>
+            <div class="field"><label>Transfers $</label><input name="transfersUsd" type="number" step="0.01" min="0" value="0"></div>
+            <div class="field"><label>Taxes $</label><input name="taxesUsd" type="number" step="0.01" min="0" value="0"></div>
+          </div>
+          <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="premiumCabin" style="width:auto;min-height:0"> Premium cabin (needs advisor review)</label>
+          <input type="hidden" name="inquiryId">
+          <p><button class="btn" type="submit">Save price</button></p>
+          <div class="msg" hidden></div>
+        </form>
+      </div>
+    </div>
+
+    <div data-p="history" hidden>
+      <div class="panel">
+        <form id="history-form" class="row" style="align-items:end">
+          <div class="field"><label>Destination</label><input name="destination" value="PUJ"></div>
+          <div class="field"><label>From (optional)</label><input name="origin"></div>
+          <div class="field"><button class="btn" type="submit">Show</button></div>
+        </form>
+        <p class="small muted">Built only from real supplier prices (sample prices are excluded). Thin in January; useful by spring.</p>
+      </div>
+      <div id="history-out"></div>
+    </div>
+
+    <div data-p="alerts" hidden><div class="panel" id="alerts-out"></div></div>
+    <div data-p="suppliers" hidden><div class="panel table-scroll" id="suppliers-out"></div></div>
+  </main>
+</div>
+<script src="/js/desk.js"></script>
+</body>
+</html>

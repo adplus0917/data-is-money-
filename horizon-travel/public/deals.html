@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deals, honestly - Horizon Travel Group</title>
+<meta name="description" content="Real, bookable trips, itemized, each with a named advisor. Updated weekly from January 2027.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main id="main">
+  <section class="hero"><div class="wrap" style="grid-template-columns:1fr">
+    <div><p class="eyebrow" data-i18n="deals.eyebrow"></p><h1 data-i18n="deals.title"></h1><p class="lead" data-i18n="deals.lead"></p></div>
+  </div></section>
+  <section class="paper"><div class="wrap">
+    <div id="deals-list"><p class="card" data-i18n="deals.empty"></p></div>
+  </div></section>
+  <section><div class="wrap"><h2 data-i18n="founding.title"></h2>
+    <form data-founding novalidate style="max-width:520px">
+          <div class="field"><label for="ft-name" data-i18n="f.name"></label><input id="ft-name" name="name" autocomplete="name" required></div>
+          <div class="field"><label for="ft-email" data-i18n="f.email"></label><input id="ft-email" name="email" type="email" autocomplete="email" required></div>
+          <input type="hidden" name="interest" value="Deals">
+          <button class="btn" type="submit" data-i18n="founding.go"></button>
+          <div class="msg" hidden role="status"></div>
+        </form>
+  </div></section>
+</main>
+
+<div id="site-footer"></div>
+<script src="/js/i18n.js"></script>
+<script src="/js/site.js"></script>
+</body>
+</html>

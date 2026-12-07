@@ -1,0 +1,48 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { join } from 'node:path';
+import { loadSettings, type Settings } from './settings.js';
+import { openStore, type Store } from './store/index.js';
+import { buildConnectors, type Connector } from './connectors/index.js';
+import { SearchService } from './brain/search.js';
+import { History } from './brain/history.js';
+import { publicRoutes } from './routes/public.js';
+import { deskRoutes } from './routes/desk.js';
+import { BadRequest } from './validate.js';
+
+export interface App {
+  settings: Settings; store: Store; connectors: Connector[]; search: SearchService; history: History;
+  http: express.Express;
+}
+
+export async function createApp(opts: { store?: Store; settings?: Settings; connectors?: Connector[] } = {}): Promise<App> {
+  const settings = opts.settings ?? loadSettings();
+  const store = opts.store ?? await openStore();
+  const connectors = opts.connectors ?? buildConnectors();
+  const search = new SearchService(connectors, store, settings);
+  const history = new History(store, settings);
+
+  const http = express();
+  http.disable('x-powered-by');
+  http.set('trust proxy', 1);
+  http.use(express.json({ limit: '50kb' }));
+  http.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    next();
+  });
+
+  const app: App = { settings, store, connectors, search, history, http };
+  http.get('/healthz', (_req, res) => res.json({ ok: true }));
+  http.use('/api', publicRoutes(app));
+  http.use('/api/desk', deskRoutes(app));
+  http.use(express.static(join(process.cwd(), 'public'), { extensions: ['html'] }));
+
+  http.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    if ((err as any).type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong - please call or email us.' });
+  });
+  return app;
+}

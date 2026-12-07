@@ -1,0 +1,60 @@
+{
+  "_note": "Olga and Jennifer can change this file without a programmer. Restart the server after saving. Every value marked TODO_DECIDE needs a decision before launch.",
+
+  "company": {
+    "name": "Horizon Travel Group LLC",
+    "state": "Wyoming",
+    "opening": "January 2027",
+    "email": "hello@horizontravelgroup.example",
+    "phone": "TODO_DECIDE"
+  },
+
+  "advisors": [
+    { "id": "olga", "name": "Olga Aguiar", "languages": ["English", "Spanish"], "specialties": ["Cruises", "All-inclusive resorts"] },
+    { "id": "jennifer", "name": "Jennifer Aguiar", "languages": ["English", "Spanish"], "specialties": ["Vacation packages", "Groups", "Private jets"] }
+  ],
+
+  "serviceStandard": {
+    "_note": "Published on the site and signed by Olga and Jennifer. TODO_DECIDE: confirm the reply window before launch.",
+    "replyWithinBusinessHours": 4,
+    "preDepartureReview": true,
+    "dayOfTravelContact": true
+  },
+
+  "fees": {
+    "_note": "Master plan: $25-$50 domestic, $50-$100 international per ticket. Shown as their own line, never hidden in taxes.",
+    "ticketingDomesticUsd": 35,
+    "ticketingInternationalUsd": 75,
+    "planningFeeUsd": 0
+  },
+
+  "airMarkup": {
+    "_note": "Applied above the consolidator net fare. Floor and ceiling stop a quote being gouged or given away.",
+    "percent": 8,
+    "floorUsd": 25,
+    "ceilingUsd": 400,
+    "premiumCabinsNeedAdvisorReview": true
+  },
+
+  "channelPreference": {
+    "_note": "When two channels give the customer the same total, prefer the one paying Horizon more. The customer's total always wins first.",
+    "customerTotalToleranceUsd": 0
+  },
+
+  "flexibleDates": {
+    "minSavingToShowUsd": 50,
+    "testMidweek": true,
+    "testShoulderWeeks": true
+  },
+
+  "publicClaims": {
+    "_note": "Gate from the master plan: no savings percentage, 'cheapest' claim or guarantee is published until warehouse data and supplier terms support it.",
+    "showHistoricalAdvice": false
+  },
+
+  "watchList": [
+    { "kind": "package", "origin": "MCO", "destination": "PUJ", "label": "Orlando - Punta Cana" },
+    { "kind": "package", "origin": "TPA", "destination": "CUN", "label": "Tampa - Cancun / Riviera Maya" },
+    { "kind": "package", "origin": "MIA", "destination": "PUJ", "label": "Miami - Punta Cana" }
+  ]
+}

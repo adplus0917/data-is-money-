@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon Travel Group - cruises, all-inclusive packages, resort stays and private jets</title>
+<meta name="description" content="A Wyoming family travel agency. Olga and Jennifer Aguiar plan your whole trip - cruises, all-inclusive packages in Punta Cana and the Riviera Maya, resort stays and private jets. Opening January 2027.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow" data-i18n="hero.eyebrow"></p>
+        <h1 data-i18n="hero.title"></h1>
+        <p class="lead" data-i18n="hero.lead"></p>
+        <p style="display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn" href="#plan" data-i18n="hero.cta"></a>
+          <a class="btn secondary" href="#founding" data-i18n="hero.cta2"></a>
+        </p>
+      </div>
+      <div class="advisors" id="advisors" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="paper" id="services">
+    <div class="wrap">
+      <p class="eyebrow" data-i18n="services.eyebrow"></p>
+      <h2 data-i18n="services.title"></h2>
+      <div class="grid">
+        <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l2 3h14l2-3M5 17l1-6h12l1 6M9 11V6h6v5M12 3v3"/></svg></div><h3 data-i18n="svc.cruise.t"></h3><p data-i18n="svc.cruise.d"></p></div>
+        <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 16l20-6-3-2-6 2-6-5-2 1 4 6-4 1-2-2-2 1z"/></svg></div><h3 data-i18n="svc.package.t"></h3><p data-i18n="svc.package.d"></p></div>
+        <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21V9l9-6 9 6v12M9 21v-6h6v6"/></svg></div><h3 data-i18n="svc.stay.t"></h3><p data-i18n="svc.stay.d"></p></div>
+        <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M5 9l7-3 7 3M7 18l5-2 5 2"/></svg></div><h3 data-i18n="svc.jet.t"></h3><p data-i18n="svc.jet.d"></p><a href="/jets" data-i18n="svc.more"></a></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="plan">
+    <div class="wrap">
+      <p class="eyebrow" data-i18n="search.eyebrow"></p>
+      <h2 data-i18n="search.title"></h2>
+      <form class="search" id="search-form" novalidate>
+        <div class="row">
+          <div class="field"><label for="s-kind" data-i18n="f.kind"></label>
+            <select id="s-kind" name="kind">
+              <option value="package" data-i18n="k.package"></option><option value="stay" data-i18n="k.stay"></option>
+              <option value="flight" data-i18n="k.flight"></option><option value="cruise" data-i18n="k.cruise"></option>
+            </select></div>
+          <div class="field" id="origin-field"><label for="s-origin" data-i18n="f.origin"></label><input id="s-origin" name="origin" value="TPA" maxlength="3" autocapitalize="characters" autocomplete="off" placeholder="TPA"></div>
+          <div class="field"><label for="s-dest" data-i18n="f.destination"></label>
+            <select id="s-dest" name="destination"><option value="PUJ">Punta Cana (PUJ)</option><option value="CUN">Cancun / Riviera Maya / Tulum (CUN)</option></select></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="s-date" data-i18n="f.depart"></label><input id="s-date" name="departDate" type="date" required></div>
+          <div class="field"><label for="s-nights" data-i18n="f.nights"></label><input id="s-nights" name="nights" type="number" min="1" max="30" value="7"></div>
+          <div class="field"><label for="s-adults" data-i18n="f.adults"></label><input id="s-adults" name="adults" type="number" min="1" max="9" value="2"></div>
+          <div class="field"><label for="s-children" data-i18n="f.children"></label><input id="s-children" name="children" type="number" min="0" max="8" value="0"></div>
+        </div>
+        <p class="flex-line" data-i18n="search.flex"></p>
+        <fieldset class="field" style="border:0;padding:0;margin:0 0 16px">
+          <legend class="small" style="font-weight:600;color:var(--ink-2);margin-bottom:6px" data-i18n="f.flexibility"></legend>
+          <div class="seg">
+            <input type="radio" id="fx-exact" name="flexibility" value="exact"><label for="fx-exact" data-i18n="flex.exact"></label>
+            <input type="radio" id="fx-3" name="flexibility" value="3" checked><label for="fx-3" data-i18n="flex.3"></label>
+            <input type="radio" id="fx-7" name="flexibility" value="7"><label for="fx-7" data-i18n="flex.7"></label>
+            <input type="radio" id="fx-month" name="flexibility" value="month"><label for="fx-month" data-i18n="flex.month"></label>
+          </div>
+        </fieldset>
+        <button class="btn" type="submit" data-i18n="search.go"></button>
+        <div class="msg" hidden role="alert"></div>
+        <div class="results" id="results" aria-live="polite"></div>
+      </form>
+
+      <div class="grid" style="margin-top:28px">
+        <div class="card"><div class="eyebrow">1</div><h3 data-i18n="how.1t"></h3><p data-i18n="how.1d"></p></div>
+        <div class="card"><div class="eyebrow">2</div><h3 data-i18n="how.2t"></h3><p data-i18n="how.2d"></p></div>
+        <div class="card"><div class="eyebrow">3</div><h3 data-i18n="how.3t"></h3><p data-i18n="how.3d"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="paper" id="destinations">
+    <div class="wrap">
+      <p class="eyebrow" data-i18n="dest.eyebrow"></p>
+      <h2 data-i18n="dest.title"></h2>
+      <div class="grid">
+        <div class="dest"><div class="art sun"></div><div class="body"><h3 data-i18n="dest.puj"></h3><p data-i18n="dest.puj.d"></p><a class="btn" href="#plan" data-dest="PUJ" data-i18n="dest.cta"></a></div></div>
+        <div class="dest"><div class="art cun"></div><div class="body"><h3 data-i18n="dest.cun"></h3><p data-i18n="dest.cun.d"></p><a class="btn" href="#plan" data-dest="CUN" data-i18n="dest.cta"></a></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="standard">
+    <div class="wrap">
+      <p class="eyebrow" data-i18n="std.eyebrow"></p>
+      <h2 data-i18n="std.title"></h2>
+      <div class="standard">
+        <div class="card"><div class="num" data-std-hours>4</div><p data-i18n="std.reply"></p></div>
+        <div class="card"><div class="num">1</div><p data-i18n="std.review"></p></div>
+        <div class="card"><div class="num">1</div><p data-i18n="std.contact"></p></div>
+      </div>
+      <p class="signed" data-i18n="std.signed"></p>
+    </div>
+  </section>
+
+  <section class="paper" id="founding">
+    <div class="wrap" style="display:grid;gap:32px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+      <div>
+        <p class="eyebrow" data-i18n="founding.eyebrow"></p>
+        <h2 data-i18n="founding.title"></h2>
+        <p data-i18n="founding.d"></p>
+        <form data-founding novalidate>
+          <div class="field"><label for="ft-name" data-i18n="f.name"></label><input id="ft-name" name="name" autocomplete="name" required></div>
+          <div class="field"><label for="ft-email" data-i18n="f.email"></label><input id="ft-email" name="email" type="email" autocomplete="email" required></div>
+          <div class="field"><label for="ft-interest" data-i18n="f.interest"></label><input id="ft-interest" name="interest"></div>
+          <button class="btn" type="submit" data-i18n="founding.go"></button>
+          <div class="msg" hidden role="status"></div>
+        </form>
+      </div>
+      <div id="contact">
+        <p class="eyebrow" data-i18n="inq.eyebrow"></p>
+        <h2 data-i18n="inq.title"></h2>
+        <p data-i18n="inq.d"></p>
+        <form id="inquiry-form" novalidate>
+          <div class="row">
+            <div class="field"><label for="iq-name" data-i18n="f.name"></label><input id="iq-name" name="name" autocomplete="name" required></div>
+            <div class="field"><label for="iq-email" data-i18n="f.email"></label><input id="iq-email" name="email" type="email" autocomplete="email" required></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="iq-phone" data-i18n="f.phone"></label><input id="iq-phone" name="phone" type="tel" autocomplete="tel"></div>
+            <div class="field"><label for="iq-service" data-i18n="f.service"></label>
+              <select id="iq-service" name="service">
+                <option value="package" data-i18n="svc.opt.package"></option><option value="cruise" data-i18n="svc.opt.cruise"></option>
+                <option value="stay" data-i18n="svc.opt.stay"></option><option value="flight" data-i18n="svc.opt.flight"></option>
+                <option value="jet" data-i18n="svc.opt.jet"></option><option value="group" data-i18n="svc.opt.group"></option>
+              </select></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="iq-dest" data-i18n="f.destination"></label><input id="iq-dest" name="destination"></div>
+            <div class="field"><label for="iq-depart" data-i18n="f.depart"></label><input id="iq-depart" name="departDate" type="date"></div>
+            <div class="field"><label for="iq-return" data-i18n="f.return"></label><input id="iq-return" name="returnDate" type="date"></div>
+          </div>
+          <div class="field"><label for="iq-notes" data-i18n="f.notes"></label><textarea id="iq-notes" name="notes" rows="3"></textarea></div>
+          <button class="btn" type="submit" data-i18n="inq.go"></button>
+          <div class="msg" hidden role="status"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="site-footer"></div>
+<script src="/js/i18n.js"></script>
+<script src="/js/site.js"></script>
+<script src="/js/home.js"></script>
+</body>
+</html>
