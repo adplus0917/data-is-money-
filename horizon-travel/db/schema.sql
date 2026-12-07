@@ -111,3 +111,71 @@ CREATE TABLE IF NOT EXISTS alerts (
   message      TEXT NOT NULL,
   seen         BOOLEAN NOT NULL DEFAULT FALSE
 );
+
+-- ---------------------------------------------------------------------------
+-- Horizon Circle: customer accounts, points, tiers, referrals, saved searches.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS customers (
+  id            SERIAL PRIMARY KEY,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  name          TEXT NOT NULL,
+  email         TEXT UNIQUE NOT NULL,            -- stored lower-cased
+  phone         TEXT,
+  home_airport  TEXT,                            -- IATA, e.g. TPA
+  birthday      DATE,
+  language      TEXT NOT NULL DEFAULT 'en',
+  password_hash TEXT NOT NULL,                   -- scrypt, "salt:hash" hex
+  referral_code TEXT UNIQUE NOT NULL,
+  referred_by   INT REFERENCES customers(id)
+);
+
+CREATE TABLE IF NOT EXISTS customer_sessions (
+  token_hash  TEXT PRIMARY KEY,                  -- sha256 of the bearer token
+  customer_id INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS customer_sessions_customer ON customer_sessions (customer_id);
+
+-- One row per points movement. Credit rows (earn/bonus/referral/adjust+) carry
+-- points_remaining so redemptions and expiry consume the oldest points first.
+CREATE TABLE IF NOT EXISTS points_ledger (
+  id              SERIAL PRIMARY KEY,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  customer_id     INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  kind            TEXT NOT NULL CHECK (kind IN ('earn','redeem','expire','bonus','referral','adjust')),
+  points          INT NOT NULL,                  -- signed: credits +, debits -
+  points_remaining INT,                          -- credit rows only: unspent remainder
+  spend_usd       NUMERIC(10,2),                 -- earn rows: the booking spend that earned them
+  booking_id      INT REFERENCES bookings(id),
+  note            TEXT,
+  expires_at      TIMESTAMPTZ                    -- credit rows: 24 months after earning
+);
+CREATE INDEX IF NOT EXISTS points_ledger_customer ON points_ledger (customer_id, created_at);
+
+CREATE TABLE IF NOT EXISTS saved_searches (
+  id              SERIAL PRIMARY KEY,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  customer_id     INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  params          JSONB NOT NULL,                -- the TripRequest
+  last_best_usd   NUMERIC(10,2),                 -- best real (non-sample) total seen
+  last_checked_at TIMESTAMPTZ,
+  last_alerted_usd NUMERIC(10,2)
+);
+CREATE INDEX IF NOT EXISTS saved_searches_customer ON saved_searches (customer_id);
+
+-- Price-drop and account notices for customers. Also the email outbox record:
+-- when SMTP is configured these are emailed; until then they wait in-account.
+CREATE TABLE IF NOT EXISTS customer_alerts (
+  id          SERIAL PRIMARY KEY,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  customer_id INT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  message     TEXT NOT NULL,
+  seen        BOOLEAN NOT NULL DEFAULT FALSE,
+  emailed_at  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS customer_alerts_customer ON customer_alerts (customer_id);
+
+-- Bookings can be credited to a Circle customer (desk does this in v1).
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS customer_id INT REFERENCES customers(id);

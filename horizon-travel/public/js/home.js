@@ -36,7 +36,7 @@
     document.getElementById('s-dest').value = a.dataset.dest;
   }));
 
-  let last = null;
+  let last = null, lastReq = null;
   const offerHtml = (o, best) => {
     const b = o.breakdown;
     const parts = [[t('r.air'), b.airUsd], [t('r.stay'), b.stayUsd], [t('r.transfers'), b.transfersUsd], [t('r.taxes'), b.taxesUsd], [t('r.fees'), b.feesUsd]]
@@ -65,6 +65,23 @@
     h += `<p class="small muted">${data.datesChecked} ${esc(t('r.checked'))}</p>`;
     h += `<p><a class="btn" href="#contact" id="book-this">${esc(t('r.book'))}</a></p>`;
     results.innerHTML = h;
+    const saveP = document.createElement('p');
+    if (localStorage.getItem('htgCircleToken')) {
+      saveP.innerHTML = `<button class="btn secondary" id="save-search" type="button">${esc(t('search.save'))}</button> <span class="muted" id="save-msg"></span>`;
+      results.appendChild(saveP);
+      document.getElementById('save-search').addEventListener('click', async () => {
+        const btn = document.getElementById('save-search'); btn.disabled = true;
+        try {
+          const r = await fetch('/api/circle/searches', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + localStorage.getItem('htgCircleToken') }, body: JSON.stringify(lastReq) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+          document.getElementById('save-msg').textContent = t('search.saved');
+        } catch (e) { document.getElementById('save-msg').textContent = e.message; btn.disabled = false; }
+      });
+    } else {
+      saveP.innerHTML = `<a href="/account">${esc(t('search.savelogin'))}</a>`;
+      results.appendChild(saveP);
+    }
     document.getElementById('book-this').addEventListener('click', () => {
       const top = data.bestFlexible ? data.bestFlexible.option : data.exact[0];
       const f = document.getElementById('inquiry-form');
@@ -88,6 +105,7 @@
       const d = Object.fromEntries(new FormData(form));
       d.origin = (d.origin || '').toUpperCase();
       if (originField.hidden) delete d.origin;
+      lastReq = d;
       last = await window.htgPost('/api/search', d);
       render(last);
     } catch (err) { window.htgMsg(msg, 'err', err.message); }

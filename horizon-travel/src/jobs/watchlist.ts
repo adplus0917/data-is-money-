@@ -44,5 +44,40 @@ export async function runWatchList(svc: SearchService, store: Store, s: Settings
       }
     }
   }
+  await checkSavedSearches(svc, store);
   return summary;
+}
+
+/**
+ * Horizon Circle come-back hook: re-price every customer's saved Deal Finder search.
+ * Only real (non-sample) prices set a baseline or trigger an alert - the same rule the
+ * watch list uses. A drop of DROP_ALERT_PCT or more against the last alerted/baseline
+ * price writes an alert into the customer's account (the email outbox record) and a
+ * desk alert so Olga and Jennifer can follow up personally.
+ */
+export async function checkSavedSearches(svc: SearchService, store: Store, today = new Date().toISOString().slice(0, 10)) {
+  const checked: { savedSearchId: number; bestUsd?: number; alerted: boolean }[] = [];
+  for (const s of await store.listSavedSearches()) {
+    if (s.params.departDate < today) continue; // trip already left; nothing to re-price
+    const r = await svc.search({ ...s.params, flexibility: 'exact' }, 'watchlist');
+    const best = r.options.filter(o => !o.isSample).sort((a, b) => a.customerTotalUsd - b.customerTotalUsd)[0];
+    const nowIso = new Date().toISOString();
+    if (!best) { await store.updateSavedSearch(s.id, { lastCheckedAt: nowIso }); checked.push({ savedSearchId: s.id, alerted: false }); continue; }
+    const baseline = s.lastAlertedUsd ?? s.lastBestUsd ?? null;
+    let alerted = false;
+    if (baseline !== null && best.customerTotalUsd < baseline * (1 - DROP_ALERT_PCT / 100)) {
+      const msg = `Price drop on your saved trip: ${best.product} to ${s.params.destination} on ${s.params.departDate} is now $${best.customerTotalUsd.toFixed(0)} (was $${baseline.toFixed(0)}). Ask Olga or Jennifer to book it before it moves.`;
+      await store.addCustomerAlert(s.customerId, msg);
+      await store.addAlert({ message: `Circle price drop: customer #${s.customerId} saved search ${s.params.origin ?? ''}->${s.params.destination} ${s.params.departDate} now $${best.customerTotalUsd.toFixed(0)} (was $${baseline.toFixed(0)})` });
+      await store.updateSavedSearch(s.id, { lastBestUsd: best.customerTotalUsd, lastAlertedUsd: best.customerTotalUsd, lastCheckedAt: nowIso });
+      alerted = true;
+    } else {
+      await store.updateSavedSearch(s.id, {
+        lastBestUsd: s.lastBestUsd === null || s.lastBestUsd === undefined ? best.customerTotalUsd : Math.min(s.lastBestUsd, best.customerTotalUsd),
+        lastCheckedAt: nowIso,
+      });
+    }
+    checked.push({ savedSearchId: s.id, bestUsd: best.customerTotalUsd, alerted });
+  }
+  return checked;
 }

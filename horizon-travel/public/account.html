@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My account - Horizon Circle - Horizon Travel Group</title>
+<meta name="description" content="Your Horizon Circle account: points, tier progress, trips, saved searches and price-drop alerts.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main id="main">
+  <section>
+    <div class="wrap">
+      <p class="eyebrow" data-i18n="circle.eyebrow"></p>
+      <h1 data-i18n="acct.title"></h1>
+
+      <div id="auth-box" class="grid">
+        <div class="card">
+          <h3 data-i18n="acct.signin"></h3>
+          <form id="login-form" novalidate>
+            <div class="field"><label for="li-email" data-i18n="acct.email"></label><input id="li-email" name="email" type="email" autocomplete="email" required></div>
+            <div class="field"><label for="li-pass" data-i18n="acct.password"></label><input id="li-pass" name="password" type="password" autocomplete="current-password" required></div>
+            <button class="btn" type="submit" data-i18n="acct.signin"></button>
+            <div class="msg" hidden role="alert"></div>
+          </form>
+        </div>
+        <div class="card">
+          <h3 data-i18n="acct.register"></h3>
+          <form id="register-form" novalidate>
+            <div class="field"><label for="rg-name" data-i18n="acct.name"></label><input id="rg-name" name="name" autocomplete="name" required></div>
+            <div class="field"><label for="rg-email" data-i18n="acct.email"></label><input id="rg-email" name="email" type="email" autocomplete="email" required></div>
+            <div class="field"><label for="rg-pass" data-i18n="acct.password"></label><input id="rg-pass" name="password" type="password" autocomplete="new-password" required></div>
+            <div class="row">
+              <div class="field"><label for="rg-airport" data-i18n="acct.airport"></label><input id="rg-airport" name="homeAirport" maxlength="3" autocapitalize="characters"></div>
+              <div class="field"><label for="rg-ref" data-i18n="acct.refcode"></label><input id="rg-ref" name="referralCode"></div>
+            </div>
+            <button class="btn" type="submit" data-i18n="acct.register"></button>
+            <div class="msg" hidden role="alert"></div>
+          </form>
+        </div>
+      </div>
+      <p class="muted" id="auth-note" data-i18n="acct.needlogin"></p>
+
+      <div id="account-box" hidden>
+        <div class="card" id="summary-card"></div>
+        <div class="grid" style="margin-top:24px">
+          <div class="card"><h3 data-i18n="acct.trips"></h3><div id="trips"></div></div>
+          <div class="card"><h3 data-i18n="acct.searches"></h3><div id="searches"></div></div>
+        </div>
+        <div class="grid" style="margin-top:24px">
+          <div class="card"><h3 data-i18n="acct.ledger"></h3><div id="ledger"></div></div>
+          <div>
+            <div class="card"><h3 data-i18n="acct.alerts"></h3><div id="alerts"></div></div>
+            <div class="card" style="margin-top:24px">
+              <h3 data-i18n="acct.profile"></h3>
+              <form id="profile-form" novalidate>
+                <div class="field"><label for="pf-name" data-i18n="acct.name"></label><input id="pf-name" name="name"></div>
+                <div class="row">
+                  <div class="field"><label for="pf-phone" data-i18n="acct.phone"></label><input id="pf-phone" name="phone" type="tel"></div>
+                  <div class="field"><label for="pf-airport" data-i18n="acct.airport"></label><input id="pf-airport" name="homeAirport" maxlength="3" autocapitalize="characters"></div>
+                  <div class="field"><label for="pf-bday" data-i18n="acct.birthday"></label><input id="pf-bday" name="birthday" type="date"></div>
+                </div>
+                <button class="btn secondary" type="submit" data-i18n="acct.save"></button>
+                <div class="msg" hidden role="status"></div>
+              </form>
+              <p style="margin-top:16px"><button class="btn secondary" id="signout" type="button" data-i18n="acct.signout"></button></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="site-footer"></div>
+<script src="/js/i18n.js"></script>
+<script src="/js/site.js"></script>
+<script src="/js/account.js"></script>
+</body>
+</html>

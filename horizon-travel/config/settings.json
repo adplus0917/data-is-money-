@@ -52,6 +52,24 @@
     "showHistoricalAdvice": false
   },
 
+  "circle": {
+    "_note": "Horizon Circle loyalty program. Points: 100 points = $1 of travel credit. Points expire 24 months after earning. Tiers are set by booked spend in the last 12 months.",
+    "pointValueUsd": 0.01,
+    "expiryMonths": 24,
+    "referralBonusPoints": 10000,
+    "goldAnniversaryCreditPoints": 25000,
+    "tiers": [
+      { "id": "member", "name": "Member", "minRollingSpendUsd": 0, "pointsPerDollar": 1,
+        "benefits": ["1 point per $1 booked", "Saved searches with price-drop alerts", "Birthday surprise from Olga and Jennifer"] },
+      { "id": "silver", "name": "Silver", "minRollingSpendUsd": 10000, "pointsPerDollar": 1.25,
+        "benefits": ["1.25 points per $1 booked", "One free date change per trip", "Priority advisor - first in the reply queue"] },
+      { "id": "gold", "name": "Gold", "minRollingSpendUsd": 25000, "pointsPerDollar": 1.5,
+        "benefits": ["1.5 points per $1 booked", "$250 anniversary travel credit every year", "One free airport transfer per year", "One free date change per trip", "Priority advisor"] },
+      { "id": "circle", "name": "Circle", "minRollingSpendUsd": 50000, "pointsPerDollar": 2,
+        "benefits": ["2 points per $1 booked", "A free trip for two every year you hold Circle - 5 nights all-inclusive plus flights, from our partner resort list", "$250 anniversary travel credit every year", "One free airport transfer per year", "Free date changes", "First call from Olga and Jennifer"] }
+    ]
+  },
+
   "watchList": [
     { "kind": "package", "origin": "MCO", "destination": "PUJ", "label": "Orlando - Punta Cana" },
     { "kind": "package", "origin": "TPA", "destination": "CUN", "label": "Tampa - Cancun / Riviera Maya" },

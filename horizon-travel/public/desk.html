@@ -41,7 +41,7 @@
     <div class="tabs" id="tabs">
       <button data-t="inquiry" class="on">Inquiry</button><button data-t="search">Search all channels</button>
       <button data-t="portal">Record portal price</button><button data-t="history">Price history</button>
-      <button data-t="alerts">Alerts</button><button data-t="suppliers">Suppliers</button>
+      <button data-t="alerts">Alerts</button><button data-t="suppliers">Suppliers</button><button data-t="customers">Circle customers</button>
     </div>
 
     <div data-p="inquiry"><div class="panel" id="inq-detail"><p class="muted">Pick an inquiry on the left.</p></div></div>
@@ -113,6 +113,10 @@
 
     <div data-p="alerts" hidden><div class="panel" id="alerts-out"></div></div>
     <div data-p="suppliers" hidden><div class="panel table-scroll" id="suppliers-out"></div></div>
+    <div data-p="customers" hidden>
+      <div class="panel table-scroll" id="customers-out"><p class="muted">Loading Horizon Circle customers…</p></div>
+      <div class="panel" id="customer-detail" hidden></div>
+    </div>
   </main>
 </div>
 <script src="/js/desk.js"></script>

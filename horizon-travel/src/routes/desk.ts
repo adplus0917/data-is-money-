@@ -5,6 +5,8 @@ import { BadRequest, parseTrip, str } from '../validate.js';
 import { flexibleSearch } from '../brain/flex.js';
 import { SUPPLIERS, supplierById, DESTINATIONS } from '../connectors/suppliers.js';
 import { runWatchList } from '../jobs/watchlist.js';
+import { accountSummary, buildCrm, creditBooking } from '../circle/service.js';
+import { addMonths } from '../circle/tiers.js';
 import type { InquiryStatus, SupplierQuote } from '../types.js';
 
 /**
@@ -111,13 +113,71 @@ export function deskRoutes(app: App) {
       if (!(await app.store.getInquiry(inquiryId))) throw new BadRequest('unknown inquiry');
       const supplier = str(req.body.supplier);
       if (!supplier) throw new BadRequest('supplier is required');
+      const customerId = req.body.customerId ? Number(req.body.customerId) : undefined;
+      if (customerId && !(await app.store.getCustomerById(customerId))) throw new BadRequest('unknown customer');
       const id = await app.store.recordBooking({
         inquiryId, observationId: req.body.observationId ? Number(req.body.observationId) : undefined, supplier,
         supplierConfirmation: str(req.body.supplierConfirmation, 80) || undefined,
         customerTotalUsd: num(req.body.customerTotalUsd, 'customerTotalUsd'), horizonMarginUsd: num(req.body.horizonMarginUsd, 'horizonMarginUsd'),
-        registeredInResortProgram: !!req.body.registeredInResortProgram,
+        registeredInResortProgram: !!req.body.registeredInResortProgram, customerId,
       });
       res.status(201).json({ id });
+    } catch (e) { next(e); }
+  });
+
+  // ---- Horizon Circle CRM ----
+  r.get('/customers', async (_req, res, next) => {
+    try { res.json(await buildCrm(app.store, app.settings)); } catch (e) { next(e); }
+  });
+
+  r.get('/customers/:id', async (req, res, next) => {
+    try {
+      const c = await app.store.getCustomerById(Number(req.params.id));
+      if (!c) return res.status(404).json({ error: 'Not found' });
+      res.json({
+        summary: await accountSummary(app.store, app.settings, c),
+        ledger: await app.store.listLedger(c.id),
+        trips: await app.store.customerBookings(c.id),
+        savedSearches: await app.store.listSavedSearches(c.id),
+      });
+    } catch (e) { next(e); }
+  });
+
+  /** Credit a booked trip's spend to a Circle account (earns points; fires referral/anniversary rules). */
+  r.post('/customers/:id/credit', async (req, res, next) => {
+    try {
+      const c = await app.store.getCustomerById(Number(req.params.id));
+      if (!c) return res.status(404).json({ error: 'Not found' });
+      const amountUsd = num(req.body.amountUsd, 'amountUsd');
+      if (amountUsd <= 0) throw new BadRequest('amountUsd must be above zero');
+      const bookingId = req.body.bookingId ? Number(req.body.bookingId) : undefined;
+      if (bookingId) await app.store.linkBookingCustomer(bookingId, c.id);
+      const result = await creditBooking(app.store, app.settings, {
+        customerId: c.id, amountUsd, bookingId, note: str(req.body.note, 300) || undefined,
+      });
+      res.status(201).json({ ...result, summary: await accountSummary(app.store, app.settings, c) });
+    } catch (e) { next(e); }
+  });
+
+  /** Manual points adjustment: positive points add credit, negative redeem/remove (oldest points first). */
+  r.post('/customers/:id/adjust', async (req, res, next) => {
+    try {
+      const c = await app.store.getCustomerById(Number(req.params.id));
+      if (!c) return res.status(404).json({ error: 'Not found' });
+      const points = Number(req.body.points);
+      if (!Number.isInteger(points) || points === 0) throw new BadRequest('points must be a non-zero whole number');
+      const note = str(req.body.note, 300) || undefined;
+      if (points > 0) {
+        await app.store.addLedgerCredit({
+          customerId: c.id, kind: 'adjust', points, note,
+          expiresAt: addMonths(new Date().toISOString(), app.settings.circle.expiryMonths),
+        });
+      } else {
+        const summary = await accountSummary(app.store, app.settings, c);
+        if (summary.pointsBalance < -points) throw new BadRequest(`only ${summary.pointsBalance} points available`);
+        await app.store.addLedgerDebit({ customerId: c.id, kind: req.body.kind === 'redeem' ? 'redeem' : 'adjust', points: -points, note });
+      }
+      res.status(201).json(await accountSummary(app.store, app.settings, c));
     } catch (e) { next(e); }
   });
 

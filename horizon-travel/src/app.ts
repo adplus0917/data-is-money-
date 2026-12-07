@@ -7,6 +7,11 @@ import { SearchService } from './brain/search.js';
 import { History } from './brain/history.js';
 import { publicRoutes } from './routes/public.js';
 import { deskRoutes } from './routes/desk.js';
+import { circleRoutes } from './routes/circle.js';
+
+// The other Horizon domains exist only to land people on the one real site.
+const SECONDARY_HOSTS = ['htgtravel.io', 'htgtravel.org', 'htgtravel.store', 'htgtravel.tech', 'htgtravel.app'];
+const PRIMARY_HOST = process.env.PRIMARY_HOST ?? 'htgtravel.ai';
 import { BadRequest } from './validate.js';
 
 export interface App {
@@ -33,9 +38,15 @@ export async function createApp(opts: { store?: Store; settings?: Settings; conn
   });
 
   const app: App = { settings, store, connectors, search, history, http };
+  http.use((req, res, next) => {
+    const host = (req.hostname ?? '').toLowerCase().replace(/^www\./, '');
+    if (SECONDARY_HOSTS.includes(host)) return res.redirect(301, `https://${PRIMARY_HOST}${req.originalUrl}`);
+    next();
+  });
   http.get('/healthz', (_req, res) => res.json({ ok: true }));
   http.use('/api', publicRoutes(app));
   http.use('/api/desk', deskRoutes(app));
+  http.use('/api/circle', circleRoutes(app));
   http.use(express.static(join(process.cwd(), 'public'), { extensions: ['html'] }));
 
   http.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

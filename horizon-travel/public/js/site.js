@@ -44,6 +44,8 @@
         <a href="/#services" data-i18n="nav.services"></a>
         <a href="/jets"${here === '/jets' ? ' aria-current="page"' : ''} data-i18n="nav.jets"></a>
         <a href="/deals"${here === '/deals' ? ' aria-current="page"' : ''} data-i18n="nav.deals"></a>
+        <a href="/circle"${here === '/circle' ? ' aria-current="page"' : ''} data-i18n="nav.circle"></a>
+        <a href="/account"${here === '/account' ? ' aria-current="page"' : ''} data-i18n="nav.account"></a>
         <a href="/#standard" data-i18n="nav.standard"></a>
         <button class="lang" type="button"></button>
       </nav>
@@ -53,7 +55,7 @@
     <footer><div class="wrap">
       <div><b style="color:#fff">Horizon Travel Group LLC</b><p data-i18n="footer.about"></p></div>
       <div><p data-i18n="footer.terms"></p><p class="small" id="foot-contact"></p></div>
-      <div><p><a href="/">Horizon Travel Group</a> · <a href="/jets" data-i18n="nav.jets"></a> · <a href="/deals" data-i18n="nav.deals"></a></p><p class="small">© ${new Date().getFullYear()} Horizon Travel Group LLC · Wyoming</p></div>
+      <div><p><a href="/">Horizon Travel Group</a> · <a href="/jets" data-i18n="nav.jets"></a> · <a href="/deals" data-i18n="nav.deals"></a> · <a href="/circle" data-i18n="nav.circle"></a> · <a href="/account" data-i18n="nav.account"></a></p><p class="small">© ${new Date().getFullYear()} Horizon Travel Group LLC · Wyoming</p></div>
     </div></footer>`;
 
   document.addEventListener('click', e => {
