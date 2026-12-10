@@ -132,7 +132,7 @@ const cents = (v) => { const n = Number(String(v).replace(/[$,\s]/g, '')); retur
 
 let key = '';
 try { key = localStorage.getItem('cph_key') || sessionStorage.getItem('cph_key') || ''; } catch {}
-const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, ws: null, cfo: { id: null, jc: null, bills: null, tb: null }, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '', lenders: null, authView: 'login', authMsg: '', newKey: null, programs: null, recoverStage: 'ask', recoverEmail: '', recoverChannel: 'email', recoverDelivery: null, portal: { projects: null, welcome: null, inbox: null, projectId: null, view: null, budget: null, events: null, members: null, workOrders: null, myWorkOrders: null, punch: null, walk: null, desk: null, deskErr: '', admin: null, adminErr: '', invite: null } };
+const S = { me: null, tier: null, tab: 'design', step: 'budget', project: null, reg: null, approval: null, tradeoffs: [], lots: null, parcel: null, intel: null, fit: null, lib: null, preview: null, msg: '', agentLog: [], office: { id: null, out: {} }, homes: null, home: null, ws: null, cfo: { id: null, jc: null, bills: null, tb: null }, d37: null, lend: {}, lendOn: false, lendStatus: null, homeIntake: null, intakeStep: null, intakeNote: '', lenders: null, authView: 'login', authMsg: '', newKey: null, programs: null, recoverStage: 'ask', recoverEmail: '', recoverChannel: 'email', recoverDelivery: null, portal: { projects: null, welcome: null, inbox: null, projectId: null, view: null, budget: null, events: null, members: null, workOrders: null, myWorkOrders: null, punch: null, walk: null, desk: null, deskErr: '', admin: null, adminErr: '', invite: null, proof: {} } };
 
 async function api(method, path, body) {
   const res = await fetch('/api/v1' + path, { method, headers: { authorization: 'Bearer ' + key, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -155,6 +155,7 @@ const isBRole = (r) => ['builder_owner', 'builder_staff', 'platform_admin'].incl
 // one-time recovery link to the address on the account; the link lands
 // back here (#recover=…) and issues a fresh account key.
 let authDoor = 'signin', authMsg = '', issuedKey = '', recoverToken = '';
+let joinToken = '', joinInfo = null;
 let regKind = 'builder';
 function authShell(inner) {
   return `<div class="auth">
@@ -205,6 +206,17 @@ function forgotTabs(active) {
 }
 function loginView(err) {
   const e = err || '';
+  if (authDoor === 'join') return authShell(`
+    <h2 style="margin-top:14px">Join your project</h2>
+    ${joinInfo ? `<p>You are invited to <b>${esc(joinInfo.project)}</b> as ${esc(nice(joinInfo.role))}${joinInfo.company ? ' for <b>' + esc(joinInfo.company) + '</b>' : ''}, by ${esc(joinInfo.invitedBy || 'your builder')}. This invite is for <b>${esc(joinInfo.email)}</b> and expires ${esc(String(joinInfo.expiresAt || '').slice(0, 10))}.</p>
+    <form id="joinForm">
+      <label for="jn-name">Your name</label><input id="jn-name" autocomplete="name">
+      <label for="jn-pass">Password <span style="font-weight:400">(new here: set one, 10+ characters. Already have a BuildToKey account with this email? Enter that account's password instead — the invite joins this project to it.)</span></label><input id="jn-pass" type="password" autocomplete="current-password">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:8px"><input type="checkbox" id="jn-terms" style="width:22px;min-height:22px"> I accept the platform terms (version ${esc(joinInfo.termsVersion)})</label>
+      <p class="err">${esc(e)}</p>
+      <button class="pri" type="submit">Accept invite &amp; sign in</button>
+    </form>` : `<p class="err">${esc(e || 'Loading your invite…')}</p>`}
+    <p style="margin-top:10px"><button type="button" class="linklike" data-door="signin">Back to sign in</button></p>`);
   if (authDoor === 'register') return authShell(`${roleDoors()}${doorTabs('register')}
     <form id="registerForm">
       <label for="rg-name">Your name</label><input id="rg-name" autocomplete="name">
@@ -250,6 +262,7 @@ function loginView(err) {
   <label for="li-pass">Password</label><input id="li-pass" type="password" autocomplete="current-password">
   <p class="err">${esc(e)}</p><button class="pri" type="submit">Sign in</button>
   <p style="margin-top:10px"><button type="button" class="linklike" data-door="forgot">Forgot your login?</button></p></form>
+  <p class="cap" style="margin:16px 0 6px">Working a trade? Trades join by a builder's invite — open the invite link in your email, set your password, and you land on your project. There is no separate trade sign-up.</p>
   <p class="cap" style="margin:16px 0 6px">Already have an account key? Sign in with it instead:</p>
   <form id="loginForm"><label for="key">Account key</label><input id="key" autocomplete="off" value="">
   <button class="pri" type="submit">Sign in with my key</button>
@@ -343,10 +356,19 @@ function consentView(info) {
   ${owner ? `<label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:8px"><input type="checkbox" id="c2" style="width:22px;min-height:22px"> Let the Brain learn from our jobs (anonymized, never our names, prices or customers)</label>` : ''}
   <p class="err" id="cerr"></p><button class="pri" id="acceptBtn" type="button">Continue</button></div>`;
 }
+async function loadJoin() {
+  if (!joinToken || joinInfo) return;
+  try { joinInfo = await api('GET', '/invites/' + joinToken); }
+  catch (e) { authMsg = e.message; }
+  if (authDoor === 'join') $('root').innerHTML = loginView(authMsg || '');
+}
 async function boot() {
   const rec = /#recover=([A-Za-z0-9_-]+)/.exec(location.hash || '');
   if (rec && !recoverToken) { recoverToken = rec[1]; authDoor = 'recover'; }
   if (authDoor === 'recover' && recoverToken) { $('root').innerHTML = loginView(); return; }
+  const jn = /#join=([A-Za-z0-9_-]+)/.exec(location.hash || '');
+  if (jn && !joinToken) { joinToken = jn[1]; authDoor = 'join'; }
+  if (authDoor === 'join' && joinToken) { $('root').innerHTML = loginView(); loadJoin(); return; }
   if (!key) { showAuth(); return; }
   try {
     S.me = await api('GET', '/me');
@@ -373,7 +395,7 @@ async function boot() {
     // Role data loaded above stays loaded, so the switch is instant.
     S.tab = 'welcome';
     render();
-  } catch (e) { key = ''; authDoor = 'signin'; authMsg = ''; S.authView = 'login'; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); } catch {} showAuth(e.message); }
+  } catch (e) { const rejected = !!(e && e.status === 401); if (rejected) { key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); } catch {} } authDoor = 'signin'; authMsg = ''; S.authView = 'login'; showAuth(rejected ? e.message : 'Connection hiccup — you are still signed in and your work is saved on your record. Reload the page to continue. (' + e.message + ')'); }
 }
 
 // ---------- Shell ----------
@@ -454,7 +476,8 @@ function portalView() {
   <p class="cap">One project, one record — what you see is your role on this project. Homeowners see money totals only; builders and lenders see every line; trades see their own work orders.</p>
   <label for="portalProject">Project</label><select id="portalProject">${(P.projects || []).map((p) => `<option value="${esc(p.projectId)}" ${p.projectId === P.projectId ? 'selected' : ''}>${esc(p.name || p.projectId)} — ${esc(nice(p.role))}</option>`).join('')}</select>
   ${P.welcome?.start ? `<p class="cap" style="margin-top:8px">${esc(P.welcome.start)}</p>` : ''}</section>`;
-  if (!P.projectId || !v) return head + `<section class="panel"><h3>No project on your record yet</h3><p class="cap">When a builder invites you to a project, or you start one, it opens here. Trades: your work orders appear below as builders assign them.</p>${(P.myWorkOrders || []).length ? portalMyWorkOrders() : ''}</section></main>`;
+  const newForm = isBRole(S.me?.role) ? `<section class="panel"><h3>Start a project</h3><form id="portalNewForm"><div class="grid2"><div><label for="pn-name">Homeowner / project name</label><input id="pn-name"></div><div><label for="pn-email">Homeowner email</label><input id="pn-email" type="email"></div><div><label for="pn-budget">Budget $</label><input id="pn-budget" inputmode="decimal"></div><div><label for="pn-area">Area / ZIP</label><input id="pn-area"></div></div><p class="row" style="margin-top:8px"><button class="pri" type="submit">Start project</button></p><p class="cap">It opens here right away — then invite the homeowner and your trades from the project view.</p></form></section>` : '';
+  if (!P.projectId || !v) return head + newForm + `<section class="panel"><h3>No project on your record yet</h3><p class="cap">${isBRole(S.me?.role) ? 'Start one with the form above — or wait for an invite to join someone else\'s.' : 'When a builder invites you to a project, or you start one, it opens here. Trades: your work orders appear below as builders assign them.'}</p>${(P.myWorkOrders || []).length ? portalMyWorkOrders() : ''}</section></main>`;
   const entry = (P.welcome?.projects || []).find((p) => p.projectId === P.projectId);
   const track = `<div class="track">${v.journey.stops.map((s) => `<span class="${s.reached ? 'done' : ''}">${esc(s.stop)}</span>`).join('')}</div>`;
   const lot = v.lot ? `<p class="cap">Lot: ${esc(v.lot.address || v.lot.parcelId || '')}${v.lot.zoning ? ' · Zoning ' + esc(v.lot.zoning) : ''}${v.lot.floodZone ? ' · Flood ' + esc(v.lot.floodZone) : ''}${v.lot.source ? ' · Source: ' + esc(v.lot.source) : ''}</p>` : '<p class="cap">No lot attached yet.</p>';
@@ -469,7 +492,7 @@ function portalView() {
   else body = `<section class="panel"><h3>Your view</h3><p class="cap">Certificate of occupancy on file: ${v.coOnFile ? 'yes' : 'not yet'}.</p></section>`;
   const events = `<section class="panel"><h3>Project log</h3>${(P.events || []).slice(-15).reverse().map((e) => `<p style="margin:4px 0"><b>${esc(e.type)}</b> <span class="cap">${esc(String(e.at || '').slice(0, 16).replace('T', ' '))}</span></p>`).join('') || '<p class="cap">No events yet.</p>'}</section>`;
   const admin = S.me?.role === 'platform_admin' ? portalAdmin(P) : '';
-  return head + `<section class="panel"><h3>${esc(entry?.stage || v.journey.current)}</h3>${track}${lot}${entry?.nextStep ? `<p><b>What’s next:</b> ${esc(entry.nextStep)}</p>` : ''}</section>` + body + inbox + events + admin + '</main>';
+  return head + `<section class="panel"><h3>${esc(entry?.stage || v.journey.current)}</h3>${track}${lot}${entry?.nextStep ? `<p><b>What’s next:</b> ${esc(entry.nextStep)}</p>` : ''}</section>` + newForm + body + inbox + events + admin + '</main>';
 }
 function portalHomeowner(v) {
   const b = v.budget;
@@ -482,7 +505,7 @@ function portalMyWorkOrders() {
   const P = S.portal;
   const rows = P.myWorkOrders || [];
   return `<section class="panel"><h3>My work orders</h3>${rows.map((w) => `<div class="offer" style="margin:8px 0"><b>${esc(w.title || w.kind)}</b><span class="cap">Status: ${esc(w.status)}${w.dueDate ? ' · Due ' + esc(w.dueDate) : ''}${w.scheduledFor ? ' · Scheduled ' + esc(w.scheduledFor) : ''}${w.invoice ? ' · Invoiced ' + esc(money(w.invoice.amountCents) ?? '') : ''}</span>
-  <span class="row">${w.status === 'issued' ? `<button class="pri" type="button" data-portal-wo="accept" data-id="${esc(w.id)}">Accept</button>` : ''}${['accepted', 'scheduled'].includes(w.status) ? `<input type="date" id="wo-date-${esc(w.id)}" aria-label="Schedule date"><button type="button" data-portal-wo="schedule" data-id="${esc(w.id)}">Schedule</button><input id="wo-proof-${esc(w.id)}" placeholder="Locked photo SHA (proof)" aria-label="Locked photo SHA"><button type="button" data-portal-wo="complete" data-id="${esc(w.id)}">Complete with photo</button>` : ''}${w.status === 'completed' && !w.invoice ? `<input id="wo-amt-${esc(w.id)}" placeholder="Invoice $" aria-label="Invoice amount"><input id="wo-num-${esc(w.id)}" placeholder="Invoice #" aria-label="Invoice number"><button type="button" data-portal-wo="invoice" data-id="${esc(w.id)}">Send invoice</button>` : ''}</span></div>`).join('') || '<p class="cap">No work orders yet — builders assign them here after you accept their invite.</p>'}</section>`;
+  <span class="row">${w.status === 'issued' ? `<button class="pri" type="button" data-portal-wo="accept" data-id="${esc(w.id)}">Accept</button>` : ''}${['accepted', 'scheduled'].includes(w.status) ? `<input type="date" id="wo-date-${esc(w.id)}" aria-label="Schedule date"><button type="button" data-portal-wo="schedule" data-id="${esc(w.id)}">Schedule</button><input type="file" id="wo-file-${esc(w.id)}" accept="image/*" aria-label="Completion photo from this lot"><button type="button" data-portal-wo="photo" data-id="${esc(w.id)}" data-project="${esc(w.projectId || S.portal.projectId || '')}">Lock photo to this lot</button><input id="wo-proof-${esc(w.id)}" placeholder="Locked photo SHA (proof)" aria-label="Locked photo SHA" value="${esc(P.proof?.[w.id] || '')}"><button type="button" data-portal-wo="complete" data-id="${esc(w.id)}">Complete with photo</button>` : ''}${w.status === 'completed' && !w.invoice ? `<input id="wo-amt-${esc(w.id)}" placeholder="Invoice $" aria-label="Invoice amount"><input id="wo-num-${esc(w.id)}" placeholder="Invoice #" aria-label="Invoice number"><button type="button" data-portal-wo="invoice" data-id="${esc(w.id)}">Send invoice</button>` : ''}</span></div>`).join('') || '<p class="cap">No work orders yet — builders assign them here after you accept their invite.</p>'}</section>`;
 }
 function portalLoans(v) {
   return (v.loans || []).map((l) => `<section class="panel"><h3>Loan — every line</h3><p class="cap">Commitment ${esc(money(l.commitmentCents) ?? '—')} · Payment ${l.paymentStatus ? (l.paymentStatus.current ? 'current' : 'not current') : 'not recorded'} · Conditions: payment current ${l.conditions?.paymentCurrentRequired ? 'required' : 'not required'}, signed documents ${l.conditions?.signedDocsRequired ? 'required' : 'not required'}, funding clock ${l.conditions?.fundingBusinessDays ? l.conditions.fundingBusinessDays + ' business days' : 'not stated'}</p>
@@ -1338,6 +1361,22 @@ document.addEventListener('submit', async (ev) => {
       return boot();
     }
     if (ev.target.id === 'loginForm') { key = $('key').value.trim(); try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
+    if (ev.target.id === 'joinForm') {
+      if (!$('jn-terms').checked) { $('root').innerHTML = loginView('Accept the platform terms to join.'); return; }
+      try {
+        const r = await api('POST', '/invites/' + joinToken + '/accept', { name: $('jn-name').value.trim(), password: $('jn-pass').value, acceptTerms: true });
+        key = r.token; joinToken = ''; joinInfo = null; authDoor = 'signin'; authMsg = '';
+        try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {}
+        try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+      } catch (e2) { $('root').innerHTML = loginView(e2.message); return; }
+      return boot();
+    }
+    if (ev.target.id === 'portalNewForm') {
+      const budget = cents($('pn-budget').value); if (!budget) { S.msg = 'Enter a budget to start the project.'; return render(); }
+      if (!$('pn-name').value.trim()) { S.msg = 'Enter the homeowner / project name.'; return render(); }
+      const r = await api('POST', '/projects', { budgetCents: budget, area: $('pn-area').value.trim(), contact: { name: $('pn-name').value.trim(), email: $('pn-email').value.trim(), phone: '' } });
+      S.portal.projectId = r.project.id; S.portal.invite = null; await loadPortal(); S.msg = 'Project started — it is on your record now, in the Project list above.'; return render();
+    }
     if (ev.target.id === 'registerForm') {
       try {
         const r = await api('POST', '/auth/register', { name: $('rg-name').value.trim(), email: $('rg-email').value.trim(), phone: $('rg-phone').value.trim() || undefined, password: $('rg-pass').value || undefined, tenantName: $('rg-tenant').value.trim(), kind: $('rg-kind').value });
@@ -1490,6 +1529,17 @@ document.addEventListener('click', async (ev) => {
       const id = b.dataset.id, a = b.dataset.portalWo;
       if (a === 'accept') await api('POST', '/work-orders/' + id + '/accept', {});
       if (a === 'schedule') { const d = $('wo-date-' + id)?.value; if (!d) { S.msg = 'Pick a date first.'; return render(); } await api('POST', '/work-orders/' + id + '/schedule', { date: d }); }
+      if (a === 'photo') {
+        const f = $('wo-file-' + id)?.files?.[0]; if (!f) { S.msg = 'Pick the completion photo first.'; return render(); }
+        try {
+          const res = await fetch('/api/v1/projects/' + b.dataset.project + '/field-photos', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': f.type || 'application/octet-stream', 'x-file-name': f.name, 'x-capture-kind': 'photo' }, body: f });
+          const j = await res.json().catch(() => ({}));
+          if (!res.ok) { S.msg = j.error || 'Photo upload failed.'; return render(); }
+          if (j.status === 'locked') { S.portal.proof[id] = j.sha256; S.msg = 'Photo locked to this lot — tap “Complete with photo” to finish the work order.'; }
+          else S.msg = 'Photo saved on the record, but not locked as proof: ' + ((j.reasons || []).join(' ') || j.status);
+        } catch (e2) { S.msg = 'Photo upload failed: ' + e2.message; }
+        return render();
+      }
       if (a === 'complete') { const sha = $('wo-proof-' + id)?.value.trim(); if (!sha) { S.msg = 'Paste the locked photo SHA first.'; return render(); } await api('POST', '/work-orders/' + id + '/complete', { proofSha256s: [sha] }); }
       if (a === 'invoice') { const amt = cents($('wo-amt-' + id)?.value); if (!amt) { S.msg = 'Enter the invoice amount.'; return render(); } await api('POST', '/work-orders/' + id + '/invoice', { amountCents: amt, number: $('wo-num-' + id)?.value.trim() || '' }); }
       await loadPortal(); return render();

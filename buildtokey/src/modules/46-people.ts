@@ -28,7 +28,9 @@ const emailOk = (e: unknown) => typeof e === 'string' && /^[^@\s]+@[^@\s]+\.[^@\
 function projectName(db: any, projectId: string) {
   const p = one(db, 'SELECT json FROM projects WHERE id = ?', projectId);
   const j = p ? JSON.parse(p.json) : {};
-  return j.name ?? j.contact?.name ?? projectId;
+  // Projects created through the intake carry the name at intake.contact —
+  // without this the portal dropdown showed the raw project id (Dec 10 2026).
+  return j.name ?? j.contact?.name ?? j.intake?.contact?.name ?? projectId;
 }
 
 export function mount(app: App) {
@@ -49,9 +51,10 @@ export function mount(app: App) {
     run(c.db, 'INSERT INTO invites (id, token_hash, project_id, email, role, company, invited_by, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)',
       id, sha256(token), c.params[0], email, c.body.role, c.body.company ? String(c.body.company).slice(0, 120) : null, c.auth.accountId, now(), expiresAt);
     const tenant = one(c.db, 'SELECT tenant_id FROM projects WHERE id = ?', c.params[0]).tenant_id;
+    const base = process.env.CP_PUBLIC_URL ?? 'https://buildtokey.com';
     run(c.db, 'INSERT OR IGNORE INTO outbox (id, tenant_id, project_id, kind, to_addr, subject, body, dedupe_key, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
       newId('ob'), tenant, c.params[0], 'invite', email, `You're invited to ${projectName(c.db, c.params[0])} on BuildToKey`,
-      `Accept your invite: /join?token=${token}`, `invite:${id}`, 'queued', now());
+      `Accept your invite: ${base}/app#join=${token}`, `invite:${id}`, 'queued', now());
     emit(c.db, c.params[0], 'member.invited', { inviteId: id, role: c.body.role }, c.auth.accountId, 'people');
     return { inviteId: id, role: c.body.role, email, expiresAt, token, note: 'The token is shown once; it is also in the invite email.' };
   });
