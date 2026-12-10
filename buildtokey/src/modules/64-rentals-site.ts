@@ -27,7 +27,7 @@ const NAV: Array<[RentalsPage, string, string]> = [
 ];
 
 const BASE = `:root{--ink:#132033;--mute:#5d6878;--line:#e2e6eb;--soft:#f4f6f9;--acc:#2f5bd3;--acc2:#2448ad;--teal:#0e7c86;--ok:#2f8f5b;--warn:#a2620b;--bad:#b3412f;--navy:#0f1a2b}
-*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+*{box-sizing:border-box}body{margin:0;padding-bottom:110px;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
 .btn{display:inline-block;white-space:nowrap;border-radius:999px;padding:12px 24px;font-weight:700;font-size:15px;border:1.5px solid transparent;cursor:pointer;font-family:inherit}.btn:hover{text-decoration:none}
 .pri{background:var(--acc);color:#fff}.pri:hover{background:var(--acc2)}.ghost{background:#fff;color:var(--ink);border-color:#c9d1db}`;
 

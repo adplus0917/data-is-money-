@@ -109,6 +109,8 @@ a.home.corner{position:fixed;top:12px;right:16px;background:var(--bg);z-index:6}
 .bars{display:grid;gap:4px;margin:6px 0}
 .meter.v i{background:var(--ok)}
 .offer{border:2px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.offer.navbox{cursor:pointer;color:inherit;text-decoration:none;font:inherit;text-align:left;background:var(--surface,#fff);width:100%}
+.offer.navbox:hover{border-color:var(--blue)}
 .offer.best{border-color:var(--blue)}
 .offer .big{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 .ts{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px}
@@ -456,7 +458,7 @@ async function loadPortal() {
   P.welcome = welcome; P.inbox = inbox;
   P.projects = projects.length ? projects : (P.admin ? P.admin.projects.map((p) => ({ projectId: p.projectId, role: 'admin', name: p.builder })) : []);
   if (!P.projectId || !P.projects.some((p) => p.projectId === P.projectId)) P.projectId = P.projects[0]?.projectId || null;
-  P.view = null; P.budget = null; P.events = null; P.members = null; P.workOrders = null; P.punch = null; P.walk = null; P.desk = null; P.deskErr = '';
+  P.view = null; P.budget = null; P.events = null; P.members = null; P.workOrders = null; P.punch = null; P.walk = null; P.desk = null; P.deskErr = ''; P.pos = null; P.files = null;
   P.myWorkOrders = await api('GET', '/me/work-orders').catch(() => []);
   if (!P.projectId) return;
   const id = P.projectId;
@@ -467,6 +469,8 @@ async function loadPortal() {
   P.workOrders = await api('GET', '/projects/' + id + '/work-orders').catch(() => []);
   P.punch = await api('GET', '/projects/' + id + '/punch-items').catch(() => []);
   P.walk = await api('GET', '/projects/' + id + '/walk-progress').catch(() => null);
+  P.pos = await api('GET', '/projects/' + id + '/purchase-orders').catch(() => []);
+  P.files = await api('GET', '/files').catch(() => []);
   if (S.me?.role === 'lender') { try { P.desk = await api('GET', '/lender/desk'); } catch (e) { P.deskErr = e.message; } }
 }
 function portalView() {
@@ -538,7 +542,11 @@ function portalBuilder(v, P) {
   ${P.walk?.lastWalkId ? `<form id="portalFindingForm"><h4>Record a finding on the last walk</h4><div class="grid2"><div><label for="pf-room">Room</label><input id="pf-room"></div><div><label for="pf-element">Element</label><input id="pf-element"></div><div><label for="pf-task">Task key</label><input id="pf-task" placeholder="framing, electrical…"></div><div><label for="pf-status">Finding</label><select id="pf-status"><option value="verified">Verified</option><option value="missing">Missing</option><option value="out_of_place">Out of place</option></select></div><div><label for="pf-frame">Frame SHA (from this walk)</label><input id="pf-frame"></div></div><p class="row" style="margin-top:8px"><button class="pri" type="submit">Record finding</button></p><p class="cap">Missing or out-of-place findings become draft punch items below — you confirm them before any trade sees them.</p></form>` : ''}
   <h4>Punch list</h4>${(P.punch || []).map((p) => `<p style="margin:4px 0"><b>${esc(p.room || '')} — ${esc(p.element || '')}</b> — ${esc(p.status)} ${p.status === 'draft' ? `<button type="button" data-portal-punch="confirm" data-id="${esc(p.id)}">Confirm</button> <button type="button" data-portal-punch="dismiss" data-id="${esc(p.id)}">Dismiss</button>` : ''} ${p.status === 'open' ? `<select id="punch-sub-${esc(p.id)}" aria-label="Assign to trade">${subs.map((m) => `<option value="${esc(m.accountId)}">${esc(m.name || m.email || m.accountId)}</option>`).join('')}</select> <button type="button" data-portal-punch="assign" data-id="${esc(p.id)}">Assign as work order</button>` : ''}</p>`).join('') || '<p class="cap">No punch items.</p>'}</section>`;
   const warranty = `<section class="panel"><h3>Warranty on this project</h3>${(v.warranty || []).map((w) => `<p style="margin:4px 0"><b>${esc(w.category || 'Request')}</b> — ${esc(w.status)}${w.visitOn ? ' · visit ' + esc(w.visitOn) : ''}</p>`).join('') || '<p class="cap">No warranty requests on this project.</p>'}</section>`;
-  return lines + portalLoans(v) + members + wos + walk + warranty;
+  const pid = S.portal.projectId;
+  const docs = `<section class="panel"><h3>Documents on this project</h3>${(P.files || []).filter((f) => f.project_id === pid).map((f) => `<p style="margin:4px 0"><b>${esc(f.name)}</b> <span class="cap">${esc(String(f.created_at).slice(0, 10))} · SHA ${esc(String(f.sha256).slice(0, 12))}…</span></p>`).join('') || '<p class="cap">No documents on this project yet — add the first one below.</p>'}
+  <form id="portalDocForm"><div class="grid2"><div><label for="pd-file">Add a document — plans, scopes of work, contracts, photos</label><input id="pd-file" type="file"></div></div><p class="row" style="margin-top:8px"><button class="pri" type="submit">Upload document</button></p><p class="cap">The file lands on this project's record with its SHA-256 — the same record the team, the lender and the Home Record read.</p></form></section>`;
+  const pos = `<section class="panel"><h3>Purchase orders &amp; scopes</h3>${(P.pos || []).map((o) => `<p style="margin:4px 0"><b>PO ${esc(String(o.id).slice(0, 8))}</b> — ${esc(o.status || '')}${o.vendor ? ' · ' + esc(o.vendor) : ''}${o.amountCents ? ' · ' + esc(money(o.amountCents) ?? '') : ''}${o.totalCents ? ' · ' + esc(money(o.totalCents) ?? '') : ''}</p>`).join('') || '<p class="cap">No purchase orders on this project yet.</p>'}<p class="cap">Purchase orders are generated from the approved estimate, and the scopes of work ride with them — that workbench is the Build tab, opened on this project:</p><p class="row"><button type="button" data-portal-build="${esc(pid)}">Open this project in Build — POs &amp; scopes</button></p></section>`;
+  return lines + portalLoans(v) + members + wos + walk + docs + pos + warranty;
 }
 function portalAdmin(P) {
   if (!P.admin) return `<section class="panel"><h3>Admin desk</h3><p class="cap">The admin desk answers only to the platform admin key. ${esc(P.adminErr || '')}</p></section>`;
@@ -573,17 +581,21 @@ function welcomeView() {
     : role === 'homeowner' ? '<button type="button" class="pri" data-tab="homes">See my home</button>'
     : ['vendor', 'manufacturer'].includes(role) ? '<button type="button" class="pri" data-tab="vendor">Open my desk</button>'
     : role === 'lender' ? '<button type="button" class="pri" data-tab="loans">Open my loans</button>' : '';
+  // Every journey box is a working door (Steven Salazar, Dec 10 2026: the ten
+  // boxes were plain text — nothing to click). A box opens the role's own tab
+  // when the role has one, and the hub's own page when it does not.
+  const bRole = isBRole(role);
   const stages = [
-    ['Welcome Hub', 'You are here — the front door. Everything on your project starts here, and stays visible from here.'],
-    ['Smart Land', 'Check any lot before you buy: what it is, what the rules allow, what can really be built — every fact with its source named, and an honest “no source” where none exists yet.'],
-    ['Studio Design', 'Design the whole house on the real lot. Every choice shows its price effect before it lands.'],
-    ['Permitting', 'The permit package is its own full stage — assembled, sealed and filed before any build path opens.'],
-    ['Build', 'The build itself, checked against the model and the photos as it goes — no progress claimed without proof.'],
-    ['Lending Hub', 'Draws released against verified work, with the schedule and the reasons in plain view.'],
-    ['Your Personal CFO', 'The money of the project in one place — budget, bills, draws and margin, always current.'],
-    ['Permitting', 'The permit package as its own stage: assembled, sealed and filed, and the draw schedule that follows it. (The Permitting hub is permitting only; the 360 Job Walk lives inside Build.)'],
-    ['Warranty & Service', 'After the keys: warranty cover, service and maintenance, all booked against the home.'],
-    ['Home Record', 'The record of the home for life — every document, photo and number kept, like a Carfax for the house. It transfers with the house.'],
+    ['Welcome Hub', 'You are here — the front door. Everything on your project starts here, and stays visible from here.', 'tab:welcome'],
+    ['Smart Land', 'Check any lot before you buy: what it is, what the rules allow, what can really be built — every fact with its source named, and an honest “no source” where none exists yet.', 'href:/land'],
+    ['Studio Design', 'Design the whole house on the real lot. Every choice shows its price effect before it lands.', bRole ? 'tab:design' : 'href:/design'],
+    ['Permitting', 'The permit package is its own full stage — assembled, sealed and filed before any build path opens.', 'href:/permitting'],
+    ['Build', 'The build itself, checked against the model and the photos as it goes — no progress claimed without proof.', bRole ? 'tab:build' : 'href:/build'],
+    ['Lending Hub', 'Draws released against verified work, with the schedule and the reasons in plain view.', (bRole || role === 'lender') ? 'tab:lender' : 'href:/lending'],
+    ['Your Personal CFO', 'The money of the project in one place — budget, bills, draws and margin, always current.', bRole ? 'tab:cfo' : 'href:/cfo'],
+    ['Permitting', 'The permit package as its own stage: assembled, sealed and filed, and the draw schedule that follows it. (The Permitting hub is permitting only; the 360 Job Walk lives inside Build.)', 'href:/permitting'],
+    ['Warranty & Service', 'After the keys: warranty cover, service and maintenance, all booked against the home.', (bRole || role === 'homeowner' || role === 'sub') ? 'tab:warranty' : 'href:/warranty-service'],
+    ['Home Record', 'The record of the home for life — every document, photo and number kept, like a Carfax for the house. It transfers with the house.', (bRole || role === 'homeowner') ? 'tab:homes' : 'href:/home-record'],
   ];
   return `<div class="wrap"><main class="full">
   <img src="/assets/tab-welcome.jpg" alt="The front door of a home, with a welcome mat" style="width:100%;max-height:300px;object-fit:cover;object-position:center;border-radius:12px">
@@ -595,7 +607,7 @@ function welcomeView() {
   <p class="row"><a class="home" href="/land">Check a lot — Smart Land</a>${start}</p></section>
   <section class="panel"><h2>The journey — ten stages, one record</h2>
   <p class="cap">Every project walks the same path, in this order. Each stage adds its documents and numbers to the one record.</p>
-  <div class="cards">${stages.map(([n, d], i) => `<div class="offer"><b>${i + 1}. ${esc(n)}</b><span class="cap" style="margin:0">${esc(d)}</span></div>`).join('')}</div></section>
+  <div class="cards">${stages.map(([n, d, t], i) => t.startsWith('tab:') ? `<button type="button" class="offer navbox" data-tab="${t.slice(4)}"><b>${i + 1}. ${esc(n)}</b><span class="cap" style="margin:0">${esc(d)}</span></button>` : `<a class="offer navbox" href="${t.slice(5)}"><b>${i + 1}. ${esc(n)}</b><span class="cap" style="margin:0">${esc(d)}</span></a>`).join('')}</div></section>
   <section class="panel"><h2>Three doors — one project</h2>
   <p class="cap">Everybody works on the same project, through their own door. Each door opens that role’s view of the one record — and you can see here what every other door sees, because nothing is hidden.</p>
   <div class="cards">
@@ -842,6 +854,7 @@ function designView() {
   const panel = { budget: budgetPanel, land: landPanel, house: housePanel, design: optionsPanel, approve: approvePanel }[S.step]();
   return `<div class="wrap"><main>
     <nav class="steps" aria-label="Steps">${STEPS.map(([k, l]) => `<button type="button" data-step="${k}" ${S.step === k ? 'aria-current="page"' : ''} ${can[k] ? '' : 'disabled'}>${l}</button>`).join('')}</nav>
+    <p class="cap" style="margin:8px 0 0">The steps open in order. Start on <b>Budget</b> and press <b>“Show land in this budget”</b> — that starts the project, and then Land, House plan, Options and Approval open one after the next. A greyed step is waiting on the step before it, never broken.</p>
     <div class="fig"><svg id="site" role="img" aria-label="Site plan"></svg></div><p class="cap" id="figcap"></p>
     <section class="panel">${panel}</section>${S.step === 'design' ? smartDesignPanel() : ''}</main>
     <aside>${stickerHtml()}${agentHtml()}</aside></div>${barHtml()}`;
@@ -1425,6 +1438,17 @@ document.addEventListener('submit', async (ev) => {
       await api('POST', '/projects/' + S.portal.projectId + '/work-orders', { subAccountId: $('pw-sub').value, title: $('pw-title').value.trim(), dueDate: $('pw-due').value || undefined });
       await loadPortal(); S.msg = 'Work order issued.'; return render();
     }
+    if (ev.target.id === 'portalDocForm') {
+      const f = $('pd-file').files?.[0];
+      if (!f) { S.msg = 'Pick a file first.'; return render(); }
+      try {
+        const r = await fetch('/api/v1/files', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'x-file-name': f.name, 'x-project-id': S.portal.projectId, 'content-type': f.type || 'application/octet-stream' }, body: f });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+        await loadPortal(); S.msg = 'Document added to this project: ' + f.name;
+      } catch (e) { S.msg = e.message; }
+      return render();
+    }
     if (ev.target.id === 'portalWalkForm') {
       const frames = $('pw-frames').value.split(',').map((x) => x.trim()).filter(Boolean);
       if (!frames.length) { S.msg = 'Paste at least one locked frame SHA.'; return render(); }
@@ -1523,6 +1547,12 @@ document.addEventListener('click', async (ev) => {
     if (b.id === 'portalRecognize') {
       try { await api('POST', '/walks/' + S.portal.walk.lastWalkId + '/recognize', {}); await loadPortal(); S.msg = 'Recognition ran.'; }
       catch (e) { S.msg = e.message; }
+      return render();
+    }
+    if (b.dataset.portalBuild) {
+      await refreshProject(b.dataset.portalBuild);
+      S.projects = await api('GET', '/projects').catch(() => S.projects);
+      S.tab = 'build';
       return render();
     }
     if (b.dataset.portalWo) {

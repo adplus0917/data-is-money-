@@ -68,7 +68,7 @@ const GRADES: Array<[string, string]> = [
 const CSS = `
 :root{--ink:#0f1b2d;--mute:#5b6675;--line:#e3e7ec;--soft:#f5f7f9;--acc:#0e7c86;--acc2:#0b6970;--navy:#15202e;--navy2:#1e2b3b;--ok:#2f8f5b;--warn:#a2620b;--no:#8a94a3}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}
+body{margin:0;padding-bottom:110px;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}
 a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
 .bar{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.96);backdrop-filter:saturate(1.4) blur(8px);border-bottom:1px solid var(--line)}
@@ -125,7 +125,7 @@ a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
 .ask{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(15,27,45,.08);padding:30px 28px}
 .ask h2{font-size:20px;margin:0 0 6px;text-align:center}
 .ask p.s{color:var(--mute);font-size:14.5px;margin:0 0 18px;text-align:center}
-.ask input{width:100%;font:inherit;padding:13px 14px;border:1px solid #cfd6de;border-radius:8px;margin-bottom:12px}
+.ask input{width:100%;font:inherit;padding:13px 14px;border:1px solid #cfd6de;border-radius:8px;margin-bottom:12px;background:#fff;color:#0f1b2d}
 .ask .btn{width:100%;padding:13px}
 .ask .fine{font-size:12.5px;color:var(--mute);margin:12px 0 0;text-align:center}
 #out{margin-top:18px}

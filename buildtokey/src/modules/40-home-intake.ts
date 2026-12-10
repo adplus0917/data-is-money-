@@ -332,13 +332,21 @@ export function mount(app: App) {
   // as the public parcel check; the report is stored on the intake so the
   // match step compares against THIS lot.
   app.post('/home-intake/land-check', [...INTAKE_ROLES], async (c) => {
-    const i = load(c);
-    if (!i?.ownsLand) throw bad('This path is for homeowners who already have their lot');
-    if ((i.timeline === '60d' || i.timeline === '90d') && i.startChoice !== 'now') throw bad('This intake is waiting — choose Start now to continue');
-    if (!i.budgetRangeId) throw bad('Answer the budget question first — it goes with you to the land');
-    if (!i.payment) throw bad('Answer how you want to pay first — it goes with you to the land');
-    // Miguel's hard stop: no letter, no land check. The platform waits.
-    if (i.payment === 'loan' && preApprovalTotalCents(i) === 0) throw bad('You cannot continue until you have the pre-approval letter from a lender — upload it and the path resumes here');
+    // Builders check lots for their projects — the homeowner funnel gates
+    // (owns-land, budget, payment, pre-approval letter) are the homeowner's
+    // path and must not block a builder putting a lot on a job's record
+    // (Steven Salazar, Dec 10 2026: "make it my land" errored for a builder
+    // and bounced him to the Welcome hub). Homeowner behavior is unchanged.
+    const isBuilder = c.auth.role === 'builder_owner' || c.auth.role === 'builder_staff';
+    const i = load(c) ?? fresh();
+    if (!isBuilder) {
+      if (!i?.ownsLand) throw bad('This path is for homeowners who already have their lot');
+      if ((i.timeline === '60d' || i.timeline === '90d') && i.startChoice !== 'now') throw bad('This intake is waiting — choose Start now to continue');
+      if (!i.budgetRangeId) throw bad('Answer the budget question first — it goes with you to the land');
+      if (!i.payment) throw bad('Answer how you want to pay first — it goes with you to the land');
+      // Miguel's hard stop: no letter, no land check. The platform waits.
+      if (i.payment === 'loan' && preApprovalTotalCents(i) === 0) throw bad('You cannot continue until you have the pre-approval letter from a lender — upload it and the path resumes here');
+    }
     const q = String(c.body?.query ?? c.body?.address ?? c.body?.folio ?? '').trim().slice(0, 120);
     if (!q) throw bad('Enter the lot address or the folio / parcel number');
     const state = String(c.body?.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';

@@ -94,6 +94,80 @@ Pointe builder login opens a project → People & Invites → invite
 ssalazar@abc-constructionservices.com as Sub/trade → Steven clicks the email
 link → Join door → sets password → in.
 
+## Round 3 — Dec 10, ~11:25 AM–12:00 PM (Steven's 11:13 AM walkthrough, Defects #6–14)
+
+- **#10 Sign-outs / pages not synced — second wipe found and fixed.** The
+  /app fix from round 1 was real but not the whole story: the Welcome Hub
+  standalone boot (weBoot, 28-site.ts) deleted the shared login (cph_key) on
+  ANY error from GET /welcome — a hiccup on that one page signed Steven out
+  of everything. weCall now carries the HTTP status, and weBoot clears the
+  key only on a genuine 401; anything else keeps the login and says so.
+- **#6 Address text invisible — fixed.** The public shell is a dark theme
+  (--ink #F4F2EC, near-white) and the parcel-check input styled
+  background:#fff with color:var(--ink) — typed text rendered near-white on
+  white. The check input now uses an explicit dark color (#1D2731); the
+  Smart Land page's check input got explicit background/color too. (The ADA
+  question Steven raised is answered for these fields by the same contrast
+  fix; a full accessibility audit was not in this window's scope.)
+- **#12 Permitting bubble — fixed.** The floating Brain/agent pill
+  (position:fixed, bottom-right) sat over page content — on Permitting it
+  covered the sewer information. Pages now carry 110px of bottom clearance
+  (28-site shell, Smart Land, Rentals) so every section scrolls clear of it.
+- **#11 Welcome boxes not clickable — fixed.** The /app Welcome Hub's ten
+  journey boxes were plain text cards — no links, no handlers; only Smart
+  Land and Start-a-design did anything, exactly as Steven reported. Every
+  box is now a working door: the role's own tab when it has one, the hub's
+  page when it does not.
+- **#8 Smart Land homeowner-only — fixed for builders.** POST
+  /home-intake/land-check hard-gated on the homeowner funnel (owns-land,
+  budget, payment, pre-approval letter) — a builder's "Make this my lot"
+  died on "This path is for homeowners…" and dumped him on the Welcome hub.
+  Builder roles now skip the homeowner gates (their lots ride project
+  records); homeowner behavior is byte-for-byte the same path as before,
+  hard stops included. Proven by test: a fresh builder account checks
+  4422 W Euclid Ave and gets the full report (folio 1224670000, flood AE,
+  water ≈87 ft, sewer ≈103 ft); a homeowner with no intake answers still
+  gets the gate. Also the /land form label "Your parcel" (it asks for an
+  address) now reads "Address or folio / parcel number".
+- **#7 Hillsborough-only coverage — NOT a code fix in this window.** The
+  live check covers Hillsborough County records; an unmatched lot already
+  says exactly that and guesses nothing. Widening county coverage is data
+  loading work (more county sources), named here as the remainder, not
+  hidden. Builders can already import a parcel from any county inside
+  Design → Pick land ("Bring in a parcel from any county").
+- **#9 Design & Price dead end — unstuck.** The Design steps after Budget
+  are disabled until the step before completes, with no explanation —
+  combined with the sign-out wipes, Steven never got a project started, so
+  nothing ever unlocked. The portal Start-a-project form (round 2) plus a
+  plain-language line under the Design steps ("A greyed step is waiting on
+  the step before it, never broken") close it; land and plan cards
+  themselves were verified clickable once a project exists.
+- **#13 Portal documents / POs / scopes — fixed.** The portal project view
+  had no documents section and no purchase orders at all. It now lists the
+  project's documents with an upload form (POST /files with the project id;
+  SHA-256 on the record) and a Purchase orders & scopes section (the
+  project's POs listed; generation stays in the Build workbench, opened on
+  this project by a new button). Same root family as Defect #5 — the portal
+  was a read-only window; now it is a working surface for both roles.
+- **#14 Lending homework + Warranty behind "full package only" — NOT
+  TOUCHED, by instruction.** That is a pricing/access-policy question for
+  Miguel, not a code defect. The paywall behavior is exactly as it was.
+
+### Verification (round 3)
+- New tests: rollout suite now 4/4 PASS (builder land-check + homeowner
+  gate + served-page assertions added).
+- Typecheck clean. Full suite: 305 tests, 300 pass, 5 fail — the same 5
+  pre-existing failures proven at pristine HEAD in round 2. (One full-suite
+  run mid-round collapsed with "database or disk is full": /tmp, a 512 MB
+  tmpfs, was 100% full of stale test temp dirs — 700 removed; the re-run
+  was clean. Environmental, not code.)
+- Push #1 (round 1+2 fixes) went out at ~11:23 AM ET — ahead of the noon
+  window (a UTC/ET misread on my side; the push approval was granted) — and
+  is verified LIVE: buildtokey.com/app serves the Join door and the portal
+  Start-a-project form; /home-record serves the fixed script (the
+  page-breaking apostrophe is gone) with its desk; /permitting carries the
+  corrected /home-record link; health {ok, modules 56}; dataismoney.ai 200.
+
 ### Verification (round 2)
 - New regression suite rollout-fixes-2026-12-10.test.ts: 2/2 PASS.
 - Targeted suites (app-script-parse, portal-screens, other-side-sub,
