@@ -201,6 +201,164 @@ try {
     assert(!('cap' in prog) && !('ledger' in prog), 'progress view leaked money internals');
     return 'builder claims 90 (writes no verified %); homeowner headline stays the verified 100 with the claim labeled second (gap shown); then-vs-now carries the locked reference + matched evidence; the estimate change Mar 12 → Mar 19 lands on the timeline with its reason — a reason-less change was refused';
   });
+  await stage('homeowner_selections_vpo_selling_budget_and_lock', async () => {
+    const spine0 = ok(await call(O, 'GET', `/projects/${pid}/spine`), 'spine');
+    const lotId = spine0.lot.id;
+    const ho = ok(await call(O, 'POST', '/accounts', { email: 'sim-selections@home.demo', role: 'homeowner', name: 'Harriet Homeowner' }), 'homeowner');
+    await agree(ho.apiKey);
+    const lot = getLot(a.db, lotId)!; (lot as any).accountId = ho.id; saveLot(a.db, lot);
+    ok(await call(O, 'POST', `/spine/lots/${lotId}/ledger`, { costCode: { major: '09', minor: 'finishes' }, generation: 'selling', bucket: 'base', amountCents: 40_000_000, sourceDocument: 'selling-budget:v1' }), 'selling-ledger');
+    const sel = ok(await call(O, 'POST', `/spine/lots/${lotId}/selections`, { name: 'Quartz waterfall island', category: 'countertops', taskKey: 'finishes', priceEffectCents: 850_000, recordedBy: 'Builder Bob' }), 'selection').selection;
+    const tileSel = ok(await call(O, 'POST', `/spine/lots/${lotId}/selections`, { name: 'Porcelain tile — matte', category: 'tile', taskKey: 'structure', priceEffectCents: 320_000, recordedBy: 'Builder Bob' }), 'tile-selection').selection;
+    ok(await call(O, 'POST', `/spine/lots/${lotId}/selections/${sel.id}/status`, { status: 'ordered', changedBy: 'Builder Bob' }), 'selection-ordered');
+    const view0 = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/selections`), 'selections');
+    assert(view0.selections.find((x: any) => x.selectionId === sel.id).status === 'ordered' && view0.sellingBudgetCents === 40_000_000, 'My Selections / Selling Budget wrong before the VPO');
+    const proposed = ok(await call(O, 'POST', `/spine/lots/${lotId}/homeowner-vpos`, { selectionId: sel.id, label: 'Upgrade to quartzite island', amountCents: 234_000 }), 'hvpo-propose');
+    assert(proposed.detail.priceEffectCents === 234_000 && proposed.detail.newSellingBudgetCents === 40_234_000, 'VPO does not show its effect + new Selling Budget at proposal');
+    const pending = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/selections`), 'selections-pending');
+    assert(pending.sellingBudgetCents === 40_000_000, 'a pending homeowner VPO moved the Selling Budget projection');
+    const read = ok(await call(ho.apiKey, 'GET', `/spine/homeowner-vpos/${proposed.vpo.id}`), 'hvpo-read');
+    assert(read.detail.newSellingBudgetCents === 40_234_000 && read.detail.currentSellingBudgetCents === 40_000_000, 'homeowner cannot read the effect before confirming');
+    const sms = await call(ho.apiKey, 'POST', `/spine/homeowner-vpos/${proposed.vpo.id}/receipt`, { action: 'accept', confirmedBy: 'Harriet Homeowner', channel: 'sms' });
+    assert(sms.status !== 200 && JSON.stringify(sms.json).includes('receipts_portal_only'), 'SMS confirmation was not refused');
+    const confirmed = ok(await call(ho.apiKey, 'POST', `/spine/homeowner-vpos/${proposed.vpo.id}/receipt`, { action: 'accept', confirmedBy: 'Harriet Homeowner' }), 'hvpo-confirm');
+    assert(confirmed.vpo.state === 'accepted' && confirmed.detail.newSellingBudgetCents === 40_234_000, 'portal confirmation wrong');
+    const after = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/selections`), 'selections-after');
+    assert(after.sellingBudgetCents === 40_234_000, 'accepted VPO did not move the Selling Budget projection');
+    // Stage lock: 'structure' verified at 100% earlier in this sim — the
+    // tile selection belongs to it, so a VPO against it is refused.
+    const locked = await call(O, 'POST', `/spine/lots/${lotId}/homeowner-vpos`, { selectionId: tileSel.id, label: 'Swap tile to marble', amountCents: 410_000 });
+    assert(locked.status === 409 && JSON.stringify(locked.json).includes('selection_locked'), 'VPO against a locked-stage selection was not refused naming the lock');
+    const spine = ok(await call(O, 'GET', `/projects/${pid}/spine`), 'spine');
+    assert(spine.events.some((e: any) => e.type === 'homeowner_selection_status_changed') && spine.events.some((e: any) => e.type === 'homeowner_vpo_receipt' && e.state === 'accepted'), 'selection/VPO events missing on the chain');
+    return 'builder records selections (builder-priced) → marks one ordered → proposes a +$2,340 selection-change VPO showing new Selling Budget $402,340 → homeowner reads the effect first → SMS confirm refused (portal only) → portal confirm moves the projection $400,000 → $402,340; a VPO on the verified-complete structure stage’s tile selection is refused selection_locked';
+  });
+  await stage('homeowner_draw_transparency_gate1_honesty_and_co_holdback', async () => {
+    const spine0 = ok(await call(O, 'GET', `/projects/${pid}/spine`), 'spine');
+    const lotId = spine0.lot.id;
+    const ho = ok(await call(O, 'POST', '/accounts', { email: 'sim-draws@home.demo', role: 'homeowner', name: 'Harriet Homeowner' }), 'homeowner');
+    await agree(ho.apiKey);
+    const lot = getLot(a.db, lotId)!; (lot as any).accountId = ho.id; saveLot(a.db, lot);
+    ok(await call(O, 'POST', `/spine/lots/${lotId}/settled-pre-permit`, { lineKey: 'architecture', amountCents: 2_000_000, sourceDocument: 'wire:arch-upfront' }), 'settled');
+    const draw = ok(await call(O, 'POST', `/spine/lots/${lotId}/homeowner-draws`, { label: 'Draw #5', lines: [
+      { lineId: 'L1', lineKey: 'framing-labor', description: 'Framing — Labor', taskKey: 'structure', amountCents: 1_840_000 },
+      { lineId: 'L2', lineKey: 'architecture', description: 'Architecture', taskKey: null, amountCents: 2_000_000 },
+    ] }), 'draw').draw;
+    assert(draw.verdicts[1].allowed === false && draw.verdicts[1].reason === 'already_settled_pre_permit', 'the settled $20K architecture line was not rejected at record time');
+    const view = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/homeowner-draws`), 'draws-view');
+    assert(view.lenderChannel === 'off', 'Gate 1 state not shown honestly');
+    const d5 = view.draws.find((x: any) => x.drawId === draw.id);
+    assert(d5.allowedCents === 1_840_000 && d5.lines[1].reasonWords.includes('can never be drawn again'), 'homeowner cannot see the rejection + plain-words reason on the line');
+    assert(view.money.ownerCashInCents === 2_000_000, 'owner cash in wrong');
+    assert(view.capExplanation && /BOTH the verified-% cap/.test(view.capExplanation.governingNow)
+      && /Certificate of Occupancy/.test(view.capExplanation.clearsTheGap)
+      && (view.money.loanAmountCents === null
+        ? view.capExplanation.amountHeldCents === null && view.capExplanation.preFinalCeilingCents === null
+        : view.capExplanation.amountHeldCents === Math.round(view.money.loanAmountCents * 0.05)
+          && view.capExplanation.preFinalCeilingCents === view.money.loanAmountCents - view.capExplanation.amountHeldCents),
+      'Defect #22: the draw window does not say which cap governs, the amount held, or the pre-final ceiling');
+    for (const st of ['evidence_check', 'inspection', 'lender_review']) ok(await call(O, 'POST', `/spine/homeowner-draws/${draw.id}/state`, { state: st }), 'state');
+    const atReview = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/homeowner-draws`), 'draws-review');
+    assert(atReview.draws[0].displayState === 'builder_review', 'window pretends a lender reviewed the draw while the channel is OFF');
+    const hb = ok(await call(O, 'POST', `/spine/lots/${lotId}/homeowner-draws`, { label: 'Draw #9 — final', finalHoldback: true, lines: [{ lineId: 'L9', lineKey: 'retainage-release', description: 'Final retainage', taskKey: null, amountCents: 500_000 }] }), 'hb-draw').draw;
+    for (const st of ['evidence_check', 'inspection', 'lender_review', 'approved']) ok(await call(O, 'POST', `/spine/homeowner-draws/${hb.id}/state`, { state: st }), 'hb-state');
+    const blocked = await call(O, 'POST', `/spine/homeowner-draws/${hb.id}/state`, { state: 'funded' });
+    assert(blocked.status === 409 && JSON.stringify(blocked.json).includes('co_required'), 'the final 5% funded without the CO');
+    ok(await call(O, 'POST', `/spine/lots/${lotId}/co`, { ref: 'co:city-2026-1187' }), 'co');
+    ok(await call(O, 'POST', `/spine/homeowner-draws/${hb.id}/state`, { state: 'funded' }), 'hb-funded');
+    const done = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/homeowner-draws`), 'draws-done');
+    assert(done.finalHoldback.coInHand === true, 'CO not visible on the homeowner window');
+    return 'builder records Draw #5 → the settled $20K architecture line is rejected on the line itself, in plain words → homeowner sees allowed $18,400 only, owner cash in $20,000 → lender_review displays as builder_review while Gate 1 is OFF → the final-5% draw refuses to fund (co_required) until the CO lands on the record, then funds';
+  });
+  await stage('closing_pivot_claims_and_home_record', async () => {
+    const spine0 = ok(await call(O, 'GET', `/projects/${pid}/spine`), 'spine');
+    const lotId = spine0.lot.id;
+    const ho = ok(await call(O, 'POST', '/accounts', { email: 'sim-closing@home.demo', role: 'homeowner', name: 'Harriet Homeowner' }), 'homeowner');
+    await agree(ho.apiKey);
+    const lot = getLot(a.db, lotId)!; (lot as any).accountId = ho.id; saveLot(a.db, lot);
+    const before = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-own`), 'own-before');
+    assert(before.mode === 'build' && before.warranty === null, 'window not in build mode before closing');
+    ok(await call(O, 'POST', `/spine/lots/${lotId}/closing`, { closingDate: '2026-06-15', recordedBy: 'Builder Bob' }), 'closing');
+    const own = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-own`), 'own-after');
+    assert(own.mode === 'own', 'window did not pivot to own at closing');
+    assert(own.serviceCalendar.find((x: any) => x.task === 'Pool equipment check')?.date === '2026-07-15', 'service calendar due dates not computed from the closing date');
+    assert(own.serviceCalendar.find((x: any) => x.task === 'Replace air filter')?.date === '2026-09-15', 'quarterly filter due date wrong');
+    const cov = Object.fromEntries(own.warranty.coverages.map((x: any) => [x.group, x.expiresOn]));
+    assert(cov.workmanship === '2027-06-15' && cov.systems === '2028-06-15' && cov.structural === '2036-06-15', '1-2-10 windows not drawn against the closing date');
+    const finalWalk = own.warranty.walks.find((x: any) => x.kind === 'final_warranty');
+    assert(finalWalk.dueOn === '2027-05-16', 'final walk is not closing +12 months −30 days');
+    const claim = ok(await call(ho.apiKey, 'POST', `/spine/lots/${lotId}/claims`, { category: 'hvac', description: 'AC not cooling the upstairs', filedBy: 'Harriet Homeowner' }), 'claim').claim;
+    const early = await call(O, 'POST', `/spine/claims/${claim.claimId}/decision`, { decision: 'approved', decidedBy: 'Builder Bob' });
+    assert(early.status === 409 && JSON.stringify(early.json).includes('coverage_check_required'), 'a decision landed before the coverage check');
+    ok(await call(O, 'POST', `/spine/claims/${claim.claimId}/coverage-check`, { checkedBy: 'Builder Bob', asOf: '2026-08-01' }), 'coverage');
+    ok(await call(O, 'POST', `/spine/claims/${claim.claimId}/decision`, { decision: 'approved', decidedBy: 'Builder Bob' }), 'decision');
+    const dispatched = ok(await call(O, 'POST', `/spine/claims/${claim.claimId}/dispatch`, { vendorTenantId: 'framing-co', priceCents: 90_000, dispatchedBy: 'Builder Bob' }), 'dispatch').claim;
+    assert(dispatched.dispatch.platformShareCents === 29_997 && dispatched.dispatch.vendorShareCents === 60_003, 'the 1/3–2/3 split is not recorded on the record');
+    const ownClaim = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-own`), 'own-claim').claims.find((x: any) => x.claimId === claim.claimId);
+    assert(ownClaim.dispatch.priceCents === 90_000 && ownClaim.dispatch.vendorName === 'Framing Co', 'homeowner does not see the full price + the trade');
+    assert(!JSON.stringify(ownClaim).includes('platformShare') && !JSON.stringify(ownClaim).includes('royaltyBps'), 'the split leaked into the homeowner projection');
+    const verified = ok(await call(ho.apiKey, 'POST', `/spine/claims/${claim.claimId}/verify`, { verifiedBy: 'Harriet Homeowner' }), 'verify').claim;
+    assert(verified.state === 'closed', 'homeowner verification did not close the claim');
+    const record = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-record-view`), 'home-record');
+    assert(record.entries.some((e: any) => e.title.includes('You closed on your home')), 'closing missing from the lifetime view');
+    assert(record.claims.some((x: any) => x.claimId === claim.claimId && x.state === 'closed'), 'the closed claim is missing from the home record projection');
+    assert(record.storage.tierLabel === '5 GB free', 'storage-ladder note missing');
+    return 'closing 2026-06-15 recorded → window pivots build → own → pool check due 2026-07-15, filter 2026-09-15 from the closing date → 1-2-10 windows end 2027/2028/2036-06-15, final walk 2027-05-16 → claim filed → decision before coverage check refused → check (covered, systems) → approved → dispatched at $900 with the 1/3–2/3 split on the record ($299.97/$600.03) and only the full price + trade shown to the homeowner → homeowner verifies → closed → the home record projection carries the closing and the claim';
+  });
+  await stage('integral_fence_walk_one_record_end_to_end', async () => {
+    // PIECE 10 — the integral walk: pieces 1–9 ran as segments on this ONE
+    // lot; this stage proves they are one walk, not nine demos. It re-reads
+    // the spine and asserts (a) every event sits on the same lot record,
+    // (b) the milestone chain happened in fence order on that record,
+    // (c) exactly one `verified` event exists — the bridge's (module 23) —
+    // so no other piece ever wrote a verified %, and (d) the three windows
+    // (sub, homeowner, builder spine) still agree at the end of the walk.
+    const spine = ok(await call(O, 'GET', `/projects/${pid}/spine`), 'spine');
+    const lotId = spine.lot.id;
+    assert(spine.events.length > 0 && spine.events.every((e: any) => e.lotId === lotId), 'an event landed off the one lot record — a second record exists');
+    const idx = (pred: (e: any) => boolean) => spine.events.findIndex(pred);
+    const chain: Array<[string, (e: any) => boolean]> = [
+      ['assignment_created', (e) => e.type === 'assignment_created'],
+      ['assignment_accepted', (e) => e.type === 'assignment_receipt' && e.state === 'accepted'],
+      ['lot_pin_set', (e) => e.type === 'lot_pin_set'],
+      ['evidence_pinned', (e) => e.type === 'sub_evidence_submitted' && e.pinStatus === 'pinned'],
+      ['evidence_qc_matched', (e) => e.type === 'sub_evidence_qc' && e.outcome === 'matched'],
+      ['verified_by_bridge', (e) => e.type === 'verified'],
+      ['waiver_filed', (e) => e.type === 'waiver_filed'],
+      ['sub_payment_recorded', (e) => e.type === 'sub_payment_recorded'],
+      ['homeowner_vpo_accepted', (e) => e.type === 'homeowner_vpo_receipt' && e.state === 'accepted'],
+      ['homeowner_draw_recorded', (e) => e.type === 'homeowner_draw_recorded'],
+      ['co_recorded', (e) => e.type === 'co_recorded'],
+      ['closing_recorded', (e) => e.type === 'closing_recorded'],
+      ['claim_filed', (e) => e.type === 'claim_filed'],
+      ['claim_coverage_checked', (e) => e.type === 'claim_coverage_checked'],
+      ['claim_decided', (e) => e.type === 'claim_decided'],
+      ['claim_dispatched', (e) => e.type === 'claim_dispatched'],
+      ['claim_closed', (e) => e.type === 'claim_closed'],
+    ];
+    let prev = -1;
+    for (const [name, pred] of chain) {
+      const i = idx(pred);
+      assert(i > prev, `integral chain broken at ${name} (index ${i}, previous ${prev})`);
+      prev = i;
+    }
+    assert(spine.events.filter((e: any) => e.type === 'verified').length === 1, 'verified % was written by someone other than the single bridge run — only 23 may verify');
+    assert(spine.lot.verified.structure.pct === 100, 'the one lot record does not carry the bridge verified %');
+    const mine = ok(await call(framer.apiKey, 'GET', '/spine/my-jobs'), 'my-jobs').jobs.find((j: any) => j.assignmentId === asgId);
+    assert(mine.verifiedPct === 100 && mine.payment.paidToDateCents === 1_840_000, 'sub window disagrees with the record at the end of the walk');
+    const ho = ok(await call(O, 'POST', '/accounts', { email: 'sim-integral@home.demo', role: 'homeowner', name: 'Harriet Homeowner' }), 'homeowner');
+    await agree(ho.apiKey);
+    const lot = getLot(a.db, lotId)!; (lot as any).accountId = ho.id; saveLot(a.db, lot);
+    const head = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-headline`), 'headline');
+    assert(head.headlinePct === 100, 'homeowner headline disagrees with the sub verified % at the end of the walk');
+    const own = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-own`), 'own');
+    assert(own.mode === 'own' && own.claims.some((x: any) => x.state === 'closed'), 'post-closing window lost the closed claim at the end of the walk');
+    const draws = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/homeowner-draws`), 'draws');
+    assert(draws.finalHoldback.coInHand === true && draws.lenderChannel === 'off', 'draw window lost the CO / Gate 1 state at the end of the walk');
+    const record = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-record-view`), 'home-record');
+    assert(record.entries.some((e: any) => e.title.includes('You closed on your home')), 'the lifetime record does not carry the whole walk');
+    return `one lot record, ${spine.events.length} events, the 17-milestone fence chain in order (assign → accept → pin → evidence → QC match → bridge verified 100% → waiver → payment → selections VPO → draws → CO → closing → claim closed by the homeowner); exactly one verified event on the chain (module 23 only); sub, homeowner and spine windows agree at the end`;
+  });
   await stage('decline_returns_to_builder', async () => {
     const a2 = ok(await call(O, 'POST', `/projects/${pid}/spine/assignments`, { taskKey: 'plumbing', vendorTenantId: 'plumb-co' }), 'assign2').assignment;
     const dec = ok(await call(plumber.apiKey, 'POST', `/spine/assignments/${a2.id}/receipt`, { action: 'decline', confirmedBy: 'Paula Plumber', reason: 'Booked through January' }), 'decline');
@@ -214,5 +372,5 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 const pass = stages.every((s) => s.pass);
-console.log(JSON.stringify({ sim: 'other-side-piece6-homeowner-progress', pass, stages }));
+console.log(JSON.stringify({ sim: 'other-side-piece10-integral-fence-walk', pass, stages }));
 process.exit(pass ? 0 : 1);

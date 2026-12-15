@@ -7,7 +7,7 @@
 
 import { all, one, run } from '../core/db.ts';
 import { HttpError, newId, now } from '../core/http.ts';
-import type { AssignmentReceiptState, BuilderProgressClaim, ChainEvent, CompletionEstimate, DrawSliceState, LedgerEntry, LotId, LotRecord, ReferenceSet, StallStatus, SubAssignment, SubBillingClaim, SubContract, SubDrawSlice, SubEvidence, SubPayment, SubVpo, SubWaiver, VerifiedPct, VpoState } from './types.ts';
+import type { AssignmentReceiptState, BuilderProgressClaim, ChainEvent, ClaimCoverageGroup, CompletionEstimate, DrawSliceState, CertificateOfOccupancy, DrawLineVerdict, HomeownerClaim, HomeownerDraw, HomeownerDrawLine, HomeownerSelection, HomeownerVpo, LedgerEntry, LotClosing, LotId, LotRecord, ReferenceSet, SelectionStatus, ServiceCadenceItem, StallStatus, SubAssignment, SubBillingClaim, SubContract, SubDrawSlice, SubEvidence, SubPayment, SubVpo, SubWaiver, VerifiedPct, VpoState } from './types.ts';
 import { assertReceiptChannel, gateLenderChannel } from './gates.ts';
 import { distanceMeters } from '../core/exif.ts';
 
@@ -710,6 +710,593 @@ export function homeownerProgressView(lot: LotRecord, events: Array<ChainEvent &
     lotId: base.lotId, projectId: base.projectId, headlinePct: base.headlinePct, headlineLabel: 'Verified % complete',
     stages, stall,
     timeline: { dayZero: lot.dayZero ?? null, completionEstimate: lot.completionEstimate?.currentDate ?? null, changes },
+  };
+}
+
+// ---------- Homeowner selections + homeowner VPOs (design §3.4) ----------
+// The Selling Budget of record for a lot: the 'selling' ledger generation
+// (the builder's own numbers, posted with source documents) PLUS the price
+// effects of homeowner VPOs the homeowner has ACCEPTED. A pending VPO is
+// shown with its would-be total but moves NO projection until it is
+// accepted; a declined VPO never moves it.
+export function sellingBudgetBaseCents(db: DB, lot: LotRecord): number {
+  return ledgerFor(db, lot.id).filter((e) => e.generation === 'selling').reduce((s, e) => s + e.amountCents, 0);
+}
+export function sellingBudgetProjectedCents(db: DB, lot: LotRecord): number {
+  const accepted = (lot.homeownerVpos ?? []).filter((v) => v.state === 'accepted').reduce((s, v) => s + v.amountCents, 0);
+  return sellingBudgetBaseCents(db, lot) + accepted;
+}
+
+// A selection's stage lock (§3.4): once the stage it belongs to is verified
+// complete (verified % = 100 on the record), its selections lock.
+export function selectionStageLocked(lot: LotRecord, s: HomeownerSelection): boolean {
+  return (lot.verified?.[s.taskKey]?.pct ?? 0) >= 100;
+}
+
+export function recordHomeownerSelection(db: DB, lot: LotRecord, o: { name?: string; category?: string; taskKey?: string; priceEffectCents?: number }, actor: string, actorName: string): HomeownerSelection {
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: recording a selection must name the human recording it');
+  if (!o.name?.trim()) throw new HttpError(400, 'spine: a selection needs its name');
+  if (!o.category?.trim()) throw new HttpError(400, 'spine: a selection needs its category');
+  if (!o.taskKey?.trim()) throw new HttpError(400, 'spine: a selection needs the stage it belongs to (taskKey)');
+  if (!Number.isSafeInteger(o.priceEffectCents)) throw new HttpError(400, 'spine: a selection needs its price effect as recorded by the builder (priceEffectCents, whole cents) — the platform never supplies one');
+  const s: HomeownerSelection = {
+    id: newId('sel'), lotId: lot.id, name: String(o.name), category: String(o.category), taskKey: String(o.taskKey),
+    status: 'selected', priceEffectCents: o.priceEffectCents as number,
+    recordedBy: actorName, recordedAt: now(), statusBy: null, statusAt: null,
+  };
+  lot.selections = [...(lot.selections ?? []), s];
+  saveLot(db, lot);
+  appendEvent(db, { type: 'homeowner_selection_recorded', lotId: lot.id, selectionId: s.id, name: s.name, taskKey: s.taskKey, priceEffectCents: s.priceEffectCents, by: actorName }, actor);
+  return s;
+}
+
+const SELECTION_STATUS_RANK: Record<SelectionStatus, number> = { selected: 0, ordered: 1, installed: 2 };
+export function setHomeownerSelectionStatus(db: DB, lot: LotRecord, selectionId: string, o: { status?: string }, actor: string, actorName: string): HomeownerSelection {
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: a selection status change must name the human making it');
+  if (o.status !== 'ordered' && o.status !== 'installed') throw new HttpError(400, "spine: a selection status change sets 'ordered' or 'installed' (a selection starts 'selected')");
+  const s = (lot.selections ?? []).find((x) => x.id === selectionId);
+  if (!s) throw new HttpError(404, 'spine: selection not found on this lot');
+  if (SELECTION_STATUS_RANK[o.status as SelectionStatus] <= SELECTION_STATUS_RANK[s.status]) {
+    throw new HttpError(409, `spine: this selection is already ${s.status} — its status only moves forward (selected → ordered → installed)`);
+  }
+  s.status = o.status as SelectionStatus; s.statusBy = actorName; s.statusAt = now();
+  saveLot(db, lot);
+  appendEvent(db, { type: 'homeowner_selection_status_changed', lotId: lot.id, selectionId: s.id, status: s.status, by: actorName }, actor);
+  return s;
+}
+
+export function homeownerVpoDetail(db: DB, lot: LotRecord, v: HomeownerVpo) {
+  return {
+    vpoId: v.id, selectionId: v.selectionId, label: v.label, state: v.state,
+    priceEffectCents: v.amountCents, amountCents: v.amountCents,
+    baseSellingBudgetCents: v.baseSellingBudgetCents,
+    newSellingBudgetCents: v.newSellingBudgetCents, // shown BEFORE confirming (§3.4)
+    currentSellingBudgetCents: sellingBudgetProjectedCents(db, lot),
+    issuedBy: v.issuedBy, issuedAt: v.issuedAt,
+    receiptBy: v.receiptBy ?? null, receiptAt: v.receiptAt ?? null, declineReason: v.declineReason ?? null,
+  };
+}
+
+// "My Selections" (§3.4): a read projection of the ONE lot record for the
+// lot's homeowner (and builder/admin readers) — each selection with its
+// status and its price effect as recorded, plus the Selling Budget
+// projection (accepted VPOs only) and every homeowner VPO with the total
+// it would produce, so the effect is visible before any confirmation.
+export function homeownerSelectionsView(db: DB, lot: LotRecord) {
+  return {
+    lotId: lot.id, projectId: lot.projectId,
+    sellingBudgetBaseCents: sellingBudgetBaseCents(db, lot),
+    sellingBudgetCents: sellingBudgetProjectedCents(db, lot),
+    selections: (lot.selections ?? []).map((s) => ({
+      selectionId: s.id, name: s.name, category: s.category, taskKey: s.taskKey,
+      status: s.status, priceEffectCents: s.priceEffectCents,
+      recordedBy: s.recordedBy, recordedAt: s.recordedAt,
+      statusBy: s.statusBy ?? null, statusAt: s.statusAt ?? null,
+      stageVerifiedPct: lot.verified?.[s.taskKey]?.pct ?? null,
+      locked: selectionStageLocked(lot, s),
+    })),
+    homeownerVpos: (lot.homeownerVpos ?? []).map((v) => homeownerVpoDetail(db, lot, v)),
+  };
+}
+
+export function proposeHomeownerVpo(db: DB, lot: LotRecord, o: { selectionId?: string; label?: string; amountCents?: number }, actor: string): HomeownerVpo {
+  if (!o.label?.trim()) throw new HttpError(400, 'spine: a homeowner VPO needs its label');
+  if (!Number.isSafeInteger(o.amountCents) || (o.amountCents as number) === 0) throw new HttpError(400, 'spine: a homeowner VPO needs a non-zero price effect (amountCents, whole cents; negative removes money) — the builder’s own number, never a platform price');
+  const s = (lot.selections ?? []).find((x) => x.id === o.selectionId);
+  if (!s) throw new HttpError(404, 'spine: selection not found on this lot');
+  // Stage lock (§3.4): a stage verified complete locks its selections. A
+  // change from here is a new VPO + re-verification — this piece refuses
+  // the proposal with the lock named, in plain words.
+  if (selectionStageLocked(lot, s)) {
+    throw new HttpError(409, `selection_locked — the '${s.taskKey}' stage is verified complete (100%), so its selections are locked. Changing '${s.name}' now needs a new VPO + re-verification of that stage.`);
+  }
+  const base = sellingBudgetProjectedCents(db, lot);
+  const v: HomeownerVpo = {
+    id: newId('hvpo'), lotId: lot.id, selectionId: s.id, label: String(o.label), amountCents: o.amountCents as number,
+    baseSellingBudgetCents: base, newSellingBudgetCents: base + (o.amountCents as number),
+    state: 'pending', issuedBy: actor, issuedAt: now(), receiptBy: null, receiptAt: null, declineReason: null,
+  };
+  lot.homeownerVpos = [...(lot.homeownerVpos ?? []), v];
+  saveLot(db, lot);
+  appendEvent(db, { type: 'homeowner_vpo_proposed', lotId: lot.id, vpoId: v.id, selectionId: s.id, label: v.label, amountCents: v.amountCents, newSellingBudgetCents: v.newSellingBudgetCents }, actor);
+  return v;
+}
+
+export function respondHomeownerVpo(db: DB, lot: LotRecord, vpoId: string, o: { action?: string; channel?: string; reason?: string }, actor: string, actorName: string): HomeownerVpo {
+  try { assertReceiptChannel(o.channel ?? 'portal'); } // ruling 3: portal only — a confirmation is a receipt-class action
+  catch (e: any) { throw new HttpError(400, e.message); }
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: a homeowner VPO confirmation must name the human confirming it');
+  if (o.action !== 'accept' && o.action !== 'decline') throw new HttpError(400, "spine: a homeowner VPO confirmation action must be 'accept' or 'decline'");
+  if (o.action === 'decline' && !o.reason?.trim()) throw new HttpError(400, 'spine: declining a homeowner VPO needs the stated reason');
+  const v = (lot.homeownerVpos ?? []).find((x) => x.id === vpoId);
+  if (!v) throw new HttpError(404, 'spine: homeowner VPO not found on this lot');
+  if (v.state !== 'pending') throw new HttpError(409, `spine: this homeowner VPO is already ${v.state} — the confirmation is final`);
+  v.state = (o.action === 'accept' ? 'accepted' : 'declined') as VpoState;
+  v.receiptBy = actorName; v.receiptAt = now();
+  if (o.reason?.trim()) v.declineReason = String(o.reason);
+  saveLot(db, lot);
+  appendEvent(db, { type: 'homeowner_vpo_receipt', lotId: lot.id, vpoId: v.id, selectionId: v.selectionId, state: v.state, by: actorName }, actor);
+  return v;
+}
+
+export function lotByHomeownerVpo(db: DB, vpoId: string): LotRecord | null {
+  return all(db, 'SELECT * FROM spine_lots ORDER BY created_at').map(hydrate)
+    .find((l) => (l.homeownerVpos ?? []).some((v) => v.id === vpoId)) ?? null;
+}
+
+// ---------- Homeowner draw transparency (design §3.6) ----------
+// Draws live ON the lot record. The builder records a draw with its SOV
+// lines; the SOV verdicts (computed by chains.ts checkDrawLines at the
+// route, ruling 3) are frozen onto the draw so the homeowner's window can
+// show every line with its verdict and plain-words reason. The state chain
+// only moves forward. An override, when the builder records one, is shown
+// to the homeowner as happened + reason category — the full name+reason
+// log is the lender window's (§3.6), and the lender channel is OFF.
+const DRAW_STATES: readonly DrawSliceState[] = ['submitted', 'evidence_check', 'inspection', 'lender_review', 'approved', 'funded'];
+export function recordHomeownerDraw(db: DB, lot: LotRecord, o: { label?: string; lines?: Array<{ lineId?: string; lineKey?: string | null; description?: string | null; taskKey?: string | null; amountCents?: number }>; verdicts?: DrawLineVerdict[]; finalHoldback?: boolean; overrideReasonCategory?: string | null }, actor: string): HomeownerDraw {
+  if (!o.label?.trim()) throw new HttpError(400, 'spine: a draw needs its label (e.g. "Draw #5")');
+  if (!Array.isArray(o.lines) || !o.lines.length) throw new HttpError(400, 'spine: a draw needs at least one SOV line');
+  if (!Array.isArray(o.verdicts) || o.verdicts.length !== o.lines.length) throw new HttpError(400, 'spine: every draw line needs its SOV verdict (checkDrawLines runs at record time)');
+  const lines: HomeownerDrawLine[] = o.lines.map((l, i) => {
+    if (!l.lineId?.trim()) throw new HttpError(400, 'spine: every draw line needs its lineId');
+    if (!Number.isSafeInteger(l.amountCents) || (l.amountCents as number) <= 0) throw new HttpError(400, 'spine: every draw line needs its amount (amountCents, whole cents)');
+    if (o.verdicts![i].lineId !== l.lineId) throw new HttpError(400, 'spine: SOV verdicts must line up with the draw lines, in order');
+    return { lineId: String(l.lineId), lineKey: l.lineKey ? String(l.lineKey) : null, description: l.description ? String(l.description) : null, taskKey: l.taskKey ? String(l.taskKey) : null, amountCents: l.amountCents as number };
+  });
+  const d: HomeownerDraw = {
+    id: newId('draw'), lotId: lot.id, label: String(o.label), state: 'submitted',
+    lines, verdicts: o.verdicts, finalHoldback: o.finalHoldback === true,
+    override: o.overrideReasonCategory?.trim() ? { by: actor, reasonCategory: String(o.overrideReasonCategory), at: now() } : null,
+    recordedBy: actor, recordedAt: now(), stateBy: null, stateAt: null,
+  };
+  lot.homeownerDraws = [...(lot.homeownerDraws ?? []), d];
+  saveLot(db, lot);
+  const allowed = lines.reduce((sum, l, i) => sum + (o.verdicts![i].allowed ? l.amountCents : 0), 0);
+  appendEvent(db, { type: 'homeowner_draw_recorded', lotId: lot.id, drawId: d.id, label: d.label, amountCents: lines.reduce((sum, l) => sum + l.amountCents, 0), allowedCents: allowed }, actor);
+  return d;
+}
+
+export function setHomeownerDrawState(db: DB, lot: LotRecord, drawId: string, o: { state?: string }, actor: string): HomeownerDraw {
+  if (!DRAW_STATES.includes(o.state as DrawSliceState)) throw new HttpError(400, `spine: a draw state must be one of ${DRAW_STATES.join(', ')}`);
+  const d = (lot.homeownerDraws ?? []).find((x) => x.id === drawId);
+  if (!d) throw new HttpError(404, 'spine: draw not found on this lot');
+  if (DRAW_STATES.indexOf(o.state as DrawSliceState) <= DRAW_STATES.indexOf(d.state)) {
+    throw new HttpError(409, `spine: this draw is already ${d.state} — its state only moves forward (${DRAW_STATES.join(' → ')})`);
+  }
+  // The final 5% releases only with the CO in hand (§3.6): a holdback draw
+  // cannot reach funded until the CO is on the record.
+  if (d.finalHoldback && o.state === 'funded' && !lot.coInHand) {
+    throw new HttpError(409, 'co_required — the final 5% releases only with the Certificate of Occupancy in hand; this lot has no CO on record');
+  }
+  d.state = o.state as DrawSliceState; d.stateBy = actor; d.stateAt = now();
+  saveLot(db, lot);
+  appendEvent(db, { type: 'homeowner_draw_state_changed', lotId: lot.id, drawId: d.id, label: d.label, state: d.state, by: actor }, actor);
+  return d;
+}
+
+export function recordCertificateOfOccupancy(db: DB, lot: LotRecord, o: { ref?: string }, actor: string): CertificateOfOccupancy {
+  if (!o.ref?.trim()) throw new HttpError(400, 'spine: recording the CO needs its source-document ref');
+  if (lot.coInHand) throw new HttpError(409, 'spine: the Certificate of Occupancy is already on this record');
+  const co: CertificateOfOccupancy = { ref: String(o.ref), recordedBy: actor, recordedAt: now() };
+  lot.coInHand = co;
+  saveLot(db, lot);
+  appendEvent(db, { type: 'co_recorded', lotId: lot.id, ref: co.ref, by: actor }, actor);
+  return co;
+}
+
+export function lotByHomeownerDraw(db: DB, drawId: string): LotRecord | null {
+  return all(db, 'SELECT * FROM spine_lots ORDER BY created_at').map(hydrate)
+    .find((l) => (l.homeownerDraws ?? []).some((d) => d.id === drawId)) ?? null;
+}
+
+const DRAW_LINE_REASON_WORDS: Record<string, string> = {
+  ok: 'Allowed — this line can be drawn.',
+  already_settled_pre_permit: 'Already paid before the permit — this cost was settled upfront, so it can never be drawn again.',
+  permit_phase_not_payable: 'Not payable in the permit phase — only structural and civil/drainage engineering is payable before the permit issues.',
+};
+// The homeowner's draw window (§3.6): EVERY draw on their lot with its full
+// state chain and line-by-line SOV detail (rejections visible, with their
+// reasons), claimed vs verified % per line's stage, the money picture
+// (loan drawn vs loan amount, owner cash in, remaining to complete at the
+// ETC level), the Anchor and every budget generation's drift from it in
+// owner terms, and the final-5% holdback with its single release condition.
+// Gate 1 honesty: while the lender channel is OFF, no state claims a
+// lender saw anything — lender_review displays as builder_review and the
+// window says the channel is off. No builder margin, no other lots (§4).
+export function homeownerDrawsView(db: DB, lot: LotRecord) {
+  const channelOff = gateLenderChannel() !== 'open';
+  const entries = ledgerFor(db, lot.id);
+  const genTotal = (g: string) => entries.filter((e) => e.generation === g).reduce((sum, e) => sum + e.amountCents, 0);
+  const anchorTotal = genTotal('lot_anchor');
+  const generations = (['model_estimate', 'lot_anchor', 'revised', 'selling', 'etc'] as const).map((g) => ({
+    generation: g, totalCents: g === 'selling' ? sellingBudgetProjectedCents(db, lot) : genTotal(g),
+    driftFromAnchorCents: lot.anchorFrozenAt ? (g === 'selling' ? sellingBudgetProjectedCents(db, lot) : genTotal(g)) - anchorTotal : null,
+  }));
+  const draws = (lot.homeownerDraws ?? []).map((d) => {
+    const amountCents = d.lines.reduce((sum, l) => sum + l.amountCents, 0);
+    const allowedCents = d.lines.reduce((sum, l, i) => sum + (d.verdicts[i]?.allowed ? l.amountCents : 0), 0);
+    return {
+      drawId: d.id, label: d.label, state: d.state,
+      displayState: channelOff && d.state === 'lender_review' ? 'builder_review' : d.state,
+      displayNote: channelOff && d.state === 'lender_review' ? 'Builder review — the lender channel is off, so no lender has reviewed this draw.' : null,
+      amountCents, allowedCents, finalHoldback: d.finalHoldback,
+      override: d.override ? { happened: true, reasonCategory: d.override.reasonCategory } : { happened: false, reasonCategory: null },
+      lines: d.lines.map((l, i) => {
+        const v = d.verdicts[i];
+        const claims = (lot.progressClaims ?? []).filter((x) => x.taskKey === l.taskKey);
+        return {
+          lineId: l.lineId, lineKey: l.lineKey, description: l.description, taskKey: l.taskKey, amountCents: l.amountCents,
+          allowed: v?.allowed ?? false, reason: v?.reason ?? 'ok', reasonWords: DRAW_LINE_REASON_WORDS[v?.reason ?? 'ok'],
+          claimedPct: l.taskKey ? (claims[claims.length - 1]?.claimedPct ?? null) : null,
+          verifiedPct: l.taskKey ? (lot.verified?.[l.taskKey]?.pct ?? null) : null,
+        };
+      }),
+      recordedAt: d.recordedAt, stateAt: d.stateAt ?? null,
+    };
+  });
+  const loanAmountCents = lot.anchorAmountCents ?? lot.cap?.amountCents ?? null;
+  const loanDrawnCents = (lot.homeownerDraws ?? []).filter((d) => d.state === 'funded')
+    .reduce((sum, d) => sum + d.lines.reduce((s2, l, i) => s2 + (d.verdicts[i]?.allowed ? l.amountCents : 0), 0), 0);
+  const ownerCashInCents = (lot.settledPrePermit ?? []).reduce((sum, x) => sum + x.amountCents, 0);
+  const holdbackCents = loanAmountCents !== null ? Math.round(loanAmountCents * 0.05) : null;
+  return {
+    lotId: lot.id, projectId: lot.projectId,
+    lenderChannel: channelOff ? 'off' : 'on',
+    lenderChannelNote: channelOff ? 'The lender channel is off — draw states stop at the platform\'s own review; nothing here claims a lender reviewed or approved a draw.' : null,
+    draws,
+    money: {
+      loanAmountCents, loanDrawnCents,
+      loanRemainingCents: loanAmountCents !== null ? loanAmountCents - loanDrawnCents : null,
+      ownerCashInCents,
+      remainingToCompleteCents: genTotal('etc') || null,
+    },
+    anchor: {
+      frozen: Boolean(lot.anchorFrozenAt), frozenAt: lot.anchorFrozenAt ?? null,
+      amountCents: lot.anchorAmountCents ?? null, totalCents: anchorTotal,
+      note: 'The Anchor Budget froze when the loan was approved and the lot purchase was confirmed — it never restates.',
+    },
+    generations,
+    finalHoldback: {
+      holdbackCents, coInHand: Boolean(lot.coInHand), coRef: lot.coInHand?.ref ?? null,
+      message: lot.coInHand
+        ? 'Your Certificate of Occupancy is on record — the final 5% can release.'
+        : 'Final 5% — releases when your Certificate of Occupancy is issued.',
+    },
+    // Which cap governs (Defect #22, Tyler Kruse, Dec 11 2026): the two
+    // gates are separate and the window must say so, with the amounts.
+    // (1) Every regular draw is capped line-by-line at verified % — that
+    // cap governs each draw on its own. (2) The final 5% is not a second
+    // percentage cap on regular draws: it is a fixed amount held back
+    // from the loan total, so before the CO the effective ceiling for
+    // regular draws is loan − holdback. The CO — and only the CO —
+    // clears the gap. Worked on this lot's own numbers, never sample data.
+    capExplanation: {
+      regularDrawCap: 'verified_pct — each draw line is capped at the verified % for its stage; claimed % above verified % is not drawable.',
+      preFinalCeilingCents: loanAmountCents !== null && holdbackCents !== null ? loanAmountCents - holdbackCents : null,
+      amountHeldCents: holdbackCents,
+      remainingBeforeHoldbackCents: loanAmountCents !== null && holdbackCents !== null
+        ? Math.max(0, loanAmountCents - holdbackCents - loanDrawnCents) : null,
+      governingNow: lot.coInHand
+        ? 'The Certificate of Occupancy is on record, so the holdback no longer lowers the ceiling — draws are governed by the verified-% cap alone.'
+        : 'Until the Certificate of Occupancy is recorded, regular draws are governed by BOTH the verified-% cap per line AND the pre-final ceiling (loan amount minus the final 5% held back). Recording the CO is the one thing that clears the gap.',
+      clearsTheGap: 'Recording the Certificate of Occupancy on this lot record.',
+    },
+  };
+}
+
+// ---------- After closing: the pivot to own (design §3.7/§3.8) ----------
+// The closing lands ON the lot record. With it, the homeowner window pivots
+// build → own: the service calendar (the preloaded maintenance program),
+// the 1-2-10 warranty windows + the two walks, and the claim chain all
+// project from this one record and the closing date — no second store, no
+// second warranty system (module 41's preload stays the builder-side back
+// end; this is the spine lot record's own post-closing face of it).
+const isYmd = (s: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(s)) && !Number.isNaN(Date.parse(String(s)));
+function addMonthsYmd(d: string, m: number) { const [y, mo, da] = d.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 + m, da)).toISOString().slice(0, 10); }
+function addYearsYmd(d: string, y: number) { return addMonthsYmd(d, y * 12); }
+function addDaysYmd(d: string, n: number) { return new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10); }
+
+// The maintenance program's cadence, mirrored onto the lot record at
+// closing: the 9-system shape of module 41's SERVICE_TEMPLATES (task +
+// everyMonths per system), source named on the record. Module 41 keeps
+// owning the builder-side preload (products, checklists, home calendar);
+// the spine mirrors only the cadence the homeowner's calendar projects.
+export const SERVICE_PROGRAM_SOURCE = 'Module 41 SERVICE_TEMPLATES — the preloaded maintenance program (9 systems), cadence mirrored onto the lot record at closing';
+export const SERVICE_CADENCE: readonly ServiceCadenceItem[] = [
+  { system: 'hvac', systemName: 'HVAC system', task: 'Replace air filter', everyMonths: 3 },
+  { system: 'hvac', systemName: 'HVAC system', task: 'Spring AC tune-up', everyMonths: 12 },
+  { system: 'hvac', systemName: 'HVAC system', task: 'Fall heating check', everyMonths: 12 },
+  { system: 'plumbing', systemName: 'Plumbing system', task: 'Annual plumbing wellness check', everyMonths: 12 },
+  { system: 'water_heater', systemName: 'Water heater', task: 'Flush water heater + inspect anode rod', everyMonths: 12 },
+  { system: 'electrical', systemName: 'Electrical system', task: 'Panel + protection check', everyMonths: 12 },
+  { system: 'electrical', systemName: 'Electrical system', task: 'Smoke + CO detector test', everyMonths: 6 },
+  { system: 'roofing', systemName: 'Roof', task: 'Annual roof inspection', everyMonths: 12 },
+  { system: 'roofing', systemName: 'Roof', task: 'Gutter + drainage clean', everyMonths: 6 },
+  { system: 'pool', systemName: 'Pool equipment', task: 'Pool equipment check', everyMonths: 1 },
+  { system: 'pest', systemName: 'Pest control', task: 'Quarterly pest barrier treatment', everyMonths: 3 },
+  { system: 'water_systems', systemName: 'Water softener / filtration', task: 'Replace water filters', everyMonths: 6 },
+  { system: 'water_systems', systemName: 'Water softener / filtration', task: 'Annual water system check', everyMonths: 12 },
+  { system: 'general', systemName: 'Whole-home safety + envelope', task: 'Dryer vent cleaning', everyMonths: 12 },
+  { system: 'general', systemName: 'Whole-home safety + envelope', task: 'Exterior caulk + envelope walk', everyMonths: 12 },
+];
+
+// The Standard 1-2-10 tiers (module 41's WARRANTY_PROGRAM_TEMPLATE shape).
+const COVERAGE_TIERS: Record<ClaimCoverageGroup, { component: string; years: number }> = {
+  workmanship: { component: 'Workmanship & materials', years: 1 },
+  systems: { component: 'Systems (HVAC, plumbing, electrical)', years: 2 },
+  structural: { component: 'Major structural', years: 10 },
+};
+// Category → coverage group / trade service, mirroring module 41's maps.
+const claimCoverageGroup = (category: string): ClaimCoverageGroup =>
+  ['hvac', 'plumbing', 'electrical', 'water_heater', 'water_systems'].includes(category) ? 'systems'
+  : ['structure', 'structural', 'foundation', 'framing'].includes(category) ? 'structural' : 'workmanship';
+const CLAIM_SERVICE_FOR_CATEGORY: Record<string, string> = {
+  hvac: 'maintenance_hvac', plumbing: 'maintenance_plumbing', water_heater: 'maintenance_plumbing',
+  electrical: 'maintenance_electrical', roofing: 'maintenance_roof', roof: 'maintenance_roof',
+  pool: 'maintenance_pool', pool_equipment: 'maintenance_pool', pest: 'maintenance_pest',
+  water_systems: 'maintenance_plumbing', windows: 'maintenance_exterior', exterior_doors: 'maintenance_exterior',
+};
+// The marketplace split for service work (module 41: SERVICE_ROYALTY_BPS).
+export const CLAIM_ROYALTY_BPS = 3333;
+
+export function recordClosing(db: DB, lot: LotRecord, o: { closingDate?: string }, actor: string, actorName: string): LotClosing {
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: recording a closing must name the human recording it');
+  if (!isYmd(o.closingDate)) throw new HttpError(400, 'spine: a closing needs its date (closingDate, YYYY-MM-DD)');
+  if (lot.closing) throw new HttpError(409, 'spine: this lot already has its closing on record — the closing date never restates');
+  const closing: LotClosing = {
+    closingDate: String(o.closingDate), recordedBy: actorName, recordedAt: now(),
+    serviceProgramSource: SERVICE_PROGRAM_SOURCE, serviceCadence: SERVICE_CADENCE,
+  };
+  lot.closing = closing;
+  saveLot(db, lot);
+  appendEvent(db, { type: 'closing_recorded', lotId: lot.id, closingDate: closing.closingDate, by: actorName }, actor);
+  return closing;
+}
+
+// The homeowner-facing claim projection (§3.7/§4): the FULL price the
+// homeowner pays and the vendor's identity — the split recorded on the
+// record (royaltyBps / platformShare / vendorShare) is NEVER in here.
+export function homeownerClaimView(cl: HomeownerClaim) {
+  return {
+    claimId: cl.id, category: cl.category, description: cl.description, state: cl.state,
+    filedBy: cl.filedBy, filedAt: cl.filedAt,
+    coverage: cl.coverage ? {
+      covered: cl.coverage.covered, group: cl.coverage.group, component: cl.coverage.component,
+      windowStartsOn: cl.coverage.windowStartsOn, windowEndsOn: cl.coverage.windowEndsOn, reason: cl.coverage.reason,
+    } : null,
+    decision: cl.decision ?? null,
+    dispatch: cl.dispatch ? {
+      vendorTenantId: cl.dispatch.vendorTenantId, vendorName: cl.dispatch.vendorName,
+      service: cl.dispatch.service, priceCents: cl.dispatch.priceCents, dispatchedAt: cl.dispatch.dispatchedAt,
+    } : null,
+    verification: cl.verification ?? null,
+    closedAt: cl.closedAt ?? null,
+  };
+}
+
+// The homeowner's post-closing window (§3.7): mode pivots on the closing —
+// before it, 'build'; after it, 'own' with the service calendar (cadence
+// items with due dates computed from the closing date), the 1-2-10
+// coverage windows drawn against the closing date, the two walks as dated
+// items, and the claims in the split-free projection.
+export function homeownerOwnView(lot: LotRecord, fromDate?: string) {
+  const closing = lot.closing ?? null;
+  if (!closing) {
+    return {
+      lotId: lot.id, projectId: lot.projectId, mode: 'build' as const, closing: null,
+      note: 'Your home is still being built — this window becomes your ownership window at closing.',
+      serviceCalendar: [], warranty: null, claims: (lot.claims ?? []).map(homeownerClaimView),
+    };
+  }
+  const from = isYmd(fromDate) ? String(fromDate) : closing.closingDate;
+  const horizon = addMonthsYmd(from, 24);
+  const serviceCalendar = closing.serviceCadence.flatMap((item) => {
+    let due = addMonthsYmd(closing.closingDate, item.everyMonths);
+    let guard = 0;
+    while (due < from && guard++ < 240) due = addMonthsYmd(due, item.everyMonths);
+    return due <= horizon ? [{
+      date: due, kind: 'maintenance' as const, system: item.system, systemName: item.systemName,
+      task: item.task, everyMonths: item.everyMonths, source: closing.serviceProgramSource,
+    }] : [];
+  }).sort((x, y) => x.date.localeCompare(y.date) || x.task.localeCompare(y.task));
+  const yearOneEndsOn = addMonthsYmd(closing.closingDate, 12);
+  const warranty = {
+    program: 'Standard 1-2-10 builder warranty',
+    coverages: (Object.keys(COVERAGE_TIERS) as ClaimCoverageGroup[]).map((group) => {
+      const tier = COVERAGE_TIERS[group];
+      const expiresOn = addYearsYmd(closing.closingDate, tier.years);
+      return { group, component: tier.component, years: tier.years, startsOn: closing.closingDate, expiresOn, activeOn: from >= closing.closingDate && from < expiresOn };
+    }),
+    walks: [
+      { kind: 'move_in_punch', name: 'Move-in walk-through + punch list', dueOn: closing.closingDate },
+      { kind: 'final_warranty', name: 'Final warranty walk (11.5 months)', dueOn: addDaysYmd(yearOneEndsOn, -30), yearOneEndsOn },
+    ],
+  };
+  return {
+    lotId: lot.id, projectId: lot.projectId, mode: 'own' as const,
+    closing: { closingDate: closing.closingDate, recordedBy: closing.recordedBy, recordedAt: closing.recordedAt, serviceProgramSource: closing.serviceProgramSource },
+    note: null, serviceCalendar, warranty, claims: (lot.claims ?? []).map(homeownerClaimView),
+  };
+}
+
+// ---------- Claims on the lot record (§3.7) ----------
+export function fileClaim(db: DB, lot: LotRecord, o: { category?: string; description?: string }, actor: string, actorName: string): HomeownerClaim {
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: filing a claim must name the homeowner filing it');
+  if (!o.category?.trim()) throw new HttpError(400, 'spine: a claim needs its category');
+  if (!o.description?.trim()) throw new HttpError(400, 'spine: a claim needs its description in the homeowner’s words');
+  if (!lot.closing) throw new HttpError(409, 'not_closed — claims open at closing, when the window pivots to own; this lot has no closing on record');
+  const cl: HomeownerClaim = {
+    id: newId('clm'), lotId: lot.id, category: String(o.category), description: String(o.description).slice(0, 2000),
+    state: 'filed', filedBy: actorName, filedAt: now(), coverage: null, decision: null, dispatch: null, verification: null, closedAt: null,
+  };
+  lot.claims = [...(lot.claims ?? []), cl];
+  saveLot(db, lot);
+  appendEvent(db, { type: 'claim_filed', lotId: lot.id, claimId: cl.id, category: cl.category, by: actorName }, actor);
+  return cl;
+}
+
+const claimOn = (lot: LotRecord, claimId: string): HomeownerClaim => {
+  const cl = (lot.claims ?? []).find((x) => x.id === claimId);
+  if (!cl) throw new HttpError(404, 'spine: claim not found on this lot');
+  return cl;
+};
+
+// The coverage check runs FIRST (§3.7): against the claim's 1-2-10 tier
+// window drawn from the closing date. Until it completes, no decision can
+// be made — decideClaim refuses while coverage is null.
+export function runClaimCoverageCheck(db: DB, lot: LotRecord, claimId: string, o: { asOf?: string }, actor: string, actorName: string): HomeownerClaim {
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: the coverage check must name the human running it');
+  const cl = claimOn(lot, claimId);
+  if (cl.state !== 'filed') throw new HttpError(409, `spine: this claim is already ${cl.state} — the coverage check runs once, first`);
+  const closing = lot.closing!;
+  const asOf = isYmd(o.asOf) ? String(o.asOf) : now().slice(0, 10);
+  const group = claimCoverageGroup(cl.category);
+  const tier = COVERAGE_TIERS[group];
+  const windowEndsOn = addYearsYmd(closing.closingDate, tier.years);
+  const covered = asOf >= closing.closingDate && asOf < windowEndsOn;
+  cl.coverage = {
+    covered, group, component: tier.component, windowStartsOn: closing.closingDate, windowEndsOn,
+    checkedBy: actorName, checkedAt: now(), asOf,
+    reason: covered ? null : `Filed ${asOf} — outside the ${tier.component} coverage window (${closing.closingDate} to ${windowEndsOn}).`,
+  };
+  saveLot(db, lot);
+  appendEvent(db, { type: 'claim_coverage_checked', lotId: lot.id, claimId: cl.id, covered, group, by: actorName }, actor);
+  return cl;
+}
+
+export function decideClaim(db: DB, lot: LotRecord, claimId: string, o: { decision?: string; note?: string | null }, actor: string, actorName: string): HomeownerClaim {
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: a claim decision must name the human deciding it');
+  if (o.decision !== 'approved' && o.decision !== 'denied') throw new HttpError(400, "spine: a claim decision must be 'approved' or 'denied'");
+  const cl = claimOn(lot, claimId);
+  // Coverage check FIRST (§3.7): a decision attempted before the check
+  // completes is rejected — the claim cannot be decided yet.
+  if (!cl.coverage) throw new HttpError(409, 'coverage_check_required — the coverage check runs first; a claim cannot be decided before the check completes');
+  if (cl.state !== 'filed') throw new HttpError(409, `spine: this claim is already ${cl.state} — the decision is final`);
+  cl.decision = { decision: o.decision, note: o.note ? String(o.note).slice(0, 1000) : null, by: actorName, at: now() };
+  cl.state = o.decision;
+  saveLot(db, lot);
+  appendEvent(db, { type: 'claim_decided', lotId: lot.id, claimId: cl.id, decision: o.decision, by: actorName }, actor);
+  return cl;
+}
+
+export function dispatchClaim(db: DB, lot: LotRecord, claimId: string, o: { vendorTenantId?: string; priceCents?: number }, actor: string, actorName: string): HomeownerClaim {
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: a dispatch must name the human dispatching it');
+  const cl = claimOn(lot, claimId);
+  if (cl.state !== 'approved') throw new HttpError(409, `spine: only an approved claim can be dispatched — this claim is ${cl.state}`);
+  if (!Number.isSafeInteger(o.priceCents) || (o.priceCents as number) <= 0) throw new HttpError(400, 'spine: a dispatch needs the agreed price (priceCents, whole cents) — the builder’s/trade’s number, never a platform price');
+  const vendor = one(db, "SELECT name FROM tenants WHERE id = ? AND kind IN ('sub','vendor','supplier')", String(o.vendorTenantId ?? ''));
+  if (!vendor) throw new HttpError(400, 'spine: no vendor record for that trade — dispatch goes to a plugged-in trade on file (29-vendors first)');
+  const priceCents = o.priceCents as number;
+  const platformShareCents = Math.round((priceCents * CLAIM_ROYALTY_BPS) / 10_000);
+  cl.dispatch = {
+    vendorTenantId: String(o.vendorTenantId), vendorName: vendor.name ?? null,
+    service: CLAIM_SERVICE_FOR_CATEGORY[cl.category] ?? 'maintenance_general',
+    priceCents, royaltyBps: CLAIM_ROYALTY_BPS, platformShareCents,
+    vendorShareCents: priceCents - platformShareCents, dispatchedBy: actorName, dispatchedAt: now(),
+  };
+  cl.state = 'dispatched';
+  saveLot(db, lot);
+  appendEvent(db, { type: 'claim_dispatched', lotId: lot.id, claimId: cl.id, vendorTenantId: cl.dispatch.vendorTenantId, priceCents, by: actorName }, actor);
+  return cl;
+}
+
+// The homeowner verifies completion — a confirmation-class action, so it
+// goes through the portal-only receipt gate (ruling 3) — and ONLY that
+// verification closes the claim. Nobody closes a claim on the owner's
+// house but the owner (§3.7).
+export function verifyClaim(db: DB, lot: LotRecord, claimId: string, o: { channel?: string; note?: string | null }, actor: string, actorName: string): HomeownerClaim {
+  try { assertReceiptChannel(o.channel ?? 'portal'); }
+  catch (e: any) { throw new HttpError(400, e.message); }
+  if (!actorName?.trim()) throw new HttpError(400, 'spine: verifying a claim must name the homeowner verifying it');
+  const cl = claimOn(lot, claimId);
+  if (cl.state !== 'dispatched') throw new HttpError(409, `spine: a claim cannot close before the homeowner verifies the finished work — this claim is ${cl.state}, not out with a trade`);
+  cl.verification = { verifiedBy: actorName, at: now(), note: o.note ? String(o.note).slice(0, 1000) : null };
+  cl.state = 'closed'; cl.closedAt = now();
+  saveLot(db, lot);
+  appendEvent(db, { type: 'claim_verified', lotId: lot.id, claimId: cl.id, by: actorName }, actor);
+  appendEvent(db, { type: 'claim_closed', lotId: lot.id, claimId: cl.id, by: actorName }, actor);
+  return cl;
+}
+
+export function lotByClaim(db: DB, claimId: string): LotRecord | null {
+  return all(db, 'SELECT * FROM spine_lots ORDER BY created_at').map(hydrate)
+    .find((l) => (l.claims ?? []).some((cl) => cl.id === claimId)) ?? null;
+}
+
+// ---------- The Home Record lifetime view (design §3.8) ----------
+// A read projection of the lot record's accumulated history — land,
+// permit, verified build history, draws/payments, warranty claims and
+// service — in owner language, chronological, built from the spine event
+// chain + the record's own data. No new store: module 19's hash-chained
+// home record stays its own surface; this is the homeowner's window onto
+// what THIS lot record accumulated.
+const HOME_RECORD_TITLES: Record<string, (e: any) => string> = {
+  cap_set: () => 'Your budget was set from your proven money.',
+  land_checked: () => 'Your lot was checked — zoning, flood zone and buildable size.',
+  design_ready: () => 'Your plans and renderings were ready.',
+  permit_issued: () => 'Your permit was issued — Day 0 of the build.',
+  loan_approved: () => 'Your loan was approved.',
+  lot_purchased: () => 'Your lot purchase was confirmed.',
+  anchor_frozen: () => 'Your Anchor Budget froze — it never restates.',
+  evidence_uploaded: () => 'Build evidence was uploaded at your lot.',
+  sub_evidence_submitted: () => 'A trade uploaded evidence at your lot.',
+  verified: (e) => `Verified progress: ${e.stage} reached ${e.pct}%.`,
+  schedule_moved: () => 'Your schedule moved with verified progress.',
+  homeowner_selection_recorded: (e) => `A selection was recorded: ${e.name}.`,
+  homeowner_selection_status_changed: (e) => `A selection moved to ${e.status}.`,
+  homeowner_vpo_proposed: (e) => `A selection change was proposed: ${e.label}.`,
+  homeowner_vpo_receipt: (e) => `You answered a selection change: ${e.state}.`,
+  homeowner_draw_recorded: (e) => `${e.label} was recorded on your home.`,
+  homeowner_draw_state_changed: (e) => `${e.label} moved to ${e.state}.`,
+  sub_payment_recorded: () => 'A payment to a trade was recorded against verified work.',
+  co_recorded: () => 'Your Certificate of Occupancy was recorded.',
+  closing_recorded: () => 'You closed on your home — from here, this record is your ownership history.',
+  claim_filed: (e) => `You filed a warranty claim (${e.category}).`,
+  claim_coverage_checked: (e) => e.covered ? 'Your claim passed its coverage check.' : 'Your claim was checked against its coverage window.',
+  claim_decided: (e) => e.decision === 'approved' ? 'Your claim was approved.' : 'Your claim was decided.',
+  claim_dispatched: () => 'A trade was dispatched for your claim.',
+  claim_verified: () => 'You verified the claim work was complete.',
+  claim_closed: () => 'Your claim was closed.',
+};
+export function homeownerHomeRecordView(db: DB, lot: LotRecord) {
+  const entries = eventsFor(db, lot.id).map((e) => ({
+    at: e.at, kind: e.type,
+    title: HOME_RECORD_TITLES[e.type]?.(e) ?? e.type.replaceAll('_', ' '),
+  }));
+  const base = homeownerHeadlineView(lot);
+  return {
+    lotId: lot.id, projectId: lot.projectId,
+    mode: lot.closing ? 'own' as const : 'build' as const,
+    headlinePct: base.headlinePct, headlineLabel: 'Verified % complete',
+    verifiedHistory: base.stages,
+    entries,
+    draws: (lot.homeownerDraws ?? []).map((d) => ({ label: d.label, state: d.state, amountCents: d.lines.reduce((s, l) => s + l.amountCents, 0) })),
+    payments: (lot.subPayments ?? []).map((p) => ({ amountCents: p.amountCents, sourceDocument: p.sourceDocument, drawLabel: p.drawLabel, recordedAt: p.recordedAt })),
+    claims: (lot.claims ?? []).map(homeownerClaimView),
+    serviceCalendar: homeownerOwnView(lot).serviceCalendar,
+    // The storage ladder (§3.8 / module 15), as data: the record starts on
+    // the free tier. No tier is sold or priced here.
+    storage: { tierLabel: '5 GB free', note: 'Your Home Record starts on the 5 GB free tier of the storage ladder.' },
   };
 }
 

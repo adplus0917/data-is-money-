@@ -283,6 +283,159 @@ export interface CompletionEstimate {
   readonly updatedAt: string;
 }
 
+// ---------- Homeowner selections + homeowner VPOs (design §3.4) ----------
+// A selection lives ON the lot record: name/category, the stage (taskKey) it
+// belongs to, its status (selected → ordered → installed — status changes
+// are builder-side writes, recorded with the named human who made them),
+// and its price effect in cents AS RECORDED by the builder — the platform
+// never invents a price (Gate 2). Selections price into the Selling Budget:
+// the budget of record is the lot's 'selling' ledger generation plus the
+// homeowner VPOs the homeowner has ACCEPTED (§3.4 variance flow).
+export type SelectionStatus = 'selected' | 'ordered' | 'installed';
+export interface HomeownerSelection {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly name: string;
+  readonly category: string;
+  readonly taskKey: string;          // the stage this selection belongs to (stage lock reads verified % by this key)
+  status: SelectionStatus;
+  readonly priceEffectCents: number; // the builder's own recorded number — never platform-supplied
+  readonly recordedBy: string;       // the named human who recorded the selection
+  readonly recordedAt: string;
+  statusBy?: string | null;          // the named human who last changed the status
+  statusAt?: string | null;
+}
+// A selection change after the Anchor freeze is a Variance via a homeowner
+// VPO (27, §3.4): the builder proposes (label, selection ref, signed price
+// effect, and the resulting new Selling Budget total computed from the
+// lot's existing budget data); it sits PENDING until the homeowner confirms
+// in the portal — a receipt-class action (portal-only, ruling 3), named
+// human, final on accept/decline, decline needs a reason. A pending VPO
+// changes NO budget projection; an accepted one does.
+export interface HomeownerVpo {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly selectionId: string;
+  readonly label: string;
+  readonly amountCents: number;     // signed price effect of the change
+  readonly baseSellingBudgetCents: number;  // the Selling Budget projection when proposed
+  readonly newSellingBudgetCents: number;   // base + amountCents — shown BEFORE the homeowner confirms
+  state: VpoState;
+  readonly issuedBy: string;
+  readonly issuedAt: string;
+  receiptBy?: string | null;
+  receiptAt?: string | null;
+  declineReason?: string | null;
+}
+
+// ---------- Homeowner draw transparency (design §3.6) ----------
+// A draw on the lot, recorded by the builder on the ONE lot record. Its
+// lines are checked at record time by the SOV check (ruling 3, chains.ts
+// checkDrawLines) and the verdicts are stored WITH the draw, so the
+// homeowner sees every rejection and its reason on the line itself —
+// a settled-pre-permit line (e.g. the $20K architecture line) can never be
+// drawn twice, and the owner sees that, in plain words. The state chain is
+// the draw desk's: submitted → evidence_check → inspection → lender_review
+// → approved → funded. While Gate 1 stands (lender channel OFF) the
+// homeowner window NEVER claims a lender state happened: lender_review is
+// displayed as builder_review (the §2.7 honesty rule, mirrored).
+export interface HomeownerDrawLine {
+  readonly lineId: string;
+  readonly lineKey: string | null;
+  readonly description: string | null;
+  readonly taskKey: string | null;   // the stage this line pays for — claimed vs verified % reads by this key
+  readonly amountCents: number;
+}
+export interface HomeownerDraw {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly label: string;            // e.g. "Draw #5"
+  state: DrawSliceState;
+  readonly lines: readonly HomeownerDrawLine[];
+  readonly verdicts: readonly DrawLineVerdict[]; // the SOV verdict per line, frozen at record time
+  readonly finalHoldback: boolean;   // this draw carries the final 5% — releasable only with the CO in hand
+  override: { by: string; reasonCategory: string; at: string } | null; // the homeowner sees that it happened + the category, never the lender log (§3.6)
+  readonly recordedBy: string;
+  readonly recordedAt: string;
+  stateBy?: string | null;
+  stateAt?: string | null;
+}
+// The Certificate of Occupancy on the lot record: the single release
+// condition for the final 5% holdback (spine drawCap rule, §3.6).
+export interface CertificateOfOccupancy { readonly ref: string; readonly recordedBy: string; readonly recordedAt: string }
+
+// ---------- After closing — the pivot to own (design §3.7/§3.8) ----------
+// At closing the homeowner's window pivots from "build" to "own" — same
+// sign-in, same lot record. The closing lands ON the lot record with the
+// maintenance program's cadence data mirrored onto it at closing (the
+// 9-system cadence shape of module 41's SERVICE_TEMPLATES, source named on
+// the record) so the service calendar projects from this record alone.
+// The warranty program is the Standard 1-2-10 (1 yr workmanship / 2 yr
+// systems / 10 yr structural) drawn against the closing date, plus the two
+// walks (move-in punch at closing; final walk at closing +12 months −30
+// days) — all computed in the projection, never a second store.
+export interface ServiceCadenceItem {
+  readonly system: string;           // e.g. 'hvac' — one of the 9 preloaded systems
+  readonly systemName: string;       // e.g. 'HVAC system'
+  readonly task: string;             // e.g. 'Replace air filter'
+  readonly everyMonths: number;      // the cadence from module 41's template
+}
+export interface LotClosing {
+  readonly closingDate: string;      // YYYY-MM-DD — every post-closing date derives from this
+  readonly recordedBy: string;       // the named human who recorded the closing
+  readonly recordedAt: string;
+  readonly serviceProgramSource: string; // where the cadence data came from (named, §3.7)
+  readonly serviceCadence: readonly ServiceCadenceItem[]; // mirrored onto the record at closing
+}
+
+// A warranty/service claim on the lot record (§3.7, via 41's flow): the
+// homeowner files → the coverage check runs FIRST (against the 1-2-10
+// windows + the closing date) → the builder decides (a decision attempted
+// before the check completes is rejected) → dispatch records a trade +
+// price → the homeowner verifies completion → the claim closes. The
+// marketplace split (SERVICE_ROYALTY_BPS = 3333 semantics: 1/3 platform /
+// 2/3 vendor) is recorded ON the record at dispatch; the homeowner
+// projection shows only the total price + the vendor's identity, never
+// the split (§3.7/§4). Only the lot's bound homeowner files and verifies.
+export type ClaimCoverageGroup = 'workmanship' | 'systems' | 'structural';
+export type ClaimState = 'filed' | 'approved' | 'denied' | 'dispatched' | 'closed';
+export interface ClaimCoverage {
+  readonly covered: boolean;
+  readonly group: ClaimCoverageGroup;
+  readonly component: string;        // the 1-2-10 tier the claim was checked against
+  readonly windowStartsOn: string;   // the closing date
+  readonly windowEndsOn: string;     // closing + the tier's years
+  readonly checkedBy: string;        // the named human who ran the check
+  readonly checkedAt: string;
+  readonly asOf: string;             // the date the check ran against
+  readonly reason: string | null;    // plain words when not covered
+}
+export interface ClaimDispatch {
+  readonly vendorTenantId: string;   // the dispatched trade (a vendor record, 29)
+  readonly vendorName: string | null;
+  readonly service: string;          // the trade service for the claim's category
+  readonly priceCents: number;       // the FULL price the homeowner pays — the only price the homeowner sees
+  readonly royaltyBps: number;       // SERVICE_ROYALTY_BPS semantics (3333) — record-side only, never in the homeowner projection
+  readonly platformShareCents: number; // record-side only — never in the homeowner projection
+  readonly vendorShareCents: number;   // record-side only — never in the homeowner projection
+  readonly dispatchedBy: string;
+  readonly dispatchedAt: string;
+}
+export interface HomeownerClaim {
+  readonly id: string;
+  readonly lotId: LotId;
+  readonly category: string;
+  readonly description: string;
+  state: ClaimState;
+  readonly filedBy: string;          // the named homeowner who filed it
+  readonly filedAt: string;
+  coverage?: ClaimCoverage | null;
+  decision?: { decision: 'approved' | 'denied'; note: string | null; by: string; at: string } | null;
+  dispatch?: ClaimDispatch | null;
+  verification?: { verifiedBy: string; at: string; note: string | null } | null;
+  closedAt?: string | null;
+}
+
 export interface LotRecord {
   readonly id: LotId;
   readonly tenantId: string;
@@ -316,6 +469,12 @@ export interface LotRecord {
   drawSlices?: SubDrawSlice[];       // the sub's slice of a draw (§2.7) — own amount + state only, Gate 1 honest
   progressClaims?: BuilderProgressClaim[]; // builder-reported % per stage (§3.3) — labeled second, never the headline, never pays
   completionEstimate?: CompletionEstimate | null; // the homeowner's completion date (§3.2) — changes only as recorded events
+  selections?: HomeownerSelection[];     // the homeowner's selections (§3.4) — builder-recorded price effects, status fed by builder-side writes
+  homeownerVpos?: HomeownerVpo[];        // selection-change variances (§3.4) — count toward the Selling Budget only once the homeowner accepts in the portal
+  homeownerDraws?: HomeownerDraw[];      // draws on this lot (§3.6) — lines carry their SOV verdicts; the homeowner reads the full draw, the sub only their slice (§2.7)
+  coInHand?: CertificateOfOccupancy | null; // the CO — the final 5% holdback releases only with this on the record (§3.6)
+  closing?: LotClosing | null;           // the closing (§3.7) — pivots the homeowner window build → own; service cadence mirrored here at closing
+  claims?: HomeownerClaim[];             // warranty/service claims (§3.7) — coverage check first, homeowner verifies, split recorded but never shown to the homeowner
   stall?: StallStatus;
   stage: Stage;
   flags: string[];
@@ -385,4 +544,26 @@ export type ChainEvent =
   // homeowner sees in plain words — it moves no schedule task by itself.
   | { type: 'builder_progress_claimed'; lotId: LotId; taskKey: string; claimedPct: number; by: string }
   | { type: 'completion_estimate_changed'; lotId: LotId; fromDate: string | null; toDate: string; reason: string | null }
+  // Homeowner selections (§3.4): recording + status changes are builder-side
+  // writes; a homeowner VPO is proposed by the builder and confirmed/declined
+  // by the homeowner in the portal only. None of these writes a verified %.
+  | { type: 'homeowner_selection_recorded'; lotId: LotId; selectionId: string; name: string; taskKey: string; priceEffectCents: number; by: string }
+  | { type: 'homeowner_selection_status_changed'; lotId: LotId; selectionId: string; status: SelectionStatus; by: string }
+  | { type: 'homeowner_vpo_proposed'; lotId: LotId; vpoId: string; selectionId: string; label: string; amountCents: number; newSellingBudgetCents: number }
+  | { type: 'homeowner_vpo_receipt'; lotId: LotId; vpoId: string; selectionId: string; state: VpoState; by: string }
+  // Homeowner draw transparency (§3.6): recording a draw, moving its state
+  // and recording the CO write NO verified % — money states are not
+  // verified activity; verification stays with 23 alone.
+  | { type: 'homeowner_draw_recorded'; lotId: LotId; drawId: string; label: string; amountCents: number; allowedCents: number }
+  | { type: 'homeowner_draw_state_changed'; lotId: LotId; drawId: string; label: string; state: DrawSliceState; by: string }
+  | { type: 'co_recorded'; lotId: LotId; ref: string; by: string }
+  // After closing (§3.7/§3.8): the closing, and the claim chain on the lot
+  // record. None of these is verified activity; none writes a verified %.
+  | { type: 'closing_recorded'; lotId: LotId; closingDate: string; by: string }
+  | { type: 'claim_filed'; lotId: LotId; claimId: string; category: string; by: string }
+  | { type: 'claim_coverage_checked'; lotId: LotId; claimId: string; covered: boolean; group: ClaimCoverageGroup; by: string }
+  | { type: 'claim_decided'; lotId: LotId; claimId: string; decision: 'approved' | 'denied'; by: string }
+  | { type: 'claim_dispatched'; lotId: LotId; claimId: string; vendorTenantId: string; priceCents: number; by: string }
+  | { type: 'claim_verified'; lotId: LotId; claimId: string; by: string }
+  | { type: 'claim_closed'; lotId: LotId; claimId: string; by: string }
   | { type: 'stall_flagged'; lotId: LotId; daysSinceVerified: number; state: StallState };

@@ -8,7 +8,7 @@
 
 import { App, BUILDER_ROLES, HttpError, bad, need, requireFields } from '../core/http.ts';
 import { loadProject } from '../core/repo.ts';
-import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, ensureLotForProject, evaluateStall, eventsFor, fileWaiver, getLot, homeownerHeadlineView, homeownerProgressView, issueSubVpo, ledgerFor, lotByAssignment, lotByEvidence, lotByVpo, lotByWaiver, lotsByVendor, postLedger, recordBuilderProgressClaim, recordCompletionEstimate, recordLotPurchased, recordSubBilling, recordSubPayment, requestWaiver, respondAssignment, respondSubVpo, reviewSubEvidence, revokeAssignment, saveLot, setLotPin, setSubContract, setSubDrawSlice, subJobView, submitSubEvidence } from '../spine/store.ts';
+import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, decideClaim, dispatchClaim, ensureLotForProject, evaluateStall, eventsFor, fileClaim, fileWaiver, getLot, homeownerClaimView, homeownerDrawsView, homeownerHeadlineView, homeownerHomeRecordView, homeownerOwnView, homeownerProgressView, homeownerSelectionsView, homeownerVpoDetail, issueSubVpo, ledgerFor, lotByAssignment, lotByClaim, lotByEvidence, lotByHomeownerDraw, lotByHomeownerVpo, lotByVpo, lotByWaiver, lotsByVendor, postLedger, proposeHomeownerVpo, recordBuilderProgressClaim, recordCertificateOfOccupancy, recordClosing, recordCompletionEstimate, recordHomeownerSelection, recordLotPurchased, recordSubBilling, recordSubPayment, requestWaiver, respondAssignment, recordHomeownerDraw, respondHomeownerVpo, respondSubVpo, reviewSubEvidence, revokeAssignment, runClaimCoverageCheck, saveLot, setHomeownerDrawState, setHomeownerSelectionStatus, setLotPin, setSubContract, setSubDrawSlice, subJobView, submitSubEvidence, verifyClaim } from '../spine/store.ts';
 import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyFromSubEvidence, verifyMovePay } from '../spine/chains.ts';
 
 const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
@@ -273,6 +273,167 @@ export function mount(app: App) {
     const lot = ownLotForHomeownerWindow(c, c.params[0]);
     evaluateStall(c.db, lot); saveLot(c.db, lot);
     return homeownerProgressView(lot, eventsFor(c.db, lot.id));
+  });
+
+  // ---------- Homeowner selections + homeowner VPOs (other side §3.4) ----------
+  // The builder records a selection on the lot record (its price effect is
+  // the builder's own recorded number — never a platform price) and moves
+  // its status selected → ordered → installed, each write naming the human.
+  app.post('/spine/lots/:id/selections', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['name', 'category', 'taskKey', 'priceEffectCents', 'recordedBy']);
+    return { selection: recordHomeownerSelection(c.db, lot, { name: String(c.body.name), category: String(c.body.category), taskKey: String(c.body.taskKey), priceEffectCents: c.body.priceEffectCents }, c.auth.accountId, String(c.body.recordedBy)) };
+  });
+  app.post('/spine/lots/:id/selections/:sid/status', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['status', 'changedBy']);
+    return { selection: setHomeownerSelectionStatus(c.db, lot, c.params[1], { status: String(c.body.status) }, c.auth.accountId, String(c.body.changedBy)) };
+  });
+
+  // My Selections (§3.4): the homeowner bound to the lot (and builder/admin
+  // readers, per the homeowner-window rule) reads every selection with its
+  // status and recorded price effect, plus the Selling Budget projection.
+  app.get('/spine/lots/:id/selections', [...BUILDER_ROLES, 'homeowner'], (c) => {
+    const lot = ownLotForHomeownerWindow(c, c.params[0]);
+    return homeownerSelectionsView(c.db, lot);
+  });
+
+  // A selection change after the Anchor freeze is a Variance: the builder
+  // proposes it as a homeowner VPO carrying its price effect and the new
+  // Selling Budget total. A stage verified complete locks its selections —
+  // the store refuses the proposal naming the lock.
+  app.post('/spine/lots/:id/homeowner-vpos', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['selectionId', 'label', 'amountCents']);
+    const vpo = proposeHomeownerVpo(c.db, lot, { selectionId: String(c.body.selectionId), label: String(c.body.label), amountCents: c.body.amountCents }, c.auth.accountId);
+    return { vpo, detail: homeownerVpoDetail(c.db, getLot(c.db, lot.id)!, vpo) };
+  });
+
+  // The homeowner reads a pending VPO BEFORE confirming: its price effect
+  // and the new Selling Budget total are on this view (§3.4). Only the
+  // homeowner bound to the lot, or a builder/admin reader of that lot.
+  const homeownerVpoLot = (c: any) => {
+    const lot = lotByHomeownerVpo(c.db, c.params[0]);
+    if (!lot) throw new HttpError(404, 'Homeowner VPO not found');
+    if (c.auth.isAdmin) return lot;
+    if (c.auth.role === 'homeowner' && lot.accountId === c.auth.accountId) return lot;
+    if (BUILDER_ROLES.includes(c.auth.role) && lot.tenantId === c.auth.tenantId) return lot;
+    throw new HttpError(404, 'Homeowner VPO not found');
+  };
+  app.get('/spine/homeowner-vpos/:id', [...BUILDER_ROLES, 'homeowner'], (c) => {
+    const lot = homeownerVpoLot(c);
+    const v = (lot.homeownerVpos ?? []).find((x) => x.id === c.params[0])!;
+    return { vpo: v, detail: homeownerVpoDetail(c.db, lot, v) };
+  });
+
+  // Homeowner confirmation — a receipt-class action, PORTAL ONLY (ruling
+  // 3), mirroring the sub VPO receipt route's discipline. ONLY the
+  // homeowner account bound to the lot may confirm: a different homeowner
+  // gets 404, a sub gets 404. Accept/decline are final; decline needs a
+  // reason. The response returns the price effect + new Selling Budget.
+  app.post('/spine/homeowner-vpos/:id/receipt', ['homeowner', 'sub', 'vendor', 'supplier', ...BUILDER_ROLES], (c) => {
+    requireFields(c.body, ['action', 'confirmedBy']);
+    const lot = lotByHomeownerVpo(c.db, c.params[0]);
+    if (!lot || c.auth.role !== 'homeowner' || lot.accountId !== c.auth.accountId) throw new HttpError(404, 'Homeowner VPO not found');
+    const vpo = respondHomeownerVpo(c.db, lot, c.params[0], { action: String(c.body.action), channel: c.body.channel, reason: c.body.reason }, c.auth.accountId, String(c.body.confirmedBy));
+    return { vpo, detail: homeownerVpoDetail(c.db, getLot(c.db, lot.id)!, vpo) };
+  });
+
+  // ---------- Homeowner draw transparency (other side §3.6) ----------
+  // The builder records a draw on the lot record; the SOV check runs at
+  // record time (ruling 3) and its verdicts freeze onto the draw, so the
+  // homeowner sees every rejected line with its reason.
+  app.post('/spine/lots/:id/homeowner-draws', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['label', 'lines']);
+    if (!Array.isArray(c.body.lines) || !c.body.lines.length) throw bad('lines must be a non-empty array');
+    const verdicts = checkDrawLines(c.db, lot, c.body.lines);
+    const draw = recordHomeownerDraw(c.db, lot, { label: String(c.body.label), lines: c.body.lines, verdicts, finalHoldback: c.body.finalHoldback === true, overrideReasonCategory: c.body.overrideReasonCategory ?? null }, c.auth.accountId);
+    return { draw, view: homeownerDrawsView(c.db, getLot(c.db, lot.id)!) };
+  });
+  app.post('/spine/homeowner-draws/:id/state', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['state']);
+    const lot = lotByHomeownerDraw(c.db, c.params[0]);
+    if (!lot || (!c.auth.isAdmin && lot.tenantId !== c.auth.tenantId)) throw new HttpError(404, 'Draw not found');
+    return { draw: setHomeownerDrawState(c.db, lot, c.params[0], { state: String(c.body.state) }, c.auth.accountId) };
+  });
+  // The CO: the final 5% holdback's single release condition (§3.6).
+  app.post('/spine/lots/:id/co', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['ref']);
+    return { co: recordCertificateOfOccupancy(c.db, lot, { ref: String(c.body.ref) }, c.auth.accountId) };
+  });
+  // The homeowner's draw window (§3.6): full draws, line detail, money,
+  // Anchor + generations, holdback — bound to the lot's homeowner account.
+  app.get('/spine/lots/:id/homeowner-draws', [...BUILDER_ROLES, 'homeowner'], (c) => {
+    const lot = ownLotForHomeownerWindow(c, c.params[0]);
+    return homeownerDrawsView(c.db, lot);
+  });
+
+  // ---------- After closing: the pivot to own (other side §3.7/§3.8) ----------
+  // The builder records the closing (date) on the lot record; the cadence
+  // of the preloaded maintenance program mirrors onto the record with it.
+  app.post('/spine/lots/:id/closing', BUILDER_ROLES, (c) => {
+    const lot = ownLot(c, c.params[0]);
+    requireFields(c.body, ['closingDate', 'recordedBy']);
+    return { closing: recordClosing(c.db, lot, { closingDate: String(c.body.closingDate) }, c.auth.accountId, String(c.body.recordedBy)) };
+  });
+
+  // The homeowner's ownership window (§3.7): mode build → own at closing,
+  // the service calendar with due dates from the closing date, the 1-2-10
+  // windows + the two walks as dated items, and the claims (split-free).
+  app.get('/spine/lots/:id/home-own', [...BUILDER_ROLES, 'homeowner'], (c) => {
+    const lot = ownLotForHomeownerWindow(c, c.params[0]);
+    return homeownerOwnView(lot, c.url.searchParams.get('from') ?? undefined);
+  });
+
+  // The Home Record lifetime view (§3.8): the lot record's accumulated
+  // history in owner language — a read projection, no new store.
+  app.get('/spine/lots/:id/home-record-view', [...BUILDER_ROLES, 'homeowner'], (c) => {
+    const lot = ownLotForHomeownerWindow(c, c.params[0]);
+    return homeownerHomeRecordView(c.db, lot);
+  });
+
+  // Claims (§3.7): ONLY the homeowner account bound to the lot files and
+  // verifies — a stranger homeowner gets 404, a sub gets no claim window.
+  app.post('/spine/lots/:id/claims', ['homeowner'], (c) => {
+    requireFields(c.body, ['category', 'description', 'filedBy']);
+    const lot = ownLotForHomeownerWindow(c, c.params[0]);
+    if (lot.accountId !== c.auth.accountId) throw new HttpError(404, 'Lot record not found');
+    return { claim: homeownerClaimView(fileClaim(c.db, lot, { category: String(c.body.category), description: String(c.body.description) }, c.auth.accountId, String(c.body.filedBy))) };
+  });
+  const builderClaimLot = (c: any) => {
+    const lot = lotByClaim(c.db, c.params[0]);
+    if (!lot || (!c.auth.isAdmin && lot.tenantId !== c.auth.tenantId)) throw new HttpError(404, 'Claim not found');
+    return lot;
+  };
+  // The coverage check runs FIRST — a decision before it is rejected in
+  // the store (coverage_check_required).
+  app.post('/spine/claims/:id/coverage-check', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['checkedBy']);
+    const cl = runClaimCoverageCheck(c.db, builderClaimLot(c), c.params[0], { asOf: c.body.asOf }, c.auth.accountId, String(c.body.checkedBy));
+    return { claim: cl };
+  });
+  app.post('/spine/claims/:id/decision', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['decision', 'decidedBy']);
+    const cl = decideClaim(c.db, builderClaimLot(c), c.params[0], { decision: String(c.body.decision), note: c.body.note ?? null }, c.auth.accountId, String(c.body.decidedBy));
+    return { claim: cl };
+  });
+  // Dispatch records the trade + the price; the 1/3–2/3 split lands on the
+  // record here — the homeowner projection never carries it.
+  app.post('/spine/claims/:id/dispatch', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['vendorTenantId', 'priceCents', 'dispatchedBy']);
+    const cl = dispatchClaim(c.db, builderClaimLot(c), c.params[0], { vendorTenantId: String(c.body.vendorTenantId), priceCents: c.body.priceCents }, c.auth.accountId, String(c.body.dispatchedBy));
+    return { claim: cl };
+  });
+  // Homeowner verification — confirmation-class, portal only (ruling 3),
+  // bound homeowner only — is the only act that closes a claim.
+  app.post('/spine/claims/:id/verify', ['homeowner', 'sub', 'vendor', 'supplier', ...BUILDER_ROLES], (c) => {
+    requireFields(c.body, ['verifiedBy']);
+    const lot = lotByClaim(c.db, c.params[0]);
+    if (!lot || c.auth.role !== 'homeowner' || lot.accountId !== c.auth.accountId) throw new HttpError(404, 'Claim not found');
+    const cl = verifyClaim(c.db, lot, c.params[0], { channel: c.body.channel, note: c.body.note ?? null }, c.auth.accountId, String(c.body.verifiedBy));
+    return { claim: homeownerClaimView(cl) };
   });
 
   // Reference-set lock (also fired automatically by module 09 at issuance;
