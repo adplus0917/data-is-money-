@@ -377,7 +377,7 @@ export function mount(app: App) {
       holdbackCents: a.record.takeoff.totalCents, holdbackCapPct: product.holdbackCapPct, permittedSqFt: a.record.land?.permittedSqFt ?? null, inspectionMode: product.inspectionMode,
       drawnByLine: Object.fromEntries(lines.map((l: any) => [l.lineId, 0])), verifiedPct: Object.fromEntries(lines.map((l: any) => [l.lineId, 0])), prepaidByLine: {} as Record<string, number>,
       commitmentCents: c.body.commitmentCents, approvedLoanCents: a.approvedLoanCents, annualRateBps: c.body.annualRateBps, maturityDate: c.body.maturityDate, payments: [], extensions: [], payoffRequests: [], lastFundedAt: null, closedAt: now(),
-      drawFeeCents: product.drawFeeCents ?? null, quickDraw: !!product.quickDrawAllowed, lenderName: one(c.db, 'SELECT name FROM tenants WHERE id = ?', r.lender_tenant_id).name };
+      drawFeeCents: product.drawFeeCents ?? null, inspectionFeeCents: product.inspectionFeeCents ?? null, quickDraw: !!product.quickDrawAllowed, lenderName: one(c.db, 'SELECT name FROM tenants WHERE id = ?', r.lender_tenant_id).name };
     // Snapshot what was already paid up front (the lot's settled-pre-permit record, ruling 3)
     // onto the loan, so the database's prepaid_never_drawn trigger guards those lines from
     // day one. Draws re-read the lot record, so settlements recorded later count too.
@@ -634,7 +634,7 @@ export function mount(app: App) {
     const fund = fundable(d, prepaidByLineFor(db, r.project_id, d));
     return { loanId: r.id, state: r.state, projectId: r.project_id, project: p?.n ?? null, lender: d.lenderName ?? null, holdbackCents: d.holdbackCents, fundableCents: fund, drawnCents: drawn, remainingCents: fund - drawn,
       drawnPct: d.holdbackCents ? Math.round(drawn / d.holdbackCents * 1000) / 10 : 0, verifiedProgressPct: verified, annualRateBps: d.annualRateBps, maturityDate: d.maturityDate, daysToMaturity: toMat,
-      maturityAlert: [30, 60, 90].find((t) => toMat <= t) ?? null, drawFeeCents: d.drawFeeCents ?? null, quickDraw: !!d.quickDraw,
+      maturityAlert: [30, 60, 90].find((t) => toMat <= t) ?? null, drawFeeCents: d.drawFeeCents ?? null, inspectionFeeCents: d.inspectionFeeCents ?? null, quickDraw: !!d.quickDraw,
       lines: Object.entries(d.budget as Record<string, number>).map(([k, b]) => ({ lineId: k, description: d.lineInfo[k]?.description ?? k, budgetCents: b, drawnCents: d.drawnByLine[k], verifiedPct: d.verifiedPct[k] })),
       draws, payments: d.payments, extensions: d.extensions, payoffRequests: d.payoffRequests ?? [] };
   };
@@ -691,8 +691,21 @@ export function mount(app: App) {
     const drawn = drawnTotal(l);
     const interest = Math.round((drawn * l.data.annualRateBps / 10_000) * days / 365);
     const toMaturity = Math.round((Date.parse(l.data.maturityDate) - Date.parse(asOf)) / 86_400_000);
+    // Defect #25 (Tyler Kruse, Dec 11): the product lists an inspection fee, but the payoff
+    // sample never said whether it was paid, waived or excluded. State it, never guess it:
+    // the loan record carries the lender's per-inspection fee (copied from the product at
+    // closing), and this platform never collects that fee — not at a draw (only the draw fee
+    // comes off a disbursement) and not in this payoff total. So the disposition is EXCLUDED:
+    // $0 of it is inside totalCents, named here so nobody has to infer it from silence.
+    const inspectionFeeCents = Number.isSafeInteger(l.data.inspectionFeeCents) ? l.data.inspectionFeeCents : null;
+    const completedInspections = one(db, "SELECT COUNT(*) AS n FROM lend_inspections WHERE loan_id = ? AND status = 'COMPLETED'", l.id)?.n ?? 0;
+    const inspectionFee = inspectionFeeCents === null
+      ? { feeCentsPerInspection: null, completedInspections, disposition: 'not_recorded_on_loan', includedInPayoffCents: 0,
+          explanation: 'No inspection fee is recorded on this loan, so none is included in this payoff total. The lender issues the binding payoff statement.' }
+      : { feeCentsPerInspection: inspectionFeeCents, completedInspections, disposition: 'excluded_from_payoff_total', includedInPayoffCents: 0,
+          explanation: `The lender's inspection fee of ${inspectionFeeCents} cents per inspection is EXCLUDED from this payoff total: $0 of it is included, it was not collected through this platform at any draw, and it is not waived by this statement — if the lender charges it, that happens on the lender's own statement, outside this total.` };
     return { loanId: l.id, asOf, drawnCents: drawn, remainingHoldbackCents: fundable(l.data, prepaidByLineFor(db, l.project_id, l.data)) - drawn, accruedInterestCents: interest, daysAccrued: days,
-      payoff: { principalDrawnCents: drawn, accruedInterestCents: interest, feesCents, totalCents: drawn + interest + feesCents, note: 'The lender issues the binding payoff figure; this is the model of it' },
+      payoff: { principalDrawnCents: drawn, accruedInterestCents: interest, feesCents, totalCents: drawn + interest + feesCents, inspectionFee, note: 'The lender issues the binding payoff figure; this is the model of it' },
       daysToMaturity: toMaturity, maturityAlert: [30, 60, 90].find((t) => toMaturity <= t) ?? null };
   };
   app.get('/lend/loans/:id/servicing', [...BUILDER_ROLES, 'lender'], (c) => {

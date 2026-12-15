@@ -208,6 +208,12 @@ test('Smart Lend: gated off; lender ladder; record-fed intake; draws on verified
       assert.equal(s.drawnCents, holdback);
       assert.equal(s.accruedInterestCents, Math.round((holdback * 1200 / 10_000) * 30 / 365), 'interest on drawn funds only, at the lender’s rate');
       assert.equal(s.maturityAlert, 60);
+      // Defect #25: the payoff must explain the product's $175 inspection fee, not omit it.
+      assert.equal(s.payoff.inspectionFee.feeCentsPerInspection, 17500, 'the loan must carry the product inspection fee recorded at closing');
+      assert.equal(s.payoff.inspectionFee.disposition, 'excluded_from_payoff_total');
+      assert.equal(s.payoff.inspectionFee.includedInPayoffCents, 0, 'no inspection fee is invented into the payoff total');
+      assert.equal(s.payoff.totalCents, s.payoff.principalDrawnCents + s.payoff.accruedInterestCents + s.payoff.feesCents, 'payoff total unchanged by the explanation');
+      assert.match(s.payoff.inspectionFee.explanation, /EXCLUDED/);
       const cert = await upload(O, 'ins.pdf', 'BUILDERS RISK');
       ok(await call(O, 'POST', `/lend/loans/${loanId}/vault`, { name: 'Builders risk', docType: 'insurance_cert', sha256: cert.sha256, expiresOn: '2027-11-30' }));
       ok(await call(O, 'POST', `/lend/loans/${loanId}/vault`, { name: 'Builders risk', docType: 'insurance_cert', sha256: (await upload(O, 'ins2.pdf', 'BUILDERS RISK v2')).sha256, expiresOn: '2028-11-30' }));
