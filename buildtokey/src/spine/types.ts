@@ -124,6 +124,22 @@ export interface SubAssignment {
 // route in module 42). Sub evidence is checked against this pin (§2.4).
 export interface LotPin { readonly lat: number; readonly lon: number }
 
+// The resettable test workspace (Defect #26 — Tyler Kruse, Dec 11 2026: QA had
+// no approved job to test against). ONE synthetic lot per builder tenant,
+// flagged with this mark, seeded with an approved job (Anchor frozen, sub
+// assignment accepted, PO on file). The mark carries the seeded snapshot:
+// reset restores exactly that snapshot, so QA can break the job and put it
+// back. A lot without this mark is a real job — reset refuses it, always.
+export interface TestWorkspaceMark {
+  readonly synthetic: true;
+  readonly version: number;
+  readonly label: string;              // shown wherever the job appears: synthetic, not real
+  seededAt: string;
+  resetCount: number;
+  lastResetAt: string | null;
+  snapshot: Record<string, unknown>;   // the seeded lot fields (identity fields excluded)
+}
+
 // One piece of evidence a sub submitted from their window (§2.4). It lives ON
 // the lot record; it is stored even when it cannot count (no pin), and it
 // NEVER writes a verified % — verification stays with 23 via verifyStage /
@@ -475,6 +491,7 @@ export interface LotRecord {
   coInHand?: CertificateOfOccupancy | null; // the CO — the final 5% holdback releases only with this on the record (§3.6)
   closing?: LotClosing | null;           // the closing (§3.7) — pivots the homeowner window build → own; service cadence mirrored here at closing
   claims?: HomeownerClaim[];             // warranty/service claims (§3.7) — coverage check first, homeowner verifies, split recorded but never shown to the homeowner
+  testWorkspace?: TestWorkspaceMark | null; // Defect #26: present ONLY on the synthetic QA lot — reset refuses any lot without this mark
   stall?: StallStatus;
   stage: Stage;
   flags: string[];
@@ -566,4 +583,8 @@ export type ChainEvent =
   | { type: 'claim_dispatched'; lotId: LotId; claimId: string; vendorTenantId: string; priceCents: number; by: string }
   | { type: 'claim_verified'; lotId: LotId; claimId: string; by: string }
   | { type: 'claim_closed'; lotId: LotId; claimId: string; by: string }
+  // Test workspace (Defect #26, Tyler Kruse): seeding/resetting the synthetic
+  // QA job. Neither event is verified activity; neither writes a verified %.
+  | { type: 'test_workspace_seeded'; lotId: LotId; by: string }
+  | { type: 'test_workspace_reset'; lotId: LotId; resetCount: number; by: string }
   | { type: 'stall_flagged'; lotId: LotId; daysSinceVerified: number; state: StallState };

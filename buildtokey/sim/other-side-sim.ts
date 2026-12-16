@@ -17,6 +17,9 @@ import { seedDemo } from '../src/demo.ts';
 import { run } from '../src/core/db.ts';
 import { createAccount } from '../src/modules/08-accounts.ts';
 import { getLot, lockReferenceSet, saveLot } from '../src/spine/store.ts';
+import { testWorkspaceFingerprint } from '../src/spine/test-workspace.ts';
+
+process.env.BTK_TEST_WORKSPACE = '1'; // the workspace facility is opt-in only (Defect #26)
 
 const ADMIN = 'sim-admin-key-0123456789';
 const V = '2026-11-29';
@@ -358,6 +361,25 @@ try {
     const record = ok(await call(ho.apiKey, 'GET', `/spine/lots/${lotId}/home-record-view`), 'home-record');
     assert(record.entries.some((e: any) => e.title.includes('You closed on your home')), 'the lifetime record does not carry the whole walk');
     return `one lot record, ${spine.events.length} events, the 17-milestone fence chain in order (assign → accept → pin → evidence → QC match → bridge verified 100% → waiver → payment → selections VPO → draws → CO → closing → claim closed by the homeowner); exactly one verified event on the chain (module 23 only); sub, homeowner and spine windows agree at the end`;
+  });
+  await stage('test_workspace_seed_walk_reset', async () => {
+    // Defect #26, part 1: the resettable test workspace. Seed the synthetic
+    // approved job, walk it (pinned evidence → QC → bridge verified 100),
+    // then reset and prove the seeded state returns EXACTLY (fingerprint).
+    const seeded = ok(await call(O, 'POST', '/spine/test-workspace/seed', { vendorTenantId: 'framing-co', vendorAccountId: framer.id, vendorName: 'Frank Framer' }), 'ws seed');
+    assert(seeded.created === true && seeded.lot.testWorkspace.synthetic === true, 'workspace did not seed as synthetic');
+    assert(seeded.lot.anchorAmountCents === 85_000_000 && seeded.lot.anchorFrozenAt, 'workspace anchor not frozen with the approved amount');
+    const wsAsg = seeded.lot.assignments[0];
+    assert(wsAsg.receiptState === 'accepted' && seeded.lot.contracts[0].poNumber === 'PO-TEST-1001', 'workspace job is not the approved, staffed job');
+    const ev = ok(await call(framer.apiKey, 'POST', `/spine/assignments/${wsAsg.id}/evidence`, { ref: 'sha:ws-walk-1', submittedBy: 'Frank Framer', kind: '360_capture', gps: { lat: 27.9506, lon: -82.4572 } }), 'ws evidence').evidence;
+    ok(await call(O, 'POST', `/spine/evidence/${ev.id}/qc-start`, { reviewedBy: 'Inspector Irene' }), 'ws qc start');
+    ok(await call(O, 'POST', `/spine/evidence/${ev.id}/qc-review`, { verdict: 'matched', reviewedBy: 'Inspector Irene' }), 'ws qc review');
+    const v = ok(await call(O, 'POST', `/spine/lots/${seeded.lot.id}/verify-from-sub-evidence`, { taskKey: 'structure' }), 'ws verify');
+    assert(v.verified.pct === 100, 'workspace walk did not verify');
+    const reset = ok(await call(O, 'POST', '/spine/test-workspace/reset'), 'ws reset');
+    assert(reset.fingerprint === seeded.fingerprint, 'reset did not reproduce the seeded state exactly');
+    assert(testWorkspaceFingerprint(getLot(a.db, seeded.lot.id)!) === seeded.fingerprint, 'stored lot disagrees with the seeded fingerprint after reset');
+    return 'synthetic approved job seeded (anchor $850K frozen, PO-TEST-1001 $18,400, assignment accepted) → walked to verified 100% → reset reproduced the seeded fingerprint exactly';
   });
   await stage('decline_returns_to_builder', async () => {
     const a2 = ok(await call(O, 'POST', `/projects/${pid}/spine/assignments`, { taskKey: 'plumbing', vendorTenantId: 'plumb-co' }), 'assign2').assignment;

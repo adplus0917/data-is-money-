@@ -10,6 +10,7 @@ import { App, BUILDER_ROLES, HttpError, bad, need, requireFields } from '../core
 import { loadProject } from '../core/repo.ts';
 import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, decideClaim, dispatchClaim, ensureLotForProject, evaluateStall, eventsFor, fileClaim, fileWaiver, getLot, homeownerClaimView, homeownerDrawsView, homeownerHeadlineView, homeownerHomeRecordView, homeownerOwnView, homeownerProgressView, homeownerSelectionsView, homeownerVpoDetail, issueSubVpo, ledgerFor, lotByAssignment, lotByClaim, lotByEvidence, lotByHomeownerDraw, lotByHomeownerVpo, lotByVpo, lotByWaiver, lotsByVendor, postLedger, proposeHomeownerVpo, recordBuilderProgressClaim, recordCertificateOfOccupancy, recordClosing, recordCompletionEstimate, recordHomeownerSelection, recordLotPurchased, recordSubBilling, recordSubPayment, requestWaiver, respondAssignment, recordHomeownerDraw, respondHomeownerVpo, respondSubVpo, reviewSubEvidence, revokeAssignment, runClaimCoverageCheck, saveLot, setHomeownerDrawState, setHomeownerSelectionStatus, setLotPin, setSubContract, setSubDrawSlice, subJobView, submitSubEvidence, verifyClaim } from '../spine/store.ts';
 import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyFromSubEvidence, verifyMovePay } from '../spine/chains.ts';
+import { findTestWorkspaceLot, resetTestWorkspace, seedTestWorkspace, testWorkspaceFingerprint } from '../spine/test-workspace.ts';
 
 const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
 
@@ -127,6 +128,31 @@ export function mount(app: App) {
   // projection only. No assignment on a lot = that lot does not exist here.
   app.get('/spine/my-jobs', ['sub', 'vendor', 'supplier'], (c) => {
     return { jobs: lotsByVendor(c.db, c.auth.tenantId).flatMap((l) => subJobView(l, c.auth.tenantId)) };
+  });
+
+  // ---------- Test workspace (Defect #26, part 1) ----------
+  // One synthetic, resettable QA job per builder tenant, on the spine. The
+  // facility is OFF unless BTK_TEST_WORKSPACE=1, and reset can only ever
+  // touch the synthetic lot (see spine/test-workspace.ts). Builder-side only.
+  app.post('/spine/test-workspace/seed', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['vendorTenantId', 'vendorName']);
+    const r = seedTestWorkspace(c.db, {
+      tenantId: c.auth.tenantId, homeownerAccountId: c.body.homeownerAccountId ?? null,
+      vendorTenantId: String(c.body.vendorTenantId), vendorAccountId: c.body.vendorAccountId ?? null,
+      vendorName: String(c.body.vendorName), actor: c.auth.accountId,
+    });
+    return { lot: r.lot, created: r.created, fingerprint: r.fingerprint };
+  });
+  app.get('/spine/test-workspace', BUILDER_ROLES, (c) => {
+    const lot = findTestWorkspaceLot(c.db, c.auth.tenantId);
+    if (!lot) throw new HttpError(404, 'test_workspace_not_seeded');
+    return { lot, fingerprint: testWorkspaceFingerprint(lot) };
+  });
+  app.post('/spine/test-workspace/reset', BUILDER_ROLES, (c) => {
+    const lot = findTestWorkspaceLot(c.db, c.auth.tenantId);
+    if (!lot) throw new HttpError(404, 'test_workspace_not_seeded');
+    const r = resetTestWorkspace(c.db, lot.id, c.auth.accountId);
+    return { lot: r.lot, fingerprint: r.fingerprint };
   });
 
   // The lot's GPS pin (Smart Land, module 01, writes it through the builder
