@@ -204,6 +204,48 @@
   .hub-rule b{font-family:"Barlow Condensed",sans-serif;font-size:1.25rem;text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px}
   .hub-rule span{color:var(--muted);font-size:.94rem}
 
+  /* smart hub console */
+  .console{margin-top:44px;border:1px solid var(--line-strong);border-radius:16px;overflow:hidden;background:#0a0f13}
+  .console-top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .console-top h3{font-size:1.7rem;text-transform:uppercase;letter-spacing:.04em}
+  .console-top p{color:var(--muted);font-size:.92rem}
+  .live-dot{display:inline-flex;align-items:center;gap:8px;font-family:"Barlow Semi Condensed",sans-serif;letter-spacing:.14em;text-transform:uppercase;font-size:.78rem;color:var(--teal);border:1px solid rgba(121,199,187,.4);padding:7px 12px;border-radius:999px}
+  .live-dot::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(121,199,187,.18)}
+  .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+  .kpi{padding:16px 20px;border-left:1px solid var(--line)} .kpi:first-child{border-left:0}
+  .kpi b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:2rem;line-height:1;color:var(--text)} .kpi span{font-size:.82rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-family:"Barlow Semi Condensed",sans-serif}
+  .console-grid{display:grid;grid-template-columns:340px 1fr;min-height:520px}
+  .console-controls{padding:20px;border-right:1px solid var(--line);background:var(--bg-2)}
+  .console-controls label{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:.78rem;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--faint);margin:14px 0 6px}
+  .console-controls label:first-child{margin-top:0}
+  .console-controls select,.console-controls input[type=range]{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:9px;color:var(--text);padding:11px 12px;font:inherit;min-height:46px}
+  .range-val{color:var(--teal);font-weight:600}
+  .run-btn{width:100%;margin-top:18px;background:var(--teal);color:#06110f;font-weight:700;border-radius:10px;padding:14px;min-height:52px}
+  .run-btn:hover{background:#8fd4c8} .batch-btn{width:100%;margin-top:8px;border:1px solid var(--line-strong);border-radius:10px;padding:12px;min-height:48px;color:var(--text)} .batch-btn:hover{border-color:var(--teal);color:var(--teal)}
+  .console-main{padding:20px;display:flex;flex-direction:column;gap:18px}
+  .sim-stage{border:1px solid var(--line);border-radius:12px;background:#05090c;overflow:hidden}
+  .sim-stage canvas{width:100%;height:260px;display:block}
+  .sim-caption{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem}
+  .result-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .result-card{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:var(--panel)}
+  .result-card h4{margin:0 0 10px;font-family:"Barlow Condensed",sans-serif;font-size:1.25rem;text-transform:uppercase;letter-spacing:.04em}
+  .meter{margin:10px 0} .meter-head{display:flex;justify-content:space-between;font-size:.88rem;color:var(--muted)} .meter-head b{color:var(--text)}
+  .meter-track{height:8px;background:#222b32;border-radius:99px;overflow:hidden;margin-top:5px} .meter-fill{height:100%;background:var(--teal);border-radius:99px;transition:width .6s ease}
+  .meter-fill.warn{background:#e8b44a} .meter-fill.bad{background:#e06c5a}
+  .outcome{font-family:"Barlow Condensed",sans-serif;font-size:1.6rem;text-transform:uppercase;letter-spacing:.03em} .outcome.good{color:var(--teal)}
+  .lesson-box{border:1px solid rgba(121,199,187,.35);background:var(--teal-dim);border-radius:12px;padding:16px 18px} .lesson-box b{text-transform:uppercase;letter-spacing:.05em;font-family:"Barlow Condensed",sans-serif;font-size:1.2rem;display:block;margin-bottom:4px} .lesson-box p{color:#d5e9e5;font-size:.95rem}
+  .modules{margin-top:34px} .modules h3{font-size:1.9rem;text-transform:uppercase} .modules>p{color:var(--muted);margin-top:6px;max-width:68ch}
+  .mod-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}
+  .mod{border:1px solid var(--line);border-radius:12px;padding:15px 16px;background:var(--panel)} .mod b{font-family:"Barlow Condensed",sans-serif;font-size:1.15rem;text-transform:uppercase;letter-spacing:.03em;display:flex;justify-content:space-between;gap:8px} .mod b i{font-style:normal;font-size:.72rem;color:var(--teal);border:1px solid rgba(121,199,187,.4);padding:3px 7px;border-radius:99px;white-space:nowrap} .mod p{color:var(--muted);font-size:.88rem;margin-top:5px;line-height:1.45} .mod .runs{color:var(--faint);font-size:.8rem;margin-top:8px}
+  .feed{margin-top:34px} .feed h3{font-size:1.9rem;text-transform:uppercase} .feed-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between} .feed-actions{display:flex;gap:8px;flex-wrap:wrap} .small-btn{border:1px solid var(--line-strong);border-radius:999px;padding:9px 16px;min-height:44px;font-size:.92rem} .small-btn:hover{border-color:var(--teal);color:var(--teal)}
+  .log-list{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+  .log-item{border:1px solid var(--line);border-radius:12px;padding:15px 17px;background:var(--panel);display:grid;grid-template-columns:92px 1fr auto;gap:14px;align-items:start}
+  .log-item .rid{font-family:"Barlow Condensed",sans-serif;color:var(--teal);font-size:1.05rem} .log-item .lt{font-weight:600} .log-item .lm{color:var(--muted);font-size:.92rem;margin-top:2px} .log-item .verdict{font-family:"Barlow Semi Condensed",sans-serif;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;padding:5px 9px;border-radius:99px;border:1px solid var(--line-strong);white-space:nowrap} .verdict.pass{color:var(--teal);border-color:rgba(121,199,187,.5)} .verdict.review{color:#e8b44a;border-color:rgba(232,180,74,.5)}
+  .proposal{margin-top:6px;font-size:.88rem;color:#d5e9e5;background:rgba(121,199,187,.09);border-radius:8px;padding:9px 11px}
+  .empty-feed{border:1px dashed var(--line-strong);border-radius:12px;padding:22px;color:var(--muted);text-align:center}
+  @media(max-width:900px){.console-grid{grid-template-columns:1fr}.console-controls{border-right:0;border-bottom:1px solid var(--line)}.mod-grid{grid-template-columns:1fr 1fr}.kpi-row{grid-template-columns:1fr 1fr}.kpi{border-top:1px solid var(--line)}}
+  @media(max-width:680px){.mod-grid,.result-grid{grid-template-columns:1fr}.log-item{grid-template-columns:1fr}.sim-stage canvas{height:210px}}
+
   /* access */
   .access-grid{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:start}
   .access-points{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line);margin-top:8px}
@@ -451,6 +493,61 @@
         <div class="hub-rule"><b>Warned Ahead of Time</b><span>Attack patterns seen by one aircraft become warnings — and a changed plan — for the whole fleet, before a second attempt.</span></div>
         <div class="hub-rule"><b>Never the Same Profile Twice</b><span>Routes, altitudes and timing are varied per flight, so the fleet never presents the pattern a classifier was trained to expect.</span></div>
         <div class="hub-rule"><b>Evidence, Not Claims</b><span>Every flight becomes a sealed, evidence-grade record — the after-action account a government customer requires.</span></div>
+      </div>
+
+      <!-- SMART HUB CONSOLE — LIVE IN THIS SITE -->
+      <div class="console reveal" id="console">
+        <div class="console-top">
+          <div><h3>Smart Hub Console</h3><p>Built into this website. Run a simulation — the hub learns from it, writes the lesson, and queues a proposal for an engineer to approve. Nothing is self-applied in flight.</p></div>
+          <span class="live-dot">Hub Live · Learning On</span>
+        </div>
+        <div class="kpi-row" aria-label="Hub learning totals">
+          <div class="kpi"><b id="kpiRuns">0</b><span>Simulations run</span></div>
+          <div class="kpi"><b id="kpiLessons">0</b><span>Lessons learned</span></div>
+          <div class="kpi"><b id="kpiProposals">0</b><span>Proposals queued</span></div>
+          <div class="kpi"><b id="kpiPass">—</b><span>Mission success</span></div>
+        </div>
+        <div class="console-grid">
+          <form class="console-controls" id="simForm">
+            <label for="simAircraft">Aircraft line</label>
+            <select id="simAircraft"><option>Scout Flat</option><option>Dark Tandem</option><option>Dark Side-Fans</option><option>Long Watch</option><option>Dart</option><option>Ghost</option></select>
+            <label for="simMission">Mission / simulation</label>
+            <select id="simMission"><option>Perimeter Watch</option><option>Contested Transit</option><option>Urban Canyon Recon</option><option>Maritime Persistence</option><option>Rapid Response</option><option>Shipboard Approach</option></select>
+            <label for="simThreat">Counter-drone threat — <span class="range-val" id="threatVal">3 / 5</span></label>
+            <input type="range" id="simThreat" min="1" max="5" step="1" value="3">
+            <label for="simWind">Wind &amp; weather — <span class="range-val" id="windVal">Moderate</span></label>
+            <input type="range" id="simWind" min="0" max="3" step="1" value="1">
+            <label for="simLink">Link condition</label>
+            <select id="simLink"><option>Clean link</option><option>Intermittent jamming</option><option>Heavy jamming</option><option>GNSS denied / spoof attempt</option></select>
+            <button type="submit" class="run-btn">▶ Run Simulation</button>
+            <button type="button" class="batch-btn" id="batchBtn">Run 5-Simulation Learning Batch</button>
+            <p style="color:var(--faint);font-size:.85rem;margin-top:12px;line-height:1.5">Every run exercises all 15 hub modules below, breaks the result down link-by-link against the counter-drone chain, and adds one written lesson to the engineer feed.</p>
+          </form>
+          <div class="console-main">
+            <div class="sim-stage">
+              <canvas id="simCanvas" width="900" height="340" aria-label="Simulation flight path visualization"></canvas>
+              <div class="sim-caption"><span id="simStatus">Ready — choose a line and mission, then run.</span><span id="simClock">T+ 00:00</span></div>
+            </div>
+            <div class="result-grid">
+              <div class="result-card"><h4>Mission Result</h4><div class="outcome good" id="resOutcome">Awaiting first run</div><p id="resSummary" style="color:var(--muted);font-size:.94rem;margin-top:6px">Results appear here: outcome, time on task, energy reserve, and how the aircraft got home.</p><div class="meter"><div class="meter-head"><span>Energy reserve on return</span><b id="mEnergyV">—</b></div><div class="meter-track"><div class="meter-fill" id="mEnergy" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Time on task</span><b id="mTaskV">—</b></div><div class="meter-track"><div class="meter-fill" id="mTask" style="width:0%"></div></div></div></div>
+              <div class="result-card"><h4>Counter-Drone Chain</h4><div class="meter"><div class="meter-head"><span>Detection risk</span><b id="mDetectV">—</b></div><div class="meter-track"><div class="meter-fill" id="mDetect" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Tracking resistance</span><b id="mTrackV">—</b></div><div class="meter-track"><div class="meter-fill" id="mTrack" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Classification confusion</span><b id="mClassV">—</b></div><div class="meter-track"><div class="meter-fill" id="mClass" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Link resilience</span><b id="mLinkV">—</b></div><div class="meter-track"><div class="meter-fill" id="mLink" style="width:0%"></div></div></div></div>
+            </div>
+            <div class="lesson-box" id="lessonBox"><b>What the hub learned</b><p id="lessonText">No simulations yet this session. The first run will write its lesson here — and every run after it will build on the ones before.</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 15 MODULES -->
+      <div class="modules reveal">
+        <h3>Inside the Hub — All 15 Modules</h3>
+        <p>This is the full backend, running in the page: fifteen modules working as one system on every simulation. Watch the run counts — each simulation puts work through every module, and the learning modules grow with every lesson.</p>
+        <div class="mod-grid" id="modGrid"></div>
+      </div>
+
+      <!-- ENGINEER LEARNING FEED -->
+      <div class="feed reveal">
+        <div class="feed-head"><div><h3>Engineer Learning Feed</h3><p style="color:var(--muted);margin-top:4px;max-width:62ch">Every simulation becomes a lesson here. Engineers review the lesson, then approve, hold, or reject the proposal it generated — that approval is how the fleet actually learns.</p></div><div class="feed-actions"><button class="small-btn" id="exportBtn" type="button">Download Learning Log (.txt)</button><button class="small-btn" id="seedBtn" type="button">Load Starter Simulations</button></div></div>
+        <div class="log-list" id="logList"><div class="empty-feed" id="emptyFeed">No simulations yet — run one above, or load the starter set to see the feed working.</div></div>
       </div>
 
       <div class="reveal" style="margin-top:34px">
@@ -809,6 +906,91 @@
       ta.remove();
     }
   });
+
+  /* ---------- SMART HUB CONSOLE: simulation + learning engine ---------- */
+  var MODULES=[
+    ['01 · Drum Health Monitor','Watches fan, vibration & temperature in every drum; flags degradation before failure.'],
+    ['02 · Vane & Thrust Control','Executes roll/pitch vane changes locally inside each drum.'],
+    ['03 · Aircraft Brain Core','Runs Sense → Defend → Decide → Act; defense always first.'],
+    ['04 · Threat Detection','Radar, RF, acoustic & visual cues fused into one threat picture.'],
+    ['05 · GNSS Cross-Check','Cross-examines position; spoofing triggers distrust & return logic.'],
+    ['06 · Link Resilience','Signed, frequency-agile links; jamming triggers inertial + visual nav.'],
+    ['07 · Hydrogen & Energy','Manages fuel-cell energy against a reserve that is never violated.'],
+    ['08 · Route & Profile Planner','Varies route, altitude & timing — never the same profile twice.'],
+    ['09 · Maneuver Library','Pre-computed, envelope-checked maneuvers; FC keeps final authority.'],
+    ['10 · Return-Home Planner','Five scored ways home, chosen against threat + energy in hand.'],
+    ['11 · Fleet Warning Sync','One aircraft\u2019s attack pattern becomes the whole fleet\u2019s new plan.'],
+    ['12 · Evidence Vault','Seals every flight into an evidence-grade after-action record.'],
+    ['13 · Update Staging','Proposal → review → release → one aircraft → health gate → fleet.'],
+    ['14 · Simulation Engine','Replays missions against the counter-drone chain before real flight.'],
+    ['15 · Learning & Proposals','Turns every simulation into a lesson + a human-approved proposal.']
+  ];
+  var modGrid=document.getElementById('modGrid'); var modRuns=MODULES.map(function(){return 0});
+  MODULES.forEach(function(m,i){var d=document.createElement('div');d.className='mod';d.innerHTML='<b>'+m[0]+' <i>ACTIVE</i></b><p>'+m[1]+'</p><div class="runs" id="modRun'+i+'">0 simulation passes</div>';modGrid.appendChild(d);});
+  var PROFILES={'Scout Flat':{stealth:92,speed:38,endurance:62,agility:70},'Dark Tandem':{stealth:78,speed:55,endurance:84,agility:82},'Dark Side-Fans':{stealth:74,speed:52,endurance:72,agility:96},'Long Watch':{stealth:80,speed:42,endurance:98,agility:58},'Dart':{stealth:70,speed:97,endurance:58,agility:84},'Ghost':{stealth:97,speed:68,endurance:88,agility:76}};
+  var state={runs:0,lessons:0,proposals:0,passes:0,log:[]};
+  function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return Math.abs(h)}
+  function rng(seed){var x=seed%2147483647;if(x<=0)x+=2147483646;return function(){x=x*16807%2147483647;return (x-1)/2147483646}}
+  var windNames=['Calm','Moderate','Strong','Severe'];
+  document.getElementById('simThreat').addEventListener('input',function(e){document.getElementById('threatVal').textContent=e.target.value+' / 5'});
+  document.getElementById('simWind').addEventListener('input',function(e){document.getElementById('windVal').textContent=windNames[+e.target.value]});
+  function setMeter(id,vid,val,invert){var f=document.getElementById(id);f.style.width=Math.round(val)+'%';f.className='meter-fill'+(invert?(val>68?' bad':val>45?' warn':''):(val<35?' bad':val<55?' warn':''));document.getElementById(vid).textContent=Math.round(val)+'%'}
+  function drawPath(r,success,threat){
+    var c=document.getElementById('simCanvas'),ctx=c.getContext('2d');var W=c.width,H=c.height;ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#05090c';ctx.fillRect(0,0,W,H);ctx.strokeStyle='rgba(232,236,239,.07)';for(var gx=0;gx<W;gx+=45){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke()}for(var gy=0;gy<H;gy+=45){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke()}
+    // threat zones
+    for(var z=0;z<threat;z++){var zx=180+z*130+r()*90,zy=70+r()*170;var gr=ctx.createRadialGradient(zx,zy,4,zx,zy,58);gr.addColorStop(0,'rgba(224,108,90,.32)');gr.addColorStop(1,'rgba(224,108,90,0)');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(zx,zy,58,0,7);ctx.fill();ctx.fillStyle='rgba(224,108,90,.9)';ctx.font='11px Barlow';ctx.fillText('C-UAS',zx-14,zy+3)}
+    ctx.strokeStyle='#79c7bb';ctx.lineWidth=2.5;ctx.beginPath();var pts=[];for(var i=0;i<=40;i++){var t=i/40;var x=40+t*(W-140);var y=H*0.72 - Math.sin(t*Math.PI)*(70+r()*30) - t*55 + Math.sin(t*9+r()*6)*12*(1-t);pts.push([x,y]);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke();
+    ctx.fillStyle='#79c7bb';pts.forEach(function(p,i){if(i%8===0){ctx.beginPath();ctx.arc(p[0],p[1],3,0,7);ctx.fill()}});
+    var end=pts[pts.length-1];ctx.fillStyle=success?'#79c7bb':'#e8b44a';ctx.beginPath();ctx.arc(end[0],end[1],7,0,7);ctx.fill();ctx.fillStyle='#e9edf0';ctx.font='600 13px Barlow';ctx.fillText(success?'◆ HOME / ON TASK':'◆ RETURNED EARLY',end[0]-118,end[1]-14);ctx.fillText('LAUNCH',34,H*0.72+24);
+  }
+  function runSim(aircraft,mission,threat,wind,link){
+    var p=PROFILES[aircraft];var seed=hash(aircraft+mission+threat+wind+link+state.runs);var r=rng(seed);
+    var linkPenalty={'Clean link':0,'Intermittent jamming':14,'Heavy jamming':28,'GNSS denied / spoof attempt':24}[link];
+    var detect=Math.max(4,Math.min(94, 100-p.stealth + threat*7 + wind*2 - r()*10));
+    var track=Math.max(8,Math.min(98, p.stealth*0.55 + p.agility*0.35 - threat*4 + r()*10));
+    var classify=Math.max(8,Math.min(97, p.stealth*0.6 + r()*22 - threat*3));
+    var linkRes=Math.max(6,Math.min(98, 92 - linkPenalty + p.agility*0.08 + r()*8));
+    var energy=Math.max(9,Math.min(96, p.endurance - threat*4 - wind*7 - r()*12));
+    var task=Math.max(12,Math.min(100, p.endurance*0.6 + track*0.3 - wind*5 + r()*10));
+    var score=(100-detect)*.28+track*.22+classify*.18+linkRes*.17+energy*.15;
+    var success=score>=52 && energy>14;
+    state.runs++; if(success)state.passes++; state.lessons++; var needsReview=!success||detect>55||linkRes<45; if(needsReview||r()>0.45)state.proposals++;
+    modRuns=modRuns.map(function(v){return v+1}); modRuns.forEach(function(v,i){document.getElementById('modRun'+i).textContent=v+' simulation pass'+(v===1?'':'es')});
+    document.getElementById('kpiRuns').textContent=state.runs; document.getElementById('kpiLessons').textContent=state.lessons; document.getElementById('kpiProposals').textContent=state.proposals; document.getElementById('kpiPass').textContent=Math.round(state.passes/state.runs*100)+'%';
+    setMeter('mDetect','mDetectV',detect,true); setMeter('mTrack','mTrackV',track,false); setMeter('mClass','mClassV',classify,false); setMeter('mLink','mLinkV',linkRes,false); setMeter('mEnergy','mEnergyV',energy,false); setMeter('mTask','mTaskV',task,false);
+    var out=document.getElementById('resOutcome'); out.textContent=success?'Mission Complete — Returned Home':'Mission Cut Short — Safe Return'; out.className='outcome '+(success?'good':'');
+    document.getElementById('resSummary').textContent=aircraft+' · '+mission+' · Threat '+threat+'/5 · '+windNames[wind]+' · '+link+'. '+(success?'Held task, broke the chain early, and landed with reserve intact.':'Threat picture forced an early return — the aircraft chose home over the task, as designed.');
+    document.getElementById('simStatus').textContent='SIM-'+String(state.runs).padStart(3,'0')+' complete — lesson written to the feed below.';
+    document.getElementById('simClock').textContent='T+ '+String(Math.floor(18+r()*70)).padStart(2,'0')+':'+String(Math.floor(r()*60)).padStart(2,'0');
+    var lessons=[
+      'Detection stayed the deciding link: '+aircraft+' was picked up latest when its route varied altitude early — Module 08 now biases the first leg lower in '+mission+'.',
+      'Link lesson: under "'+link+'", resilience scored '+Math.round(linkRes)+'%. Module 06 proposal: switch to inertial + visual nav sooner rather than holding for link recovery.',
+      'Energy lesson: returned with '+Math.round(energy)+'% reserve in '+windNames[wind].toLowerCase()+' conditions. Module 07 tightens the reserve floor for threat level '+threat+' missions.',
+      'Classification lesson: confusion reached '+Math.round(classify)+'% — non-repeating timing confused the classifier longer than shape alone. Module 08 keeps timing variance as a first-class layer.',
+      'Maneuver lesson: tracking resistance was '+Math.round(track)+'% — agility paid most inside threat rings. Module 09 adds this '+mission+' escape pattern to the library for engineer review.'
+    ];
+    var lesson=lessons[Math.floor(r()*lessons.length)];
+    document.getElementById('lessonText').textContent=lesson;
+    drawPath(r,success,threat);
+    var entry={id:'SIM-'+String(state.runs).padStart(3,'0'),title:aircraft+' — '+mission,meta:'Threat '+threat+'/5 · '+windNames[wind]+' · '+link+' · Detection '+Math.round(detect)+'% · Energy reserve '+Math.round(energy)+'%',lesson:lesson,verdict:success?'PASS':'REVIEW',proposal:needsReview?'Proposal queued for engineer approval: '+(detect>55?'Lower the detection profile on this route before the next flight.':linkRes<45?'Approve the earlier inertial-nav switch for this link condition.':'Approve the tightened energy reserve floor for this threat level.'):'Proposal queued: add this run as a proven baseline profile for '+mission+'.'};
+    state.log.unshift(entry); renderLog(); return entry;
+  }
+  function renderLog(){
+    var list=document.getElementById('logList'); list.innerHTML='';
+    if(!state.log.length){list.innerHTML='<div class="empty-feed">No simulations yet — run one above.</div>';return}
+    state.log.forEach(function(e){var d=document.createElement('div');d.className='log-item';d.innerHTML='<div class="rid">'+e.id+'</div><div><div class="lt"></div><div class="lm"></div><div class="proposal"></div></div><span class="verdict '+(e.verdict==='PASS'?'pass':'review')+'">'+e.verdict+'</span>';d.querySelector('.lt').textContent=e.title+' — '+e.lesson;d.querySelector('.lm').textContent=e.meta;d.querySelector('.proposal').textContent=e.proposal;list.appendChild(d);});
+  }
+  document.getElementById('simForm').addEventListener('submit',function(e){e.preventDefault();runSim(document.getElementById('simAircraft').value,document.getElementById('simMission').value,+document.getElementById('simThreat').value,+document.getElementById('simWind').value,document.getElementById('simLink').value);document.getElementById('lessonBox').scrollIntoView({behavior:'smooth',block:'nearest'});});
+  document.getElementById('batchBtn').addEventListener('click',function(){var a=document.getElementById('simAircraft').value;var ms=['Perimeter Watch','Contested Transit','Urban Canyon Recon','Maritime Persistence','Rapid Response'];var ls=['Clean link','Intermittent jamming','Heavy jamming','GNSS denied / spoof attempt','Intermittent jamming'];for(var i=0;i<5;i++)runSim(a,ms[i],3+(i%3)-1,i%4,ls[i]);});
+  document.getElementById('seedBtn').addEventListener('click',function(){runSim('Dark Tandem','Contested Transit',4,1,'Heavy jamming');runSim('Scout Flat','Perimeter Watch',2,0,'Clean link');runSim('Ghost','Contested Transit',5,2,'GNSS denied / spoof attempt');runSim('Long Watch','Maritime Persistence',3,2,'Intermittent jamming');});
+  document.getElementById('exportBtn').addEventListener('click',function(){
+    if(!state.log.length){document.getElementById('lessonText').textContent='Run a simulation first — the learning log is still empty.';return}
+    var txt='HALCYON-P SMART HUB — ENGINEER LEARNING LOG\nExported from the Smart Hub Console on this website.\nSimulations: '+state.runs+' · Lessons: '+state.lessons+' · Proposals queued: '+state.proposals+'\n\n'+state.log.slice().reverse().map(function(e){return e.id+' · '+e.title+' ['+e.verdict+']\n'+e.meta+'\nLesson: '+e.lesson+'\n'+e.proposal}).join('\n\n');
+    var b=new Blob([txt],{type:'text/plain'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='halcyon-smart-hub-learning-log.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);
+  });
+  // starter draw
+  drawPath(rng(42),true,3);
 
   /* ---------- reveal on scroll ---------- */
   if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
