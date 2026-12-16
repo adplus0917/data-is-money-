@@ -222,6 +222,53 @@
   .ba-meta b{display:block;font-size:.92rem;color:#eef5f0}
   .ba-meta span{font-size:.75rem;color:#8fa89b}
 
+  /* smart hub / learning */
+  .learn-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:18px}
+  @media (max-width:900px){.learn-grid{grid-template-columns:1fr}}
+  .learn-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:28px}
+  .learn-card h3{margin:12px 0 8px;font-size:1.15rem}
+  .learn-card p{margin:0;color:var(--ink-2);font-size:.95rem}
+  .learn-card .step-no{font-family:"Newsreader",serif;font-style:italic;font-size:1.35rem;color:var(--moss);line-height:1}
+  .hub-console{background:var(--pine);color:#e9f1ec;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  .hub-console-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:20px 24px;border-bottom:1px solid rgba(238,245,240,.16)}
+  .hub-console-head b{font-size:1rem}
+  .hub-console-head span{font-size:.78rem;font-weight:800;letter-spacing:.1em;color:var(--sage)}
+  .hub-body{display:grid;grid-template-columns:300px 1fr;gap:0}
+  @media (max-width:900px){.hub-body{grid-template-columns:1fr}}
+  .hub-controls{padding:22px 24px;border-right:1px solid rgba(238,245,240,.14)}
+  @media (max-width:900px){.hub-controls{border-right:none;border-bottom:1px solid rgba(238,245,240,.14)}}
+  .hub-controls h3{margin:0 0 4px;font-size:1.02rem;color:#eef5f0}
+  .hub-controls>p{margin:0 0 18px;color:#a9beb2;font-size:.9rem}
+  .ctl-label{font-size:.78rem;font-weight:800;letter-spacing:.08em;color:#cfded4;display:block;margin:18px 0 8px}
+  .ctl-label:first-of-type{margin-top:0}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{
+    flex:1 1 auto;border:1px solid rgba(238,245,240,.28);background:transparent;color:#e9f1ec;
+    border-radius:999px;padding:8px 10px;font-family:inherit;font-size:.85rem;font-weight:700;cursor:pointer;min-height:38px;
+  }
+  .seg button[aria-pressed="true"]{background:#eef5f0;color:var(--pine);border-color:#eef5f0}
+  .hub-controls input[type="range"]{width:100%;accent-color:var(--sage);min-height:36px}
+  .range-scale{display:flex;justify-content:space-between;font-size:.75rem;color:#8fa89b;font-weight:700}
+  .hub-run{width:100%;margin-top:20px;background:#eef5f0;color:var(--pine);border:none}
+  .hub-run:hover{background:#fff}
+  .hub-run:disabled{opacity:.55;cursor:wait}
+  .hub-note{margin:14px 0 0;color:#8fa89b;font-size:.82rem}
+  .hub-stage{padding:22px 24px}
+  .hub-stage canvas{width:100%;height:auto;display:block;background:#0a1f18;border:1px solid rgba(238,245,240,.16);border-radius:14px}
+  .hub-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  @media (max-width:560px){.hub-metrics{grid-template-columns:1fr}}
+  .hub-metrics div{background:rgba(238,245,240,.06);border-radius:12px;padding:12px 14px}
+  .hub-metrics b{display:block;font-size:.98rem;color:#eef5f0}
+  .hub-metrics span{font-size:.76rem;color:#8fa89b}
+  .learn-log{list-style:none;margin:16px 0 0;padding:0}
+  .learn-log li{padding:10px 0;border-top:1px solid rgba(238,245,240,.12);color:#cfded4;font-size:.9rem;display:flex;gap:12px}
+  .learn-log li b{color:var(--sage);white-space:nowrap;font-size:.82rem;letter-spacing:.04em;padding-top:2px}
+  .hub-strip{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+  @media (max-width:820px){.hub-strip{grid-template-columns:1fr}}
+  .hub-strip div{background:var(--sage-soft);border-radius:var(--radius);padding:26px 28px}
+  .hub-strip h3{margin:0 0 8px;font-size:1.12rem}
+  .hub-strip p{margin:0;color:var(--ink-2);font-size:.95rem}
+
   /* pillars */
   .pillars{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
   @media (max-width:900px){.pillars{grid-template-columns:1fr}}
@@ -296,6 +343,7 @@
       <a href="#classes">Classes</a>
       <a href="#heads">Work Heads</a>
       <a href="#power">Power</a>
+      <a href="#smart-hub">Smart Hub</a>
       <a href="#qsystem">Q-System</a>
       <a href="#markets">Markets</a>
     </nav>
@@ -426,6 +474,88 @@
     </div>
   </section>
 
+  <!-- SMART HUB / LEARNING -->
+  <section id="smart-hub">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Smart enough to learn the work. <span class="serif">Still a workhorse.</span></h2>
+        <p>An AeroQuiet is a commercial tractor in the air — built to haul, wash and coat all day. It is also a learning aircraft. Every pass teaches it the load it is carrying, the way that load pulls, and the line it has to hold — and the Smart Hub keeps what it learns.</p>
+      </div>
+
+      <div class="learn-grid">
+        <div class="learn-card">
+          <span class="step-no">01</span>
+          <h3>It learns the load</h3>
+          <p>No two loads sit the same way. A full tank, a paint head, a heavy box — each one changes how much the aircraft can carry and how it balances in a turn, on a climb, and along a wall. The aircraft senses the weight and where it sits, remembers it for that head and that job, and flies the next pass with that knowledge already in it.</p>
+        </div>
+        <div class="learn-card">
+          <span class="step-no">02</span>
+          <h3>It learns to hold its line</h3>
+          <p>If a load or a crosswind keeps pulling the aircraft to the left, it does not just correct once — it learns the pull. It builds in a counter-trim to the right <em>before</em> the drift starts, so it stays parallel to the facade, pass after pass, instead of wandering from one side to the other.</p>
+        </div>
+        <div class="learn-card">
+          <span class="step-no">03</span>
+          <h3>It learns to drive itself</h3>
+          <p>Approach, working speed, distance at the surface, the run back to the ground tote for a refill, the return to exactly where it left off — the aircraft learns the driving of the job the way a good operator does: by doing it, remembering it, and doing it cleaner next time.</p>
+        </div>
+      </div>
+
+      <div class="hub-console">
+        <div class="hub-console-head"><b>Smart Hub — learning demo</b><span>LIVE IN THIS PAGE · NO DATA LEAVES THE BROWSER</span></div>
+        <div class="hub-body">
+          <div class="hub-controls">
+            <h3>Set the job up badly. Watch it learn.</h3>
+            <p>Give the aircraft an off-centre load and a sideways pull, then run the learning passes.</p>
+
+            <span class="ctl-label" id="lbl-loadpos">Where the load sits</span>
+            <div class="seg" role="group" aria-labelledby="lbl-loadpos" id="seg-loadpos">
+              <button type="button" data-v="-1" aria-pressed="false">Left</button>
+              <button type="button" data-v="0" aria-pressed="true">Centred</button>
+              <button type="button" data-v="1" aria-pressed="false">Right</button>
+            </div>
+
+            <span class="ctl-label" id="lbl-pull">Sideways pull on the site</span>
+            <div class="seg" role="group" aria-labelledby="lbl-pull" id="seg-pull">
+              <button type="button" data-v="-1" aria-pressed="false">Pulls left</button>
+              <button type="button" data-v="0" aria-pressed="true">Steady</button>
+              <button type="button" data-v="1" aria-pressed="false">Pulls right</button>
+            </div>
+
+            <label class="ctl-label" for="load-weight">How heavy the load is</label>
+            <input type="range" id="load-weight" min="30" max="100" value="70" aria-label="Load weight, light to heavy" />
+            <div class="range-scale"><span>LIGHT</span><span id="weight-read">Working load</span><span>HEAVY</span></div>
+
+            <button class="btn hub-run" id="learn-run" type="button">Run learning passes</button>
+            <p class="hub-note">Four passes over the same facade. The first one shows the pull. Each pass after it carries what the last one learned.</p>
+          </div>
+
+          <div class="hub-stage">
+            <canvas id="learn-canvas" width="680" height="300" role="img" aria-label="Diagram of four work passes across a facade: the first pass drifts sideways, and each following pass flies straighter until the aircraft holds a line parallel to the facade."></canvas>
+            <div class="hub-metrics">
+              <div><b id="m-drift">—</b><span>Sideways drift on pass 1</span></div>
+              <div><b id="m-trim">—</b><span>Counter-trim the Hub learned</span></div>
+              <div><b id="m-hold">—</b><span>Line held by the final pass</span></div>
+            </div>
+            <ul class="learn-log" id="learn-log" aria-live="polite">
+              <li><b>READY</b><span>Set a load and a pull, then run the passes. What the aircraft learns here is what the Smart Hub stores for the next visit.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="hub-strip">
+        <div>
+          <h3>The Hub remembers, so the fleet does</h3>
+          <p>Learning does not stay trapped in one aircraft. The Smart Hub holds each aircraft's learned trims, load behaviour and site lines together — so when an AeroQuiet returns to a building, it arrives already knowing how that building pulls, where the load wants to sit, and how the last visit was flown.</p>
+        </div>
+        <div>
+          <h3>A workhorse first</h3>
+          <p>None of this changes what the aircraft is: a tractor for exterior work and site haulage, flown by trained crews inside a defined work zone. The learning serves the work — steadier passes, even coverage, less wasted motion — and the crew and the Hub stay in charge of the job.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Q-SYSTEM -->
   <section class="pine" id="qsystem">
     <div class="wrap">
@@ -436,7 +566,7 @@
       <div class="q-grid">
         <div>
           <div class="q-step"><span class="q-num">1</span><div><h3>Scheduling &amp; dispatch</h3><p>Buildings are booked on a quarterly rhythm. The Q-System plans each visit, assigns the class and head, and dispatches the crew.</p></div></div>
-          <div class="q-step"><span class="q-num">2</span><div><h3>Flown inside a work zone</h3><p>Every job flies inside a defined, geofenced work zone, with the aircraft holding its distance at the surface and returning to the tote when it needs a refill.</p></div></div>
+          <div class="q-step"><span class="q-num">2</span><div><h3>Flown inside a work zone</h3><p>Every job flies inside a defined, geofenced work zone, with the aircraft holding its distance at the surface, flying the line its Smart Hub has learned for that building, and returning to the tote when it needs a refill.</p></div></div>
           <div class="q-step"><span class="q-num">3</span><div><h3>Proof of work, every visit</h3><p>Before-and-after imagery, coverage maps, and GPS- and time-stamped job photos — the record that justifies the contract, delivered to the customer after every visit.</p></div></div>
           <div class="q-step"><span class="q-num">4</span><div><h3>Supplies &amp; care, handled</h3><p>Consumables, refills, parts and replacement heads are tracked by the platform and reordered before they run out. The exterior cleaning product at the heart of the clean work is in development and patent-pending.</p></div></div>
         </div>
@@ -582,6 +712,7 @@
         <a href="#platform">Platform</a>
         <a href="#classes">Classes</a>
         <a href="#heads">Work Heads</a>
+        <a href="#smart-hub">Smart Hub</a>
         <a href="#qsystem">Q-System</a>
         <a href="#briefing">Request a briefing</a>
       </nav>
@@ -770,6 +901,167 @@
       document.body.removeChild(ta);
     }
   });
+
+  /* ---------- Smart Hub learning demo ---------- */
+  var canvas = document.getElementById("learn-canvas");
+  if (canvas && canvas.getContext) {
+    var ctx = canvas.getContext("2d");
+    var W = canvas.width, H = canvas.height;
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var laneY = [62, 122, 182, 242];
+    var state = { loadPos: 0, pull: 0, weight: 70 };
+    var running = false;
+
+    function segWire(id, key){
+      var seg = document.getElementById(id);
+      if(!seg) return;
+      Array.prototype.forEach.call(seg.querySelectorAll("button"), function(btn){
+        btn.addEventListener("click", function(){
+          Array.prototype.forEach.call(seg.querySelectorAll("button"), function(b){ b.setAttribute("aria-pressed","false"); });
+          btn.setAttribute("aria-pressed","true");
+          state[key] = parseInt(btn.getAttribute("data-v"), 10) || 0;
+          drawGuides(); drawPreview();
+        });
+      });
+    }
+    segWire("seg-loadpos", "loadPos");
+    segWire("seg-pull", "pull");
+
+    var weightEl = document.getElementById("load-weight");
+    var weightRead = document.getElementById("weight-read");
+    function weightLabel(){
+      var v = parseInt(weightEl.value, 10);
+      state.weight = v;
+      weightRead.textContent = v < 50 ? "Light load" : (v < 82 ? "Working load" : "Heavy load");
+    }
+    weightEl.addEventListener("input", function(){ weightLabel(); drawGuides(); drawPreview(); });
+    weightLabel();
+
+    function biasPx(){
+      var w = state.weight / 100; /* 0.3 – 1.0 */
+      return (state.loadPos * 26 + state.pull * 20) * (0.45 + w * 0.75);
+    }
+    function dirName(v){ return v > 3 ? "to the right" : (v < -3 ? "to the left" : "centred"); }
+    function trimName(v){
+      if (Math.abs(v) < 3) return "No trim needed";
+      return (v > 0 ? "Hold left" : "Hold right") + " · " + Math.round(Math.abs(v)) + "% learned";
+    }
+    /* residual drift factor per pass: the Hub learns ~55% of the remaining error each pass */
+    var RESID = [1, 0.45, 0.18, 0.06];
+
+    function pathY(lane, t, passIdx){
+      var b = biasPx() * RESID[passIdx];
+      var drift = b * Math.pow(t, 1.6);
+      var wobble = Math.sin(t * Math.PI * 3) * 5 * RESID[passIdx] * (0.5 + state.weight / 140);
+      return laneY[lane] + drift + wobble;
+    }
+
+    function drawGuides(){
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#0a1f18"; ctx.fillRect(0, 0, W, H);
+      /* facade edge + window grid */
+      ctx.strokeStyle = "rgba(238,245,240,.16)"; ctx.lineWidth = 1;
+      for (var gx = 40; gx < W - 20; gx += 52){ ctx.beginPath(); ctx.moveTo(gx, 18); ctx.lineTo(gx, H - 18); ctx.stroke(); }
+      ctx.strokeStyle = "rgba(143,179,162,.75)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(24, 22); ctx.lineTo(W - 24, 22); ctx.stroke();
+      ctx.fillStyle = "#8fb3a2"; ctx.font = "700 11px Manrope, sans-serif";
+      ctx.fillText("FACADE — HOLD PARALLEL TO THIS EDGE", 24, 14 + 4);
+      /* true lines (parallel guides) */
+      ctx.strokeStyle = "rgba(238,245,240,.28)"; ctx.setLineDash([5, 6]); ctx.lineWidth = 1;
+      laneY.forEach(function(y){ ctx.beginPath(); ctx.moveTo(24, y); ctx.lineTo(W - 24, y); ctx.stroke(); });
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(238,245,240,.55)"; ctx.font = "700 10px Manrope, sans-serif";
+      laneY.forEach(function(y, i){ ctx.fillText("PASS " + (i + 1), 26, y - 8); });
+    }
+
+    function drawPass(passIdx, upto, colour, width){
+      ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.lineCap = "round";
+      ctx.beginPath();
+      var steps = Math.max(2, Math.floor(90 * upto));
+      for (var s = 0; s <= steps; s++){
+        var t = (s / 90);
+        var x = 36 + t * (W - 72);
+        var y = pathY(passIdx, t, passIdx);
+        if (s === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      /* aircraft dot at the head */
+      var ht = upto, hx = 36 + ht * (W - 72), hy = pathY(passIdx, ht, passIdx);
+      ctx.fillStyle = "#eef5f0";
+      ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = colour; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(hx, hy, 9, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    function drawPreview(){
+      if (running) return;
+      drawGuides();
+      drawPass(0, 1, "rgba(201,111,46,.9)", 2.5);
+    }
+
+    var logEl = document.getElementById("learn-log");
+    var mDrift = document.getElementById("m-drift");
+    var mTrim = document.getElementById("m-trim");
+    var mHold = document.getElementById("m-hold");
+    function logLine(tag, text){
+      var li = document.createElement("li");
+      var b = document.createElement("b"); b.textContent = tag;
+      var s = document.createElement("span"); s.textContent = text;
+      li.appendChild(b); li.appendChild(s); logEl.appendChild(li);
+    }
+
+    var runBtn = document.getElementById("learn-run");
+    function finishRun(){
+      running = false; runBtn.disabled = false; runBtn.textContent = "Run learning passes again";
+      var b = biasPx();
+      mDrift.textContent = Math.abs(b) < 3 ? "Centred — no pull" : "Drifts " + dirName(b);
+      mTrim.textContent = trimName(b);
+      mHold.textContent = Math.abs(b) < 3 ? "Parallel from pass 1" : "Parallel · drift cut to " + Math.round(RESID[3] * 100) + "%";
+      logLine("HUB", Math.abs(b) < 3
+        ? "Load centred and no site pull — nothing to compensate. The Hub stores this set-up as this job's baseline."
+        : "Smart Hub stored: counter-trim " + (b > 0 ? "to the left" : "to the right") + " for this load and this site. Next visit, pass 1 starts with this trim already in.");
+    }
+
+    function runLearning(){
+      if (running) return;
+      running = true; runBtn.disabled = true; runBtn.textContent = "Learning…";
+      logEl.innerHTML = "";
+      var b = biasPx();
+      logLine("SET-UP", "Load sits " + (state.loadPos === 0 ? "centred" : dirName(state.loadPos * 10)) + " · " + weightRead.textContent.toLowerCase() + " · site " + (state.pull === 0 ? "steady" : "pulls " + dirName(state.pull * 10)) + ".");
+      drawGuides();
+      if (reduced){
+        for (var p = 0; p < 4; p++) drawPass(p, 1, p === 3 ? "#8fb3a2" : "rgba(238,245,240,.75)", p === 3 ? 3 : 2);
+        logLine("PASS 1", Math.abs(b) < 3 ? "Flies its true line — no sideways pull to learn from." : "Drifts " + dirName(b) + " as the pass goes on. The Hub measures the pull instead of just fighting it.");
+        logLine("PASS 2–4", "Counter-trim builds in ahead of the drift. Each pass flies straighter until the aircraft holds its line, parallel to the facade.");
+        finishRun(); return;
+      }
+      var pass = 0;
+      function nextPass(){
+        if (pass >= 4){ finishRun(); return; }
+        var idx = pass, start = null;
+        var msgs = [
+          Math.abs(b) < 3 ? "Flies its true line — no sideways pull to learn from." : "Drifts " + dirName(b) + " as the pass goes on. The Hub measures the pull instead of just fighting it.",
+          "First correction learned: trim " + (b > 0 ? "left" : "right") + " is now built in before the drift starts. Drift is already less than half.",
+          "Trim refined against the real load. The wobble is nearly gone — the aircraft is anticipating the pull, not reacting to it.",
+          "Line held, parallel to the facade, start to finish. This is now the learned line for this job."
+        ];
+        function frame(ts){
+          if (!start) start = ts;
+          var t = Math.min(1, (ts - start) / 850);
+          drawGuides();
+          for (var q = 0; q < idx; q++) drawPass(q, 1, "rgba(238,245,240,.45)", 2);
+          drawPass(idx, t, idx === 3 ? "#8fb3a2" : "#e9f1ec", idx === 3 ? 3 : 2.5);
+          if (t < 1){ requestAnimationFrame(frame); }
+          else { logLine("PASS " + (idx + 1), msgs[idx]); pass++; setTimeout(nextPass, 180); }
+        }
+        requestAnimationFrame(frame);
+      }
+      nextPass();
+    }
+    runBtn.addEventListener("click", runLearning);
+    drawGuides(); drawPreview();
+  }
 })();
 </script>
 </body>
