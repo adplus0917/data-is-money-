@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Halcyon-P Command Console</title>
+<style>
+  :root { --bg:#0a0c0f; --panel:#11151b; --line:#1e2630; --text:#d8dee6; --dim:#7a8794; --accent:#4fd1c5; --warn:#f6ad55; --crit:#fc8181; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:14px; letter-spacing:2px; text-transform:uppercase; font-weight:600; }
+  .pill { padding:3px 10px; border:1px solid var(--line); border-radius:999px; color:var(--dim); }
+  .pill.ok { color:var(--accent); border-color:var(--accent); }
+  .grid { display:grid; grid-template-columns: 1.2fr 1fr; gap:16px; padding:20px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  .panel h2 { font-size:11px; letter-spacing:1.5px; color:var(--dim); text-transform:uppercase; margin-bottom:12px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; font-size:11px; text-transform:uppercase; }
+  .sev-nominal { color:var(--accent); } .sev-caution { color:var(--warn); }
+  .sev-degraded { color:var(--warn); } .sev-emergency { color:var(--crit); }
+  .btn { background:transparent; border:1px solid var(--line); color:var(--text); padding:7px 12px; border-radius:6px; cursor:pointer; font-family:inherit; font-size:12px; }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .opt { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed var(--line); }
+  .opt.best { color:var(--accent); font-weight:600; }
+  .note { color:var(--dim); font-size:11px; margin-top:10px; line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Halcyon-P · Smart Hub</h1>
+  <div class="row">
+    <span class="pill ok" id="hub-state">OFFLINE-FIRST · LAN</span>
+    <span class="pill" id="gate-state">PHASE 0 · AFWERX</span>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="panel">
+    <h2>Fleet State</h2>
+    <table id="fleet-table">
+      <thead><tr><th>Aircraft</th><th>Line</th><th>Severity</th><th>H₂ %</th><th>Link</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="row">
+      <button class="btn" onclick="refresh()">Refresh</button>
+      <button class="btn" onclick="runDisconnectDrill()">Disconnect Drill</button>
+    </div>
+    <div class="note">Hub down, cloud down, internet down — aircraft keep flying. Aircraft brain + drum brains hold autonomy.</div>
+  </div>
+
+  <div class="panel">
+    <h2>Return Planner · Hydrogen Reserve Rule (×1.3 + 180 Wh)</h2>
+    <div id="return-panel"><div class="note">Select an aircraft to score the five return options.</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Maneuver Library (Envelope-Checked · FC May Refuse)</h2>
+    <div class="row">
+      <button class="btn" onclick="maneuver('snap_turn_90')">90° Snap Turn</button>
+      <button class="btn" onclick="maneuver('reversal_180')">180° Reversal</button>
+      <button class="btn" onclick="maneuver('drop_profile')">Drop Profile</button>
+      <button class="btn" onclick="maneuver('hold')">Hold</button>
+      <button class="btn" onclick="maneuver('return')">Return (RTL)</button>
+    </div>
+    <div class="note" id="maneuver-result">Requests go to the aircraft brain; ArduPilot keeps final authority.</div>
+  </div>
+
+  <div class="panel">
+    <h2>Signature Stack · One Budget Per Mission</h2>
+    <div id="signature-panel"><div class="note">Seven layers: shape, coating, acoustic, thermal, visual, RF, behavior.</div></div>
+  </div>
+</div>
+
+<script>
+const API = ""; // same-origin when served by FastAPI; set to hub LAN IP if separate
+let selected = null;
+
+async function api(path, opts) {
+  try {
+    const r = await fetch(API + path, opts);
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } catch (e) {
+    document.getElementById("hub-state").textContent = "HUB DOWN · LOCAL AUTONOMY";
+    return null;
+  }
+}
+
+async function refresh() {
+  const fleet = await api("/fleet");
+  if (!fleet) return;
+  const tbody = document.querySelector("#fleet-table tbody");
+  tbody.innerHTML = "";
+  for (const id of fleet.aircraft) {
+    const row = document.createElement("tr");
+    row.innerHTML = `<td>${id}</td><td>—</td><td class="sev-nominal">nominal</td><td>—</td><td>—</td>`;
+    row.onclick = () => loadReturn(id);
+    tbody.appendChild(row);
+  }
+}
+
+async function loadReturn(id) {
+  selected = id;
+  const data = await api(`/fleet/${id}/return`);
+  if (!data) return;
+  const panel = document.getElementById("return-panel");
+  panel.innerHTML = data.options.map(o =>
+    `<div class="opt ${o.name === data.best.name ? "best" : ""}">
+       <span>${o.name}</span><span>${o.energy_cost_wh.toFixed(0)} Wh · ${o.feasible ? "feasible" : "blocked"}</span>
+     </div>`).join("");
+}
+
+async function maneuver(name) {
+  if (!selected) { document.getElementById("maneuver-result").textContent = "Select an aircraft first."; return; }
+  const res = await api(`/maneuver/${selected}`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({maneuver: name})
+  });
+  document.getElementById("maneuver-result").textContent =
+    res ? JSON.stringify(res) : "Hub unreachable — aircraft autonomy active.";
+}
+
+async function runDisconnectDrill() {
+  const res = await api("/hub/disconnect-drill", {method: "POST"});
+  alert(res ? JSON.stringify(res, null, 2) : "Hub offline — drill executed locally on aircraft.");
+}
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

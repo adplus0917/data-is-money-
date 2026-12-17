@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "halcyon-p-backend"
+version = "0.1.0"
+description = "Halcyon-P military line — Smart Hub / Aircraft Brain backend scaffold. Design targets, never claims."
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2",
+    "fastapi",
+    "pymavlink",
+    "pynacl",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx"]
+
+[tool.setuptools.packages.find]
+include = ["halcyon*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
