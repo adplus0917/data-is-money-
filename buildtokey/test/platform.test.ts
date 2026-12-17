@@ -41,7 +41,7 @@ test('all modules, land to keys to lifetime record', async (t) => {
   await agree(O, 'brain_learning');
 
   await t.test('health + auth', async () => {
-    assert.equal(ok(await s.call(null, 'GET', '/health')).modules, 56); // 56 = 54 after the v8.5 merge (see git history) + modules 63 (rentals) and 64 (rentals site) from the rentals package, Dec 3 2026
+    assert.equal(ok(await s.call(null, 'GET', '/health')).modules, 57); // 57 = 54 after the v8.5 merge (see git history) + modules 63 (rentals) and 64 (rentals site) from the rentals package, Dec 3 2026 + module 65 (rentals access: the property-management door), Dec 17 2026
     assert.equal((await s.call(null, 'GET', '/lots')).status, 401);
     assert.equal((await s.call('cpk_wrong', 'GET', '/lots')).status, 401);
   });

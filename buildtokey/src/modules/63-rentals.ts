@@ -47,7 +47,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { all, one, run, tx } from '../core/db.ts';
-import { App, BUILDER_ROLES, HttpError, bad, forbidden, need, newApiKey, newId, now, requireFields, sha256 } from '../core/http.ts';
+import { App, BUILDER_ROLES, MANAGER_ROLES, HttpError, bad, forbidden, need, newApiKey, newId, now, requireFields, sha256 } from '../core/http.ts';
 import { appendHomeEvent, assertTenantHasBlob } from '../core/repo.ts';
 import { post as postJournal } from './27-accounting.ts';
 import { checkPassword, createSession, setPassword } from '../core/session.ts';
@@ -63,7 +63,29 @@ const txt = (v: unknown, n: number) => (v == null || v === '' ? null : String(v)
 const cents = (v: unknown, k: string) => { if (!Number.isSafeInteger(v) || (v as number) < 0) throw bad(`${k} must be whole cents`); return v as number; };
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-const isManagerRole = (auth: any) => auth.isAdmin || BUILDER_ROLES.includes(auth.role);
+const isManagerRole = (auth: any) => auth.isAdmin || BUILDER_ROLES.includes(auth.role) || MANAGER_ROLES.includes(auth.role);
+
+// The companies this account runs rentals for (Dec 17 2026, Miguel's order:
+// property management is its own company kind, not a corner of a builder):
+// its own company when it holds a manager-side role there, plus every
+// company where it holds a team seat (tenant_members — module 65 writes
+// those when a PM company invites its team). A property also names its
+// managing company in its record (managerTenantId) when the owner handed
+// the property over — the predicate below covers both directions.
+export function managerTenantIds(db: any, auth: any): string[] {
+  const ids = new Set<string>();
+  if (!auth.isAdmin && (BUILDER_ROLES.includes(auth.role) || MANAGER_ROLES.includes(auth.role))) ids.add(auth.tenantId);
+  if (auth.accountId) for (const r of all(db, "SELECT tenant_id FROM tenant_members WHERE account_id = ? AND role IN ('manager_owner','manager_staff')", auth.accountId)) ids.add(r.tenant_id);
+  return [...ids];
+}
+const managedPred = (ids: string[]) => ids.length
+  ? `(p.tenant_id IN (${ids.map(() => '?').join(',')}) OR json_extract(p.json,'$.managerTenantId') IN (${ids.map(() => '?').join(',')}))`
+  : '(1 = 0)';
+const managedArgs = (ids: string[]) => [...ids, ...ids];
+// Manager-side gates accept a team seat as well as a manager-side home role:
+// a staffer whose one account lives elsewhere still runs the desk for the
+// company that seated them.
+const canManage = (db: any, auth: any) => isManagerRole(auth) || managerTenantIds(db, auth).length > 0;
 
 // ---------------- state deposit rules (cited, or "no rule loaded") ----------------
 // ---------------- nonpayment notice rules (cited, or "no rule loaded") ----------------
@@ -81,9 +103,13 @@ export const DEPOSIT_RULES: Record<string, { returnNoClaimDays: number; claimNot
 export type RentalRole = 'manager' | 'owner' | 'resident' | 'vendor';
 function propertyOf(db: any, id: string) { const r = need(one(db, 'SELECT * FROM rental_properties WHERE id = ?', id), 'Property'); return { ...r, d: JSON.parse(r.json) }; }
 export function rentalRole(db: any, auth: any, propertyId: string): RentalRole | null {
-  const p = one(db, 'SELECT tenant_id FROM rental_properties WHERE id = ?', propertyId);
+  const p = one(db, 'SELECT tenant_id, json FROM rental_properties WHERE id = ?', propertyId);
   if (!p) return null;
-  if (auth.isAdmin || (p.tenant_id === auth.tenantId && BUILDER_ROLES.includes(auth.role))) return 'manager';
+  if (auth.isAdmin) return 'manager';
+  const mine = managerTenantIds(db, auth);
+  let mgrTenant: string | null = null;
+  try { mgrTenant = JSON.parse(p.json).managerTenantId ?? null; } catch { /* a property record always parses */ }
+  if (mine.includes(p.tenant_id) || (mgrTenant !== null && mine.includes(mgrTenant))) return 'manager';
   const m = all(db, 'SELECT role FROM rental_members WHERE property_id = ? AND account_id = ?', propertyId, auth.accountId).map((r) => r.role);
   if (m.includes('owner')) return 'owner';
   if (m.includes('resident')) return 'resident';
@@ -151,9 +177,10 @@ const leaseOf = (db: any, id: string) => { const r = need(one(db, 'SELECT * FROM
 const leaseView = (db: any, r: any) => ({ id: r.id, unitId: r.unit_id, propertyId: r.property_id, status: r.status, ...(r.d ?? JSON.parse(r.json)), ...balanceOf(db, r.id) });
 
 /** Rent charges for the period on or before asOf, and late fees past the grace days -- each once. */
-export function runCharges(db: any, tenantId: string, asOf: string, by: string) {
+export function runCharges(db: any, tenantId: string | string[], asOf: string, by: string) {
+  const ids = Array.isArray(tenantId) ? tenantId : [tenantId];
   const posted: any[] = [];
-  for (const r of all(db, "SELECT l.* FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ? AND l.status = 'active'", tenantId)) {
+  for (const r of all(db, `SELECT l.* FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE ${managedPred(ids)} AND l.status = 'active'`, ...managedArgs(ids))) {
     const d = JSON.parse(r.json);
     if (asOf < d.startOn || (d.endOn && asOf > d.endOn)) continue;
     const period = asOf.slice(0, 7);
@@ -171,10 +198,11 @@ export function runCharges(db: any, tenantId: string, asOf: string, by: string) 
 }
 
 /** Every date the manager must not miss, read off the records. */
-export function deadlines(db: any, tenantId: string, asOf: string) {
+export function deadlines(db: any, tenantId: string | string[], asOf: string) {
+  const ids = Array.isArray(tenantId) ? tenantId : [tenantId];
   const out: any[] = [];
-  const managedUnits = Number(one(db, 'SELECT COUNT(*) AS n FROM rental_units u JOIN rental_properties p ON p.id = u.property_id WHERE p.tenant_id = ?', tenantId).n);
-  for (const r of all(db, 'SELECT l.*, p.json AS pjson FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ?', tenantId)) {
+  const managedUnits = Number(one(db, `SELECT COUNT(*) AS n FROM rental_units u JOIN rental_properties p ON p.id = u.property_id WHERE ${managedPred(ids)}`, ...managedArgs(ids)).n);
+  for (const r of all(db, `SELECT l.*, p.json AS pjson FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE ${managedPred(ids)}`, ...managedArgs(ids))) {
     const d = JSON.parse(r.json), pd = JSON.parse(r.pjson);
     const rule = DEPOSIT_RULES[String(pd.state ?? '').toUpperCase()] ?? null;
     const nrule = NOTICE_RULES[String(pd.state ?? '').toUpperCase()] ?? null;
@@ -230,7 +258,7 @@ export function replyDraft(listing: any, unit: any, question: string) {
 export function mount(app: App) {
   // ======================= properties and units =======================
   app.post('/rentals/properties', 'any', (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
+    if (!canManage(c.db, c.auth)) throw forbidden();
     requireFields(c.body, ['kind', 'name', 'address', 'state']);
     if (!['single_family', 'multifamily'].includes(c.body.kind)) throw bad('kind is single_family or multifamily');
     const state = String(c.body.state).toUpperCase();
@@ -243,9 +271,32 @@ export function mount(app: App) {
       homeId = h.id;
     }
     const id = newId('rp');
-    const tenantId = c.auth.isAdmin ? String(c.body.tenantId ?? '') : c.auth.tenantId;
+    let tenantId: string;
+    if (c.auth.isAdmin) {
+      tenantId = String(c.body.tenantId ?? '');
+    } else {
+      // The property lands on a company the caller manages: their own, or the
+      // one whose team seat they hold (named in the body when it is not home).
+      const mine = managerTenantIds(c.db, c.auth);
+      const want = c.body.tenantId ? String(c.body.tenantId) : null;
+      if (want && !mine.includes(want)) throw new HttpError(403, 'That company is not yours to add property to');
+      tenantId = want ?? (mine.includes(c.auth.tenantId) ? c.auth.tenantId : (mine.length === 1 ? mine[0] : ''));
+      if (!tenantId) throw bad('Say which of your companies this property belongs to (tenantId)');
+    }
     if (!tenantId) throw bad('tenantId is required when an admin creates a property for a company');
-    const d = { name: txt(c.body.name, 120), address: txt(c.body.address, 200), state, homeId, notes: txt(c.body.notes, 1000) };
+    // The managing company, when it differs from the owning one: a builder
+    // hands a property to a property-management company, which then runs it
+    // from its own desk. A management company adding its own property
+    // manages it by definition.
+    let managerTenantId: string | null = null;
+    if (c.body.managerTenantId) {
+      const mt = need(one(c.db, 'SELECT id, kind FROM tenants WHERE id = ?', String(c.body.managerTenantId)), 'Managing company');
+      if (mt.kind !== 'management') throw bad('managerTenantId must be a property-management company');
+      managerTenantId = mt.id;
+    } else if (one(c.db, 'SELECT kind FROM tenants WHERE id = ?', tenantId)?.kind === 'management') {
+      managerTenantId = tenantId;
+    }
+    const d = { name: txt(c.body.name, 120), address: txt(c.body.address, 200), state, homeId, managerTenantId, notes: txt(c.body.notes, 1000) };
     tx(c.db, () => {
       run(c.db, 'INSERT INTO rental_properties (id, tenant_id, kind, json, created_at) VALUES (?,?,?,?,?)', id, tenantId, c.body.kind, JSON.stringify(d), now());
       // A house is one unit; a building gets its units listed.
@@ -275,7 +326,8 @@ export function mount(app: App) {
   });
 
   app.get('/rentals/properties', 'any', (c) => {
-    const ids = isManagerRole(c.auth) ? all(c.db, 'SELECT id FROM rental_properties WHERE tenant_id = ? ORDER BY created_at', c.auth.tenantId).map((r) => r.id)
+    const mine = managerTenantIds(c.db, c.auth);
+    const ids = mine.length ? all(c.db, `SELECT p.id FROM rental_properties p WHERE ${managedPred(mine)} ORDER BY p.created_at`, ...managedArgs(mine)).map((r) => r.id)
       : all(c.db, 'SELECT DISTINCT property_id AS id FROM rental_members WHERE account_id = ?', c.auth.accountId).map((r) => r.id);
     return { properties: ids.map((id) => ({ ...propertyView(c.db, id), myRole: rentalRole(c.db, c.auth, id) })) };
   });
@@ -339,8 +391,9 @@ export function mount(app: App) {
   const unitOf = (db: any, id: string) => { const u = need(one(db, 'SELECT * FROM rental_units WHERE id = ?', id), 'Unit'); return { ...u, ...JSON.parse(u.json) }; };
 
   app.get('/rentals/listings', 'any', (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
-    return { listings: all(c.db, 'SELECT l.* FROM rental_listings l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ? ORDER BY l.created_at DESC', c.auth.tenantId)
+    if (!canManage(c.db, c.auth)) throw forbidden();
+    const mine = managerTenantIds(c.db, c.auth);
+    return { listings: all(c.db, `SELECT l.* FROM rental_listings l JOIN rental_properties p ON p.id = l.property_id WHERE ${managedPred(mine)} ORDER BY l.created_at DESC`, ...managedArgs(mine))
       .map((l) => ({ id: l.id, unitId: l.unit_id, propertyId: l.property_id, status: l.status, ...JSON.parse(l.json),
         leads: Number(one(c.db, 'SELECT COUNT(*) AS n FROM rental_leads WHERE listing_id = ?', l.id).n), applications: Number(one(c.db, 'SELECT COUNT(*) AS n FROM rental_applications WHERE listing_id = ?', l.id).n) })) };
   });
@@ -509,7 +562,8 @@ export function mount(app: App) {
     return { ...leaseView(c.db, l), ledger: all(c.db, 'SELECT id, kind, amount_cents AS amountCents, period, memo, ref, at FROM rent_ledger WHERE lease_id = ? ORDER BY id', l.id) };
   });
 
-  app.get('/rentals/me', 'any', (c) => ({ leases: myLeaseIds(c.db, c.auth.accountId).map((id) => leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', id))) }));
+  app.get('/rentals/me', 'any', (c) => ({ leases: myLeaseIds(c.db, c.auth.accountId).map((id) => leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', id))),
+    managerTenants: managerTenantIds(c.db, c.auth).map((id) => ({ id, name: one(c.db, 'SELECT name FROM tenants WHERE id = ?', id)?.name ?? id })) }));
 
   app.post('/rentals/leases/:id/payments', 'any', (c) => {
     const { l } = leaseAccess(c, ['manager']);
@@ -527,9 +581,9 @@ export function mount(app: App) {
   });
 
   app.post('/rentals/charges/run', 'any', (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
+    if (!canManage(c.db, c.auth)) throw forbidden();
     const asOf = isDate(c.body?.asOf) ? c.body.asOf : today();
-    return { asOf, posted: runCharges(c.db, c.auth.tenantId, asOf, c.auth.accountId) };
+    return { asOf, posted: runCharges(c.db, managerTenantIds(c.db, c.auth), asOf, c.auth.accountId) };
   });
 
   app.post('/rentals/leases/:id/deposit-holding-notice', 'any', (c) => {
@@ -676,8 +730,8 @@ export function mount(app: App) {
   });
 
   app.get('/rentals/deadlines', 'any', (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
-    return { asOf: c.url.searchParams.get('asOf') ?? today(), deadlines: deadlines(c.db, c.auth.tenantId, c.url.searchParams.get('asOf') ?? today()) };
+    if (!canManage(c.db, c.auth)) throw forbidden();
+    return { asOf: c.url.searchParams.get('asOf') ?? today(), deadlines: deadlines(c.db, managerTenantIds(c.db, c.auth), c.url.searchParams.get('asOf') ?? today()) };
   });
 
   // ======================= maintenance =======================
@@ -711,7 +765,7 @@ export function mount(app: App) {
   });
 
   app.get('/rentals/requests', 'any', (c) => {
-    if (isManagerRole(c.auth)) return { requests: syncSentRequests(c.db, all(c.db, 'SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE p.tenant_id = ? ORDER BY r.created_at DESC', c.auth.tenantId), c.auth.accountId).map(reqView) };
+    if (canManage(c.db, c.auth)) { const mine = managerTenantIds(c.db, c.auth); return { requests: syncSentRequests(c.db, all(c.db, `SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE ${managedPred(mine)} ORDER BY r.created_at DESC`, ...managedArgs(mine)), c.auth.accountId).map(reqView) }; }
     if (c.auth.tenantKind === 'vendor') return { requests: all(c.db, "SELECT * FROM rental_requests WHERE json_extract(json,'$.vendorTenantId') = ? ORDER BY created_at DESC", c.auth.tenantId).map(reqView) };
     const leases = myLeaseIds(c.db, c.auth.accountId);
     return { requests: syncSentRequests(c.db, all(c.db, 'SELECT * FROM rental_requests ORDER BY created_at DESC'), c.auth.accountId).map(reqView).filter((r) => r.openedBy === c.auth.accountId || leases.includes(r.leaseId)) };
@@ -835,11 +889,12 @@ export function mount(app: App) {
   // The whole portfolio in one statement — the read the Personal CFO hub mirrors for an owner whose
   // money also lives there. Same honesty rule: recorded figures only, money never held here.
   app.get('/rentals/portfolio/statement', 'any', (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
+    if (!canManage(c.db, c.auth)) throw forbidden();
     const month = String(c.url.searchParams.get('month') ?? today().slice(0, 7));
     if (!/^\d{4}-\d{2}$/.test(month)) throw bad('month is YYYY-MM');
     const properties: any[] = [];
-    for (const p of all(c.db, 'SELECT * FROM rental_properties WHERE tenant_id = ? ORDER BY created_at', c.auth.tenantId)) {
+    const mine = managerTenantIds(c.db, c.auth);
+    for (const p of all(c.db, `SELECT p.* FROM rental_properties p WHERE ${managedPred(mine)} ORDER BY p.created_at`, ...managedArgs(mine))) {
       const leases = all(c.db, 'SELECT id FROM leases WHERE property_id = ?', p.id).map((r) => r.id);
       const sum = (kinds: string[]) => leases.length ? Number(one(c.db, `SELECT COALESCE(SUM(amount_cents),0) AS n FROM rent_ledger WHERE lease_id IN (${leases.map(() => '?').join(',')}) AND kind IN (${kinds.map(() => '?').join(',')}) AND substr(at,1,7) = ?`, ...leases, ...kinds, month).n) : 0;
       const repairCents = all(c.db, "SELECT json FROM rental_requests WHERE property_id = ? AND json_extract(json,'$.completed.costCents') IS NOT NULL AND substr(json_extract(json,'$.completed.at'),1,7) = ?", p.id, month)
@@ -854,21 +909,22 @@ export function mount(app: App) {
 
   // The proposals engine, shared by the desk read and the chat shell: everything waiting,
   // read off the live leases, ledger, deadlines, vacancies and requests of this company.
-  const proposalsFor = (db: any, tenantId: string, asOf: string) => {
+  const proposalsFor = (db: any, tenantId: string | string[], asOf: string) => {
+    const ids = Array.isArray(tenantId) ? tenantId : [tenantId];
     const proposals: any[] = [];
-    for (const l of all(db, "SELECT l.* FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE p.tenant_id = ? AND l.status = 'active'", tenantId)) {
+    for (const l of all(db, `SELECT l.* FROM leases l JOIN rental_properties p ON p.id = l.property_id WHERE ${managedPred(ids)} AND l.status = 'active'`, ...managedArgs(ids))) {
       const d = JSON.parse(l.json), b = balanceOf(db, l.id);
       if (b.balanceCents > 0) proposals.push({ kind: 'rent_reminder', leaseId: l.id, unit: d.unitLabel, balanceCents: b.balanceCents,
         draft: `Hi ${d.residents[0]?.name ?? ''}, a friendly reminder: your balance for ${d.unitLabel} is $${(b.balanceCents / 100).toLocaleString('en-US')}. If you have already paid, thank you — please reply and we will check.`, sends: 'a person sends it' });
     }
-    for (const x of deadlines(db, tenantId, asOf)) proposals.push({ kind: x.kind, leaseId: x.leaseId, unit: x.unit, dueOn: x.dueOn, overdue: x.overdue, what: x.what, rule: x.rule,
+    for (const x of deadlines(db, ids, asOf)) proposals.push({ kind: x.kind, leaseId: x.leaseId, unit: x.unit, dueOn: x.dueOn, overdue: x.overdue, what: x.what, rule: x.rule,
       ...(x.kind === 'lease_ending' ? { note: 'Renewal rent is the owner’s decision — no number is proposed.' } : {}) });
-    for (const u of all(db, "SELECT u.*, p.json AS pj FROM rental_units u JOIN rental_properties p ON p.id = u.property_id WHERE p.tenant_id = ? AND u.status = 'vacant'", tenantId)) {
+    for (const u of all(db, `SELECT u.*, p.json AS pj FROM rental_units u JOIN rental_properties p ON p.id = u.property_id WHERE ${managedPred(ids)} AND u.status = 'vacant'`, ...managedArgs(ids))) {
       const days = daysBetween(u.status_since, asOf);
       const listed = !!one(db, "SELECT 1 FROM rental_listings WHERE unit_id = ? AND status = 'open'", u.id);
       if (days >= 7 || !listed) proposals.push({ kind: 'vacancy', unitId: u.id, unit: u.label, property: JSON.parse(u.pj).name, vacantDays: days, listed, what: listed ? `Vacant ${days} days and listed — review the listing` : 'Vacant and not listed — post a listing' });
     }
-    for (const r of all(db, "SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE p.tenant_id = ? AND r.status IN ('new','assigned')", tenantId)) {
+    for (const r of all(db, `SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE ${managedPred(ids)} AND r.status IN ('new','assigned')`, ...managedArgs(ids))) {
       const d = JSON.parse(r.json), age = daysBetween(r.created_at.slice(0, 10), asOf);
       if (d.triage.urgency === 'emergency' || age >= 3) proposals.push({ kind: d.triage.urgency === 'emergency' ? 'maintenance_emergency' : 'maintenance_waiting', requestId: r.id, category: d.category, ageDays: age, warrantyCovered: !!d.warranty?.covered,
         what: d.warranty?.covered ? 'Covered by the builder’s warranty — send it to the warranty desk' : d.triage.urgency === 'emergency' ? 'Possible emergency — call it in now' : `Waiting ${age} days` });
@@ -877,9 +933,9 @@ export function mount(app: App) {
   };
 
   app.get('/rentals/agent', 'any', (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
+    if (!canManage(c.db, c.auth)) throw forbidden();
     const asOf = c.url.searchParams.get('asOf') ?? today();
-    return { asOf, proposals: proposalsFor(c.db, c.auth.tenantId, asOf), agent: { name: 'Rentals agent', decides: 'never — it drafts and flags; a person sends, approves, assigns and sets every price.' } };
+    return { asOf, proposals: proposalsFor(c.db, managerTenantIds(c.db, c.auth), asOf), agent: { name: 'Rentals agent', decides: 'never — it drafts and flags; a person sends, approves, assigns and sets every price.' } };
   });
 
   // ---------- The rentals chat shell (signed-in desk) ----------
@@ -887,7 +943,7 @@ export function mount(app: App) {
   // proposals engine above; a drafted reply is stored as a PENDING proposal and nothing is
   // sent — the send happens only on POST /rentals/agent/proposals/:id/confirm, by the person.
   app.post('/rentals/agent/command', 'any', async (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
+    if (!canManage(c.db, c.auth)) throw forbidden();
     requireFields(c.body, ['text']);
     const text = String(c.body.text).slice(0, 4000);
     const t = text.toLowerCase();
@@ -908,7 +964,7 @@ export function mount(app: App) {
       run(c.db, 'INSERT INTO agent_messages (tenant_id, account_id, project_id, role, content, at) VALUES (?,?,?,?,?,?)', c.auth.tenantId, c.auth.accountId, lr.id, 'assistant', `Drafted a reply to ${ld.name ?? 'the lead'} — waiting for your confirm to send.`, now());
       return { reply: `Draft ready for ${ld.name ?? 'the lead'} — review it, then confirm to send. Nothing has been sent.`, proposalId: id, draft: d.draft, guarded: d.guarded, needsConfirmation: true, sent: false, proposals: [] };
     }
-    const proposals = proposalsFor(c.db, c.auth.tenantId, asOf);
+    const proposals = proposalsFor(c.db, managerTenantIds(c.db, c.auth), asOf);
     const reply = proposals.length
       ? `${proposals.length} thing(s) waiting: ${proposals.slice(0, 6).map((p: any) => p.what ?? (p.kind === 'rent_reminder' ? `Unit ${p.unit} — balance $${((p.balanceCents ?? 0) / 100).toLocaleString('en-US')}` : p.kind.replace(/_/g, ' '))).join('; ')}.`
       : 'Nothing is waiting — every lease, deadline and request is clear right now.';
@@ -918,7 +974,7 @@ export function mount(app: App) {
 
   // Only the person turns a drafted reply into a sent one (the module-21 R3 rule, rentals side).
   app.post('/rentals/agent/proposals/:id/confirm', 'any', async (c) => {
-    if (!isManagerRole(c.auth)) throw forbidden();
+    if (!canManage(c.db, c.auth)) throw forbidden();
     const pr = need(one(c.db, 'SELECT * FROM agent_proposals WHERE id = ?', c.params[0]), 'Proposal');
     if (pr.tenant_id !== c.auth.tenantId) throw forbidden();
     if (pr.status !== 'pending') throw new HttpError(409, `Proposal is ${pr.status}`);

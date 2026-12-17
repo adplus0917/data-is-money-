@@ -15,12 +15,12 @@ import { run } from '../core/db.ts';
 import { App, HttpError, bad, newId, now, requireFields } from '../core/http.ts';
 import { rentalsPublic } from './63-rentals.ts';
 
-export type RentalsPage = 'overview' | 'sfr' | 'mf' | 'agent' | 'faq' | 'start' | 'signin' | 'desk';
+export type RentalsPage = 'overview' | 'sfr' | 'mf' | 'agent' | 'faq' | 'start' | 'signin' | 'desk' | 'register';
 export const RENTALS_PATHS: Record<string, RentalsPage> = {
   '/rentals': 'overview', '/rentals/single-family': 'sfr', '/rentals/multifamily': 'mf', '/rentals/ai-agent': 'agent', '/rentals/faq': 'faq',
-  '/rentals/start': 'start', '/rentals/sign-in': 'signin', '/rentals/desk': 'desk',
+  '/rentals/start': 'start', '/rentals/sign-in': 'signin', '/rentals/desk': 'desk', '/rentals/register': 'register',
 };
-export const RENTALS_ALWAYS: RentalsPage[] = ['signin', 'desk'];
+export const RENTALS_ALWAYS: RentalsPage[] = ['signin', 'desk', 'register'];
 
 const NAV: Array<[RentalsPage, string, string]> = [
   ['sfr', 'Single-family', '/rentals/single-family'], ['mf', 'Multifamily', '/rentals/multifamily'], ['agent', 'AI agent', '/rentals/ai-agent'], ['faq', 'FAQ', '/rentals/faq'],
@@ -120,7 +120,9 @@ const FAQ: Array<[string, string]> = [
   ['Can the houses we build become rentals?', 'Yes. Link the house’s Home Record and repairs check the builder’s warranty before a paid visit.'],
 ];
 const FAQP = `<div class="wrap"><h1 class="page">Questions</h1><div style="max-width:860px">${FAQ.map(([q, a], i) => `<details class="q"${i === 0 ? ' open' : ''}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></div>`;
-const START = `<div class="wrap"><h1 class="page">Get started</h1><p class="lede">Tell us what you manage and the team will set you up.</p>
+const START = `<div class="wrap"><h1 class="page">Get started</h1><p class="lede">Property management companies open their own account here — no waiting, and no builder account needed. You land in the Rentals desk as its manager, and your team joins from the desk’s Team page.</p>
+<p style="margin:0 0 28px"><a class="btn pri" href="/rentals/register">Register your property management company</a></p>
+<p class="lede" style="font-size:16px">Just looking, or an owner with a few doors? Tell us what you manage and the team will set you up.</p>
 <form class="f" id="rf"><label>I am a<select name="role"><option value="manager">Property manager</option><option value="owner">Owner / investor</option><option value="builder">Builder with rentals</option></select></label>
 <label>Name<input name="name" required></label><label>Email<input name="email" type="email" required></label><label>Company<input name="company"></label><label>Units managed<input name="units" type="number" min="0" max="1000000"></label>
 <button class="btn pri" type="submit">Send</button><p id="rfm" role="status"></p></form></div>
@@ -138,11 +140,54 @@ label{font-size:14px;font-weight:600;display:block;margin:0 0 6px}input{width:10
 <div class="tabs" role="group" aria-label="I am a">${['Manager', 'Resident', 'Owner', 'Vendor'].map((x, i) => `<button type="button" aria-pressed="${i === 0}">${x}</button>`).join('')}</div>
 <form id="si"><label for="em">Email</label><input id="em" type="email" autocomplete="email" required><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
 <p class="err" id="er" role="alert"></p><button class="btn pri go" type="submit">Log in</button></form>
-<p class="small" id="hint">Managers: your company account. Residents and owners: the account from your invite.</p><p class="small"><a href="/rentals">Rentals home</a></p></div>
-<script>{const t=[...document.querySelectorAll('.tabs button')],h=document.getElementById('hint');const H=['Managers: your company account.','Residents: the account from your lease invite.','Owners: the account from your owner invite.','Vendors: your trade account.'];
+<p class="small" id="hint">Managers: your company account. Residents and owners: the account from your invite.</p><p class="small">New property management company? <a href="/rentals/register">Register your company</a> — you land straight in the Rentals desk.</p><p class="small"><a href="/rentals">Rentals home</a></p></div>
+<script>{const t=[...document.querySelectorAll('.tabs button')],h=document.getElementById('hint');const H=['Managers: your company account — a new company registers its own (link below).','Residents: the account from your lease invite.','Owners: the account from your owner invite.','Vendors: your trade account.'];
 t.forEach((b,i)=>b.addEventListener('click',()=>{t.forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');h.textContent=H[i];}));
 document.getElementById('si').addEventListener('submit',async(e)=>{e.preventDefault();const er=document.getElementById('er');er.textContent='';try{const r=await fetch('/api/v1/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:document.getElementById('em').value,password:document.getElementById('pw').value})});const j=await r.json();
-if(!r.ok){er.textContent=j.error||'Could not log in';return;}try{sessionStorage.setItem('btk_token',j.token);}catch(_){}location.href='/rentals/desk';}catch(_){er.textContent='Could not reach the server — try again.';}});}</script></body></html>`;
+if(!r.ok){er.textContent=j.error||'Could not log in';return;}try{sessionStorage.setItem('btk_token',j.sessionToken);}catch(_){}location.href='/rentals/desk';}catch(_){er.textContent='Could not reach the server — try again.';}});}</script></body></html>`;
+}
+
+// The property-management company's own door (module 65, Dec 17 2026): register
+// the company here and land in the Rentals desk — never inside a builder
+// company. The same page takes a team invite: the seat lands on the person's
+// one account (module 65's claim), then straight into the desk.
+function registerPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Register your company · BuildToKey Rentals</title><meta name="robots" content="noindex,nofollow"><style>${BASE}
+body{min-height:100vh;display:grid;place-items:center;background:linear-gradient(180deg,#eef3ff,#fff);padding:28px 0}.box{width:min(480px,94vw);background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 50px rgba(19,32,51,.12);padding:32px}
+.logo{font-weight:800;font-size:24px;text-align:center}.logo span{color:var(--acc)}h1{font-size:18px;text-align:center;margin:6px 0 8px;font-weight:600}h2{font-size:16px;margin:26px 0 6px}
+label{font-size:14px;font-weight:600;display:block;margin:0 0 6px}input{width:100%;font:inherit;padding:11px 12px;border:1px solid #c9d1db;border-radius:8px;margin-bottom:14px}input[type=checkbox]{width:auto;margin:0 8px 0 0}
+.go{width:100%;border-radius:999px}.err{color:var(--bad);font-size:14px;min-height:20px}.ok{color:var(--ok);font-size:14.5px}.small{font-size:13.5px;color:var(--mute);text-align:center;margin-top:16px}.key{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px}</style></head><body>
+<div class="box"><div class="logo">BuildToKey <span>Rentals</span></div><h1>Register your property management company</h1>
+<p class="small" style="margin-top:0">Your own company account, straight into the Rentals desk: properties, leases, rent, maintenance and owner statements. Your team joins from the desk’s Team page. BuildToKey never holds rent or deposits.</p>
+<form id="rg"><label for="co">Company (legal name)</label><input id="co" autocomplete="organization" required>
+<label for="cn">Your name</label><input id="cn" autocomplete="name" required>
+<label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
+<label for="ph">Phone</label><input id="ph" type="tel" autocomplete="tel" required>
+<label for="pw">Password (10+ characters)</label><input id="pw" type="password" autocomplete="new-password" required>
+<label style="font-weight:400"><input type="checkbox" id="tm">I accept the BuildToKey platform terms.</label>
+<p class="err" id="er" role="alert"></p><p class="ok" id="okm" role="status"></p><p class="key" id="key" hidden></p>
+<button class="btn pri go" type="submit">Create the company account</button></form>
+<p class="small">Already registered? <a href="/rentals/sign-in">Sign in</a></p>
+<h2>Have a team invite?</h2>
+<p class="small" style="text-align:left;margin-top:0">Your company’s owner sends you an invite token. Paste it here: a new account is created under the company, or — if you already have a BuildToKey account — enter ITS password and the seat is added to that same account.</p>
+<form id="ac"><label for="tk">Invite token</label><input id="tk" required>
+<label for="an">Your name (new accounts only)</label><input id="an" autocomplete="name">
+<label for="ap">Password — yours, or a new one (10+ characters)</label><input id="ap" type="password" autocomplete="current-password" required>
+<label style="font-weight:400"><input type="checkbox" id="atm">I accept the BuildToKey platform terms.</label>
+<p class="err" id="aer" role="alert"></p>
+<button class="btn pri go" type="submit">Join the company</button></form>
+<p class="small"><a href="/rentals">Rentals home</a></p></div>
+<script>{var post=async(u,b)=>{var r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});var j=await r.json();if(!r.ok)throw new Error(j.error||'Something went wrong');return j;};
+document.getElementById('rg').addEventListener('submit',async(e)=>{e.preventDefault();var er=document.getElementById('er'),okm=document.getElementById('okm'),key=document.getElementById('key');er.textContent='';okm.textContent='';key.hidden=true;
+if(!document.getElementById('tm').checked){er.textContent='Accept the platform terms to register.';return;}
+try{var j=await post('/api/v1/rentals/register',{company:document.getElementById('co').value,contactName:document.getElementById('cn').value,email:document.getElementById('em').value,phone:document.getElementById('ph').value,password:document.getElementById('pw').value,acceptTerms:true});
+okm.textContent='Your company is registered. Store your account key now — it is shown once — then sign in.';key.textContent=j.apiKey;key.hidden=false;
+var p=document.createElement('p');p.className='small';var a=document.createElement('a');a.href='/rentals/sign-in';a.textContent='Go to sign in';p.appendChild(a);okm.after(p);}catch(e2){er.textContent=e2.message;}});
+document.getElementById('ac').addEventListener('submit',async(e)=>{e.preventDefault();var er=document.getElementById('aer');er.textContent='';
+if(!document.getElementById('atm').checked){er.textContent='Accept the platform terms to join.';return;}
+var tk=document.getElementById('tk').value.trim();
+try{var j=await post('/api/v1/rentals/team/invites/'+encodeURIComponent(tk)+'/accept',{name:document.getElementById('an').value,password:document.getElementById('ap').value,acceptTerms:true});
+try{sessionStorage.setItem('btk_token',j.token);}catch(_){}location.href='/rentals/desk';}catch(e2){er.textContent=e2.message;}});}</script></body></html>`;
 }
 
 const DESK_CSS = BASE + `
@@ -179,7 +224,7 @@ const table=(cols,rows)=>el('table',{},el('thead',{},el('tr',{},cols.map(c=>el('
 const msg=()=>el('p',{class:'msg',role:'status'});const run=async(m,fn,after)=>{m.className='msg';m.textContent='Working…';try{const r=await fn();m.textContent='Done.';if(after)after(r);}catch(e){m.className='msg e';m.textContent=e.message;}};
 const fd=(f)=>Object.fromEntries(new FormData(f));const today=()=>new Date().toISOString().slice(0,10);
 let ROLE=null,VIEW=null,PROPS=[];
-const MENUS={manager:[['Portfolio','dash','Dashboard'],['Portfolio','props','Properties'],['Portfolio','roll','Rent roll'],['Leasing','leasing','Leasing'],['Residents','leases','Leases'],['Residents','maint','Maintenance'],['Residents','dead','Deadlines'],['Owners','stmt','Owner statement'],['AI','agent','AI agent']],
+const MENUS={manager:[['Portfolio','dash','Dashboard'],['Portfolio','props','Properties'],['Portfolio','roll','Rent roll'],['Leasing','leasing','Leasing'],['Residents','leases','Leases'],['Residents','maint','Maintenance'],['Residents','dead','Deadlines'],['Owners','stmt','Owner statement'],['AI','agent','AI agent'],['Company','team','Team']],
  owner:[['Portfolio','props','Properties'],['Portfolio','roll','Rent roll'],['Owners','stmt','Owner statement']],resident:[['My home','mylease','My lease'],['My home','maint','Requests']],vendor:[['Work','maint','Work orders']]};
 const drawNav=()=>{nav.textContent='';let g=null;for(const[grp,k,l]of MENUS[ROLE]||[]){if(grp!==g){nav.appendChild(el('div',{class:'grp'},grp));g=grp;}nav.appendChild(el('button',{'aria-current':VIEW===k?'page':null,on:{click:()=>{VIEW=k;nav.classList.remove('open');show();}}},l));}};
 const propPicker=(cb)=>{const s=el('select',{},PROPS.map(p=>el('option',{value:p.id},p.name)));s.addEventListener('change',()=>cb(s.value));return s;};
@@ -230,6 +275,12 @@ const V={
   const chat=el('div',{class:'box'},el('h3',{style:'margin:0 0 8px'},'Talk to the Rentals agent'),el('p',{class:'muted'},'“What’s waiting?” reads the live leases, ledger, deadlines and requests. To draft a reply, name the lead: “draft a reply to lead <id>: <their question>” — the draft is only sent after you confirm it.'),el('div',{style:'display:flex;gap:8px'},inp,el('button',{class:'act',on:{click:ask}},'Ask')),log,m);
   return [el('h1',{},'AI agent'),el('p',{class:'muted'},ag.agent.decides),chat,
   table(['What','Unit','Detail',''],ag.proposals.map(p=>el('tr',{},el('td',{},tag(p.kind.replace(/_/g,' '),p.overdue||p.kind==='maintenance_emergency'?'bad':'acc')),el('td',{},p.unit||'—'),el('td',{},p.what||(p.balanceCents?'Balance '+$$(p.balanceCents):''),p.note?el('div',{class:'muted'},p.note):null),el('td',{},p.draft?el('div',{class:'draft'},p.draft):''))))];},
+ async team(){const t=await api('GET','/rentals/team');const out=[el('h1',{},'Team'),el('p',{class:'muted'},'Your company’s people in Rentals. A seat works in property management only — this company’s properties, leases, maintenance and statements. One person keeps one BuildToKey account: if they already have one, the seat is added to it.')];
+  out.push(table(['Person','Seat','How they joined'],t.members.map(m=>el('tr',{},el('td',{},el('b',{},m.name||m.email),el('div',{class:'muted'},m.email)),el('td',{},m.role==='manager_owner'?'Owner':'Team member'),el('td',{},m.seat==='company'?tag('Company account','acc'):tag('By invite','ok'))))));
+  if(t.pendingInvites.length)out.push(el('div',{class:'box'},el('h3',{style:'margin:0 0 8px'},'Invites waiting'),table(['Email','Seat','Expires'],t.pendingInvites.map(i=>el('tr',{},el('td',{},i.email),el('td',{},i.role==='manager_owner'?'Co-owner':'Team member'),el('td',{},String(i.expiresAt).slice(0,10)))))));
+  const m=msg();const f=el('form',{class:'row'},el('label',{},'Email',el('input',{name:'email',type:'email',required:true})),el('label',{},'Seat',el('select',{name:'role'},el('option',{value:'manager_staff'},'Team member'),el('option',{value:'manager_owner'},'Co-owner'))),el('button',{class:'act',type:'submit'},'Invite'));
+  f.addEventListener('submit',e=>{e.preventDefault();const d=fd(f);run(m,()=>api('POST','/rentals/team/invites',{email:d.email,role:d.role}),r=>{m.textContent='Invite created — send this token to '+r.email+': '+r.token+' — they join on the Rentals register page (“Have a team invite?”).';});});
+  out.push(el('div',{class:'box'},el('h3',{style:'margin:0 0 8px'},'Add a team member'),f,m));return out;},
  async mylease(){const me=await api('GET','/rentals/me');if(!me.leases.length)return [el('h1',{},'My lease'),el('p',{class:'muted'},'No lease on this account yet.')];const l=me.leases[0];const full=await api('GET','/rentals/leases/'+l.id);
   return [el('h1',{},'My lease'),el('div',{class:'cards'},el('div',{class:'k'},el('b',{},$$(full.rentCents)),el('span',{},'Rent, due day '+full.dueDay)),el('div',{class:'k'+(full.balanceCents>0?' warn':'')},el('b',{},$$(full.balanceCents)),el('span',{},'Balance')),el('div',{class:'k'},el('b',{style:'font-size:18px'},full.endOn||'Month to month'),el('span',{},'Lease ends'))),
    el('p',{class:'muted'},'Pay through your manager’s payment link. BuildToKey never holds rent.'),table(['Date','Entry','Amount'],full.ledger.map(x=>el('tr',{},el('td',{},String(x.at).slice(0,10)),el('td',{},x.memo||x.kind),el('td',{},(['payment','credit'].includes(x.kind)?'−':'')+$$(x.amountCents)))))];},
@@ -237,8 +288,9 @@ const V={
 const show=async()=>{drawNav();main.textContent='';main.appendChild(el('p',{class:'muted'},'Loading…'));try{const parts=await V[VIEW]();main.textContent='';for(const p of parts)if(p)main.appendChild(p);}catch(e){main.textContent='';main.appendChild(el('p',{class:'msg e'},e.message));}};
 const boot=async()=>{let me={};try{me=await api('GET','/me');$('#who').textContent=me.email||'';}catch(_){}
  try{PROPS=(await api('GET','/rentals/properties')).properties;}catch(_){PROPS=[];}
- const mgr=['builder_owner','builder_staff'].includes(me.role);const roles=PROPS.map(p=>p.myRole);
- ROLE=mgr?'manager':me.kind==='vendor'?'vendor':roles.includes('owner')?'owner':roles.includes('resident')?'resident':null;
+ let rme={};try{rme=await api('GET','/rentals/me');}catch(_){}
+ const mgr=['builder_owner','builder_staff','manager_owner','manager_staff'].includes(me.role)||(rme.managerTenants||[]).length>0;const roles=PROPS.map(p=>p.myRole);
+ ROLE=mgr||roles.includes('manager')?'manager':me.kind==='vendor'?'vendor':roles.includes('owner')?'owner':roles.includes('resident')?'resident':null;
  if(!ROLE){main.textContent='';main.appendChild(el('p',{},'No rentals on this account yet. Your manager sends you an invite.'));return;}
  if(!VIEW||!(MENUS[ROLE].some(x=>x[1]===VIEW)))VIEW=MENUS[ROLE][0][1];show();};
 $('#out').addEventListener('click',async()=>{try{await api('POST','/auth/logout',{});}catch(_){}try{sessionStorage.removeItem('btk_token');}catch(_){}location.href='/rentals/sign-in';});
@@ -253,6 +305,7 @@ export function renderRentals(page: RentalsPage): string {
     case 'faq': return shell(page, 'FAQ', 'Questions about BuildToKey Rentals.', FAQP);
     case 'start': return shell(page, 'Get started', 'Get started with BuildToKey Rentals.', START);
     case 'signin': return signin();
+    case 'register': return registerPage();
     case 'desk': return desk();
   }
 }

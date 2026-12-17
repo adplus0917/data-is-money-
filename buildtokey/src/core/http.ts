@@ -6,8 +6,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { one, type DB } from './db.ts';
 import { gate } from './gates.ts';
 
-export type Role = 'builder_owner' | 'builder_staff' | 'engineer' | 'homeowner' | 'sub' | 'supplier' | 'manufacturer' | 'lender' | 'vendor';
+export type Role = 'builder_owner' | 'builder_staff' | 'engineer' | 'homeowner' | 'sub' | 'supplier' | 'manufacturer' | 'lender' | 'vendor' | 'manager_owner' | 'manager_staff';
 export const BUILDER_ROLES: Role[] = ['builder_owner', 'builder_staff'];
+// Property management (module 65, Dec 17 2026): a management company's owner
+// and its team seats. Manager-side in Rentals (module 63) and nowhere else.
+export const MANAGER_ROLES: Role[] = ['manager_owner', 'manager_staff'];
 
 export interface Auth {
   isAdmin: boolean;

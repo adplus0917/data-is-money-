@@ -67,11 +67,12 @@ import * as m61 from './modules/61-build-ops.ts';
 import * as m62 from './modules/62-build-site.ts';
 import * as m63 from './modules/63-rentals.ts';
 import * as m64 from './modules/64-rentals-site.ts';
+import * as m65 from './modules/65-rentals-access.ts';
 import { pump } from './core/events.ts';
 
 // 45 is intentionally absent: it is reserved for the NetSuite CFO plug on its own branch.
 // The v8 merge kit's modules landed at 46–52 (kit 43–49 renumbered — live main already owned 43/44).
-export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m46, m47, m48, m49, m50, m51, m52, m60, m61, m62, m63, m64];
+export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m46, m47, m48, m49, m50, m51, m52, m60, m61, m62, m63, m64, m65];
 
 // Smart Land tile proxy cache (see the /tiles route in createApp).
 const tileCache = new Map<string, Buffer>();

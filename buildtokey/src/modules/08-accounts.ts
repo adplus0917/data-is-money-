@@ -35,8 +35,9 @@ export function grantConsent(db: any, accountId: string, tenantId: string, key: 
 const ROLES_BY_KIND: Record<string, Role[]> = {
   builder: ['builder_owner', 'builder_staff', 'engineer', 'homeowner'],
   sub: ['sub'], supplier: ['supplier'], manufacturer: ['manufacturer'], lender: ['lender'], vendor: ['vendor'], household: ['homeowner'],
+  management: ['manager_owner', 'manager_staff'],
 };
-export const OWNER_ROLE: Record<string, Role> = { builder: 'builder_owner', sub: 'sub', supplier: 'supplier', manufacturer: 'manufacturer', lender: 'lender', vendor: 'vendor', household: 'homeowner' };
+export const OWNER_ROLE: Record<string, Role> = { builder: 'builder_owner', sub: 'sub', supplier: 'supplier', manufacturer: 'manufacturer', lender: 'lender', vendor: 'vendor', household: 'homeowner', management: 'manager_owner' };
 
 // ---------- Passwords (Dec 2 2026: email + password sign-in) ----------
 // scrypt with a per-account salt, stored as scrypt:<salt>:<hash> (base64).
@@ -197,7 +198,7 @@ export function mount(app: App) {
 
   app.post('/admin/tenants', 'admin', (c) => {
     requireFields(c.body, ['name', 'kind', 'ownerEmail']);
-    if (!(c.body.kind in OWNER_ROLE)) throw bad('kind must be builder, sub, supplier, manufacturer, lender or vendor');
+    if (!(c.body.kind in OWNER_ROLE)) throw bad('kind must be builder, sub, supplier, manufacturer, lender, vendor or management');
     return tx(c.db, () => {
       const id = c.body.id ?? newId('ten');
       const settings = { ...(c.body.settings ?? {}), ...(c.body.kind === 'builder' ? { tier: TIERS.includes(c.body.tier) ? c.body.tier : 'builder' } : {}) };
@@ -208,7 +209,7 @@ export function mount(app: App) {
   });
 
   // Owners add staff, engineers and homeowner accounts in their own tenant.
-  app.post('/accounts', ['builder_owner', 'sub', 'supplier', 'manufacturer', 'lender'], (c) => {
+  app.post('/accounts', ['builder_owner', 'sub', 'supplier', 'manufacturer', 'lender', 'manager_owner'], (c) => {
     requireFields(c.body, ['email', 'role']);
     const kind = c.auth.tenantKind;
     if (!ROLES_BY_KIND[kind]?.includes(c.body.role)) throw bad(`A ${kind} tenant cannot create ${c.body.role} accounts`);

@@ -164,6 +164,12 @@ CREATE TABLE IF NOT EXISTS rental_units (id TEXT PRIMARY KEY, property_id TEXT N
   status TEXT NOT NULL CHECK (status IN ('vacant','occupied','notice','offline')), status_since TEXT NOT NULL, UNIQUE (property_id, label));
 CREATE TABLE IF NOT EXISTS rental_members (property_id TEXT NOT NULL, account_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('owner','resident')), lease_id TEXT, since TEXT NOT NULL, PRIMARY KEY (property_id, account_id, role));
 CREATE TABLE IF NOT EXISTS rental_invites (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, property_id TEXT NOT NULL, lease_id TEXT, email TEXT NOT NULL, role TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, accepted_at TEXT);
+-- Company team seats (module 65): a seat is a hat on the person's ONE account — the account's
+-- home stays its own company; the seat makes it a rentals manager for the seating company.
+-- team_invites is the claim door (token shown once, 14 days, single use), like rental_invites
+-- one level up: company-scoped instead of property-scoped.
+CREATE TABLE IF NOT EXISTS tenant_members (tenant_id TEXT NOT NULL, account_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('manager_owner','manager_staff')), since TEXT NOT NULL, PRIMARY KEY (tenant_id, account_id));
+CREATE TABLE IF NOT EXISTS team_invites (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, tenant_id TEXT NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('manager_owner','manager_staff')), created_at TEXT NOT NULL, expires_at TEXT NOT NULL, accepted_at TEXT);
 CREATE TABLE IF NOT EXISTS rental_listings (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL, property_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('open','closed')), created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rental_leads (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rental_applications (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('submitted','screening','approved','denied','withdrawn')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);

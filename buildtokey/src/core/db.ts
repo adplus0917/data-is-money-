@@ -16,7 +16,7 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS tenants (
   id TEXT PRIMARY KEY, name TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('builder','sub','supplier','manufacturer','lender','vendor','household')),
+  kind TEXT NOT NULL CHECK (kind IN ('builder','sub','supplier','manufacturer','lender','vendor','household','management')),
   settings_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL
 );
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS tenants (
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
   email TEXT NOT NULL UNIQUE, phone TEXT, name TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL CHECK (role IN ('builder_owner','builder_staff','engineer','homeowner','sub','supplier','manufacturer','lender','vendor')),
+  role TEXT NOT NULL CHECK (role IN ('builder_owner','builder_staff','engineer','homeowner','sub','supplier','manufacturer','lender','vendor','manager_owner','manager_staff')),
   api_key_hash TEXT NOT NULL UNIQUE, password_hash TEXT, created_at TEXT NOT NULL
 );
 
