@@ -10,7 +10,7 @@ import { App, BUILDER_ROLES, HttpError, bad, need, requireFields } from '../core
 import { loadProject } from '../core/repo.ts';
 import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, decideClaim, dispatchClaim, ensureLotForProject, evaluateStall, eventsFor, fileClaim, fileWaiver, getLot, homeownerClaimView, homeownerDrawsView, homeownerHeadlineView, homeownerHomeRecordView, homeownerOwnView, homeownerProgressView, homeownerSelectionsView, homeownerVpoDetail, issueSubVpo, ledgerFor, lotByAssignment, lotByClaim, lotByEvidence, lotByHomeownerDraw, lotByHomeownerVpo, lotByVpo, lotByWaiver, lotsByVendor, postLedger, proposeHomeownerVpo, recordBuilderProgressClaim, recordCertificateOfOccupancy, recordClosing, recordCompletionEstimate, recordHomeownerSelection, recordLotPurchased, recordSubBilling, recordSubPayment, requestWaiver, respondAssignment, recordHomeownerDraw, respondHomeownerVpo, respondSubVpo, reviewSubEvidence, revokeAssignment, runClaimCoverageCheck, saveLot, setHomeownerDrawState, setHomeownerSelectionStatus, setLotPin, setSubContract, setSubDrawSlice, subJobView, submitSubEvidence, verifyClaim } from '../spine/store.ts';
 import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyFromSubEvidence, verifyMovePay } from '../spine/chains.ts';
-import { findTestWorkspaceLot, resetTestWorkspace, seedTestWorkspace, testWorkspaceFingerprint } from '../spine/test-workspace.ts';
+import { findTestWorkspaceLot, resetTestWorkspace, seedTestWorkspace, testWorkspaceFingerprint, testWorkspaceQaAccess } from '../spine/test-workspace.ts';
 
 const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
 
@@ -148,6 +148,10 @@ export function mount(app: App) {
     if (!lot) throw new HttpError(404, 'test_workspace_not_seeded');
     return { lot, fingerprint: testWorkspaceFingerprint(lot) };
   });
+  // Defect #26, part 2: the QA role-access package for the synthetic job —
+  // the named seats, their real platform roles, and their windows on the
+  // SAME record. Lender seat excluded by name (Gate 1 stays OFF).
+  app.get('/spine/test-workspace/qa-access', BUILDER_ROLES, (c) => testWorkspaceQaAccess(c.db, c.auth.tenantId));
   app.post('/spine/test-workspace/reset', BUILDER_ROLES, (c) => {
     const lot = findTestWorkspaceLot(c.db, c.auth.tenantId);
     if (!lot) throw new HttpError(404, 'test_workspace_not_seeded');

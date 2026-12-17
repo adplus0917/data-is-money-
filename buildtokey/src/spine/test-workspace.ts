@@ -152,3 +152,41 @@ export function resetTestWorkspace(db: DB, lotId: string, actor: string): { lot:
   const after = getLot(db, lot.id)!;
   return { lot: after, fingerprint: testWorkspaceFingerprint(after) };
 }
+
+// ---------- Defect #26, part 2: the QA role-access package ----------
+// Tyler's Dec 11 ask names the seats QA must be able to sign in as: builder,
+// ABC X, field supervisor, rentals/management, accounting — plus the
+// homeowner and sub seats the fence already defines. The platform role enum
+// (core/db.ts) has NO separate rentals or accounting role, so this package
+// is honest about the mapping instead of inventing roles: those seats sign
+// in as builder_staff on the builder tenant, and their window is the seat's
+// named slice of the SAME lot record. The package is data on the synthetic
+// lot only — it creates no accounts and no sessions; account creation stays
+// with module 08. The LENDER seat is EXCLUDED, by name: Gate 1 (lender
+// channel OFF) — no lender login is packaged, created, or implied until
+// Miguel opens the channel.
+export interface QaAccessSeat {
+  readonly seat: string; readonly label: string; readonly role: string; readonly tenantKind: string;
+  readonly window: string; readonly canSee: readonly string[]; readonly cannotSee: readonly string[];
+}
+export const TEST_WORKSPACE_QA_SEATS: readonly QaAccessSeat[] = [
+  { seat: 'builder', label: 'Builder / Contractor QA (Tyler)', role: 'builder_owner', tenantKind: 'builder', window: 'full lot record + ledger + events', canSee: ['anchor', 'cap', 'draws', 'verified_pct', 'sub_slices'], cannotSee: [] },
+  { seat: 'abc_x', label: 'ABC X QA', role: 'builder_staff', tenantKind: 'builder', window: 'full lot record (builder tenant)', canSee: ['anchor', 'draws', 'verified_pct', 'sub_slices'], cannotSee: ['other_tenants'] },
+  { seat: 'field_supervisor', label: 'Field supervisor QA', role: 'builder_staff', tenantKind: 'builder', window: 'lot record + evidence/QC queue', canSee: ['verified_pct', 'evidence', 'schedule'], cannotSee: ['other_tenants'] },
+  { seat: 'rentals_management', label: 'Rentals / management QA (Adriana)', role: 'builder_staff', tenantKind: 'builder', window: 'lot record (builder tenant) — no separate rentals role exists in the platform enum; named here so the gap is visible, not hidden', canSee: ['verified_pct', 'closing', 'claims'], cannotSee: ['other_tenants'] },
+  { seat: 'accounting', label: 'Accounting / CFO QA', role: 'builder_staff', tenantKind: 'builder', window: 'lot record + ledger (Personal CFO reads the same ledger)', canSee: ['anchor', 'ledger', 'draws', 'verified_pct'], cannotSee: ['other_tenants'] },
+  { seat: 'homeowner', label: 'Homeowner QA', role: 'homeowner', tenantKind: 'household', window: 'own lot only — bound to the homeowner account on the lot record', canSee: ['verified_pct_headline', 'own_draws', 'own_selections', 'own_claims'], cannotSee: ['builder_margin', 'other_lots', 'sub_business'] },
+  { seat: 'sub', label: 'Sub / trade QA', role: 'sub', tenantKind: 'sub', window: 'own assignments only (My Jobs) — no assignment, no window', canSee: ['own_stage_verified_pct', 'own_po', 'own_payments'], cannotSee: ['anchor', 'cap', 'job_totals', 'other_subs'] },
+] as const;
+
+export function testWorkspaceQaAccess(db: DB, tenantId: string) {
+  assertTestWorkspaceEnabled();
+  const lot = findTestWorkspaceLot(db, tenantId);
+  if (!lot) throw new HttpError(404, 'test_workspace_not_seeded');
+  return {
+    lotId: lot.id, label: TEST_WORKSPACE_LABEL, synthetic: true as const,
+    seats: TEST_WORKSPACE_QA_SEATS,
+    lender: { seat: 'lender', status: 'excluded' as const, reason: 'Gate 1: lender channel OFF (channel_disabled) — no lender login is packaged or created until Miguel opens the channel' },
+    notes: ['No accounts or sessions are created by this package — accounts stay with module 08.', 'Every seat reads the SAME spine lot record; no seat gets a copy or a second database.', 'Test-only notifications and funding are NOT part of this package (Defect #26, part 3).'],
+  };
+}

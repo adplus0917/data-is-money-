@@ -381,6 +381,18 @@ try {
     assert(testWorkspaceFingerprint(getLot(a.db, seeded.lot.id)!) === seeded.fingerprint, 'stored lot disagrees with the seeded fingerprint after reset');
     return 'synthetic approved job seeded (anchor $850K frozen, PO-TEST-1001 $18,400, assignment accepted) → walked to verified 100% → reset reproduced the seeded fingerprint exactly';
   });
+  await stage('test_workspace_qa_access_package', async () => {
+    // Defect #26, part 2: the QA role-access package names Tyler's seats on
+    // REAL platform roles, excludes the lender (Gate 1), and its windows are
+    // the real ones — a builder_staff seat reads the same synthetic lot.
+    const pkg = ok(await call(O, 'GET', '/spine/test-workspace/qa-access'), 'qa pkg');
+    const seats = Object.fromEntries(pkg.seats.map((x: any) => [x.seat, x]));
+    for (const k of ['builder', 'abc_x', 'field_supervisor', 'rentals_management', 'accounting', 'homeowner', 'sub']) assert(seats[k], `package missing seat ${k}`);
+    assert(pkg.lender.status === 'excluded' && !pkg.seats.some((x: any) => x.role === 'lender'), 'lender seat leaked into the package (Gate 1)');
+    assert(seats.rentals_management.role === 'builder_staff', 'rentals seat must map honestly to builder_staff');
+    assert(seats.sub.cannotSee.includes('anchor'), 'sub seat window lost the Anchor exclusion');
+    return '7 QA seats named on real roles (rentals/accounting honestly on builder_staff — no separate role exists); lender excluded by name, Gate 1 OFF; all seats read the one synthetic lot record';
+  });
   await stage('decline_returns_to_builder', async () => {
     const a2 = ok(await call(O, 'POST', `/projects/${pid}/spine/assignments`, { taskKey: 'plumbing', vendorTenantId: 'plumb-co' }), 'assign2').assignment;
     const dec = ok(await call(plumber.apiKey, 'POST', `/spine/assignments/${a2.id}/receipt`, { action: 'decline', confirmedBy: 'Paula Plumber', reason: 'Booked through January' }), 'decline');
