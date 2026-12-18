@@ -36,3 +36,11 @@ Coordinated turn: turn rate = g·tan(bank)/airspeed. Slower = faster heading cha
 - Hover/low-speed lateral shift (tilt, accelerate/decelerate): 30° tilt shifts 10 m in ~2.7 s; 45° tilt in ~2.0 s.
 Open unknowns seat-11/13/14 must close: actual cruise speed, roll-in time (differential drum vs 7.5 N·m/drum vanes), structural g margin, power spike vs 3 kW continuous cell + battery buffer, acoustic spike at 1.4–2.0 g.
 Design implication to test: the fastest dwell-break may be slow down + hard bank, or a lateral drum-thrust shift, not a cruise-speed turn — quantify both.
+
+## Maneuver 2 — Duck Down (added by Miguel, Dec 18, 2026, 9:28 AM ET)
+Miguel: "duck down." A rapid descent as the second evasive maneuver, studied alongside the 90-degree shift:
+1. **Descent rate:** fastest controlled drop the drum configuration can execute (m/s), and altitude lost in the first 1 and 2 seconds — the laser's dwell breaks when the target leaves the predicted point vertically, and a drop can also put terrain or structures between the drone and the shooter (line-of-sight break, the strongest outcome).
+2. **The pull-out is the cost:** descent itself is cheap (gravity works, drums throttle down) — the energy and g questions sit in the recovery. State pull-out g vs structural margin and the power spike vs cell + landing reserve, same accounting as the shift.
+3. **Floor rule:** minimum safe altitude for the maneuver by environment (open field vs urban) — a duck that trades a laser for the ground is a failure; the brain must know the floor before it needs it.
+4. **Combined profile:** duck + shift together (drop while turning) as the full evasive sequence, and the acoustic signature of the descent (drums unloading may actually go quieter — verify in sim, don't assume).
+Seats: same owners as the shift (11 aero, 13 structures, 14 energy, 12 acoustics, 10 verify). First numbers due in the Dec 18, 8 PM package with the shift results.
