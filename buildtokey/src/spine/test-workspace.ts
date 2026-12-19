@@ -27,7 +27,7 @@ import {
   appendEvent, createAssignment, createLot, getLot, lockReferenceSet, lotsByTenant,
   recordLoanApproved, recordLotPurchased, respondAssignment, saveLot, setLotPin, setSubContract,
 } from './store.ts';
-import type { LotRecord } from './types.ts';
+import type { LotRecord, TestFunding, TestNotification, TestRental } from './types.ts';
 
 type DB = any;
 
@@ -124,6 +124,15 @@ export function seedTestWorkspace(db: DB, o: {
   }, o.actor);
   lot = getLot(db, lot.id)!;
 
+  // Defect #26, part 3: the synthetic rental rides the SAME lot record, and
+  // the test-only operations start empty — all three are part of the seeded
+  // snapshot, so reset restores the rental and clears the test logs exactly.
+  lot.testRental = { ...TEST_WORKSPACE_RENTAL };
+  lot.testNotifications = [];
+  lot.testFunding = [];
+  saveLot(db, lot);
+  lot = getLot(db, lot.id)!;
+
   // Snapshot the seeded fields (identity excluded) — reset restores these.
   const { tenantId: _t, projectId: _p, accountId: _a, id: _i, ...fields } = lot as any;
   lot.testWorkspace = {
@@ -178,6 +187,103 @@ export const TEST_WORKSPACE_QA_SEATS: readonly QaAccessSeat[] = [
   { seat: 'homeowner', label: 'Homeowner QA', role: 'homeowner', tenantKind: 'household', window: 'own lot only — bound to the homeowner account on the lot record', canSee: ['verified_pct_headline', 'own_draws', 'own_selections', 'own_claims'], cannotSee: ['builder_margin', 'other_lots', 'sub_business'] },
   { seat: 'sub', label: 'Sub / trade QA', role: 'sub', tenantKind: 'sub', window: 'own assignments only (My Jobs) — no assignment, no window', canSee: ['own_stage_verified_pct', 'own_po', 'own_payments'], cannotSee: ['anchor', 'cap', 'job_totals', 'other_subs'] },
 ] as const;
+
+// ---------- Defect #26, part 3: synthetic rental + test-only ops ----------
+// The rentals/management QA seat (part 2) had no tenancy to walk, and QA's
+// end-to-end checks (PO → delivery → verified % → draw package) had no safe
+// way to exercise notifications or funding. This part seeds ONE synthetic
+// rental on the synthetic lot and adds test-only operations with hard rules:
+//   - Notifications are LOGGED with channel 'test_only' and sent:false. Any
+//     real channel (email/sms/push) is refused — receipts stay portal-only
+//     (Miguel's Dec 1 ruling) and nothing leaves the platform from here.
+//   - Funding is recorded as test-only entries with realMoney:false and a
+//     named source document. It NEVER posts to the lot's ledger (ledgerFor
+//     is untouched) and never moves real money — the Payments seat stays
+//     test-mode only until Miguel picks a processor.
+//   - Everything refuses on a lot without the synthetic mark, and reset
+//     restores the seeded rental with empty test logs (part 1 snapshot).
+export const TEST_WORKSPACE_RENTAL: TestRental = {
+  synthetic: true,
+  label: 'SYNTHETIC TEST TENANCY — not a real lease, no real tenant, no real rent',
+  tenantName: 'Quinn QA Tenant (synthetic)',
+  monthlyRentCents: 190_000,
+  depositCents: 190_000,
+  leaseStart: '2026-12-01',
+  leaseMonths: 12,
+  status: 'active',
+};
+
+function syntheticLot(db: DB, tenantId: string): LotRecord {
+  assertTestWorkspaceEnabled();
+  const lot = findTestWorkspaceLot(db, tenantId);
+  if (!lot) throw new HttpError(404, 'test_workspace_not_seeded');
+  if (!lot.testWorkspace?.synthetic) throw new HttpError(400, 'not_a_test_workspace');
+  return lot;
+}
+
+export function testWorkspaceRentalView(db: DB, tenantId: string) {
+  const lot = syntheticLot(db, tenantId);
+  if (!lot.testRental) throw new HttpError(404, 'test_rental_not_seeded');
+  return {
+    lotId: lot.id, label: TEST_WORKSPACE_LABEL, rental: lot.testRental,
+    note: 'Synthetic tenancy on the ONE spine lot record — the rentals/management QA seat reads this window; no real lease, tenant or rent exists.',
+  };
+}
+
+export function recordTestNotification(db: DB, tenantId: string, o: {
+  kind?: string; channel?: string; recipientSeat?: string; message?: string;
+}, _actor: string): TestNotification {
+  const lot = syntheticLot(db, tenantId);
+  const channel = String(o.channel ?? 'test_only');
+  if (channel !== 'test_only') {
+    throw new HttpError(400, `test_notification_real_channel_refused: channel '${channel}' would leave the platform — test notifications are logged test-only, and receipts stay portal-only`);
+  }
+  const entry: TestNotification = {
+    id: `testnotif_${(lot.testNotifications?.length ?? 0) + 1}_${lot.id.slice(-6)}`,
+    kind: String(o.kind ?? 'general'), channel: 'test_only',
+    recipientSeat: String(o.recipientSeat ?? 'builder'), message: String(o.message ?? ''),
+    sent: false, recordedAt: now(),
+  };
+  lot.testNotifications = [...(lot.testNotifications ?? []), entry];
+  saveLot(db, lot);
+  return entry;
+}
+
+export function recordTestFunding(db: DB, tenantId: string, o: {
+  label?: string; amountCents?: number; sourceDocument?: string;
+}, _actor: string): TestFunding {
+  const lot = syntheticLot(db, tenantId);
+  const amountCents = Number(o.amountCents ?? 0);
+  if (!Number.isFinite(amountCents) || amountCents <= 0) throw new HttpError(400, 'test_funding: amountCents must be a positive test amount');
+  const sourceDocument = String(o.sourceDocument ?? '').trim();
+  if (!sourceDocument) throw new HttpError(400, 'test_funding: every dollar names its source document — even a test dollar');
+  const entry: TestFunding = {
+    id: `testfund_${(lot.testFunding?.length ?? 0) + 1}_${lot.id.slice(-6)}`,
+    label: String(o.label ?? 'test funding'), amountCents, sourceDocument,
+    realMoney: false, recordedAt: now(),
+  };
+  lot.testFunding = [...(lot.testFunding ?? []), entry];
+  saveLot(db, lot);
+  return entry;
+}
+
+export function testWorkspaceTestOpsView(db: DB, tenantId: string) {
+  const lot = syntheticLot(db, tenantId);
+  const funding = lot.testFunding ?? [];
+  return {
+    lotId: lot.id, label: TEST_WORKSPACE_LABEL, synthetic: true as const,
+    rental: lot.testRental ?? null,
+    notifications: lot.testNotifications ?? [],
+    funding,
+    fundingTotalCents: funding.reduce((s, f) => s + f.amountCents, 0),
+    realMoneyMovedCents: 0 as const,
+    notes: [
+      'Notifications are logged test-only (sent:false) — no email, SMS or push ever leaves this facility; receipts stay portal-only.',
+      'Funding entries are test-only records (realMoney:false) — they never post to the lot ledger and never move real money.',
+      'Reset restores the seeded rental and clears both test logs exactly (part 1 snapshot).',
+    ],
+  };
+}
 
 export function testWorkspaceQaAccess(db: DB, tenantId: string) {
   assertTestWorkspaceEnabled();

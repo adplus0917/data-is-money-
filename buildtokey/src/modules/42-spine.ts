@@ -10,7 +10,7 @@ import { App, BUILDER_ROLES, HttpError, bad, need, requireFields } from '../core
 import { loadProject } from '../core/repo.ts';
 import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, decideClaim, dispatchClaim, ensureLotForProject, evaluateStall, eventsFor, fileClaim, fileWaiver, getLot, homeownerClaimView, homeownerDrawsView, homeownerHeadlineView, homeownerHomeRecordView, homeownerOwnView, homeownerProgressView, homeownerSelectionsView, homeownerVpoDetail, issueSubVpo, ledgerFor, lotByAssignment, lotByClaim, lotByEvidence, lotByHomeownerDraw, lotByHomeownerVpo, lotByVpo, lotByWaiver, lotsByVendor, postLedger, proposeHomeownerVpo, recordBuilderProgressClaim, recordCertificateOfOccupancy, recordClosing, recordCompletionEstimate, recordHomeownerSelection, recordLotPurchased, recordSubBilling, recordSubPayment, requestWaiver, respondAssignment, recordHomeownerDraw, respondHomeownerVpo, respondSubVpo, reviewSubEvidence, revokeAssignment, runClaimCoverageCheck, saveLot, setHomeownerDrawState, setHomeownerSelectionStatus, setLotPin, setSubContract, setSubDrawSlice, subJobView, submitSubEvidence, verifyClaim } from '../spine/store.ts';
 import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyFromSubEvidence, verifyMovePay } from '../spine/chains.ts';
-import { findTestWorkspaceLot, resetTestWorkspace, seedTestWorkspace, testWorkspaceFingerprint, testWorkspaceQaAccess } from '../spine/test-workspace.ts';
+import { findTestWorkspaceLot, recordTestFunding, recordTestNotification, resetTestWorkspace, seedTestWorkspace, testWorkspaceFingerprint, testWorkspaceQaAccess, testWorkspaceRentalView, testWorkspaceTestOpsView } from '../spine/test-workspace.ts';
 
 const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
 
@@ -152,6 +152,25 @@ export function mount(app: App) {
   // the named seats, their real platform roles, and their windows on the
   // SAME record. Lender seat excluded by name (Gate 1 stays OFF).
   app.get('/spine/test-workspace/qa-access', BUILDER_ROLES, (c) => testWorkspaceQaAccess(c.db, c.auth.tenantId));
+  // Defect #26, part 3: the synthetic rental + test-only operations on the
+  // synthetic lot. Notifications are logged test-only (never sent, real
+  // channels refused); funding is test-only (never a ledger posting, never
+  // real money). Builder-side only, same facility gate.
+  app.get('/spine/test-workspace/rental', BUILDER_ROLES, (c) => testWorkspaceRentalView(c.db, c.auth.tenantId));
+  app.get('/spine/test-workspace/test-ops', BUILDER_ROLES, (c) => testWorkspaceTestOpsView(c.db, c.auth.tenantId));
+  app.post('/spine/test-workspace/test-notifications', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['kind', 'recipientSeat', 'message']);
+    return { notification: recordTestNotification(c.db, c.auth.tenantId, {
+      kind: String(c.body.kind), channel: c.body.channel === undefined ? undefined : String(c.body.channel),
+      recipientSeat: String(c.body.recipientSeat), message: String(c.body.message),
+    }, c.auth.accountId) };
+  });
+  app.post('/spine/test-workspace/test-funding', BUILDER_ROLES, (c) => {
+    requireFields(c.body, ['label', 'amountCents', 'sourceDocument']);
+    return { funding: recordTestFunding(c.db, c.auth.tenantId, {
+      label: String(c.body.label), amountCents: Number(c.body.amountCents), sourceDocument: String(c.body.sourceDocument),
+    }, c.auth.accountId) };
+  });
   app.post('/spine/test-workspace/reset', BUILDER_ROLES, (c) => {
     const lot = findTestWorkspaceLot(c.db, c.auth.tenantId);
     if (!lot) throw new HttpError(404, 'test_workspace_not_seeded');

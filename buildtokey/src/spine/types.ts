@@ -130,6 +130,41 @@ export interface LotPin { readonly lat: number; readonly lon: number }
 // assignment accepted, PO on file). The mark carries the seeded snapshot:
 // reset restores exactly that snapshot, so QA can break the job and put it
 // back. A lot without this mark is a real job — reset refuses it, always.
+// Defect #26, part 3: the synthetic rental + test-only operations that ride
+// the synthetic QA lot. The rental is a labeled synthetic tenancy ON the same
+// lot record (never a second database, never a real lease). Test
+// notifications are LOGGED on the record with channel 'test_only' — nothing
+// is ever sent. Test funding is recorded as test-only entries on the record
+// with realMoney=false — it never posts to the real ledger and never moves
+// a real dollar (Payments: test-mode only until Miguel picks a processor).
+export interface TestRental {
+  readonly synthetic: true;
+  readonly label: string;
+  readonly tenantName: string;        // synthetic QA tenant, not a real person
+  readonly monthlyRentCents: number;   // the synthetic tenancy's own number
+  readonly depositCents: number;
+  readonly leaseStart: string;         // ISO date
+  readonly leaseMonths: number;
+  readonly status: 'active';
+}
+export interface TestNotification {
+  readonly id: string;
+  readonly kind: string;               // e.g. 'rent_reminder' | 'draw_update'
+  readonly channel: 'test_only';       // the ONLY channel this facility accepts
+  readonly recipientSeat: string;      // a QA seat name, never a real address
+  readonly message: string;
+  readonly sent: false;                // test-only: logged, never sent
+  readonly recordedAt: string;
+}
+export interface TestFunding {
+  readonly id: string;
+  readonly label: string;
+  readonly amountCents: number;
+  readonly sourceDocument: string;     // every dollar names its source, even a test dollar
+  readonly realMoney: false;           // test-only: never a ledger posting
+  readonly recordedAt: string;
+}
+
 export interface TestWorkspaceMark {
   readonly synthetic: true;
   readonly version: number;
@@ -492,6 +527,9 @@ export interface LotRecord {
   closing?: LotClosing | null;           // the closing (§3.7) — pivots the homeowner window build → own; service cadence mirrored here at closing
   claims?: HomeownerClaim[];             // warranty/service claims (§3.7) — coverage check first, homeowner verifies, split recorded but never shown to the homeowner
   testWorkspace?: TestWorkspaceMark | null; // Defect #26: present ONLY on the synthetic QA lot — reset refuses any lot without this mark
+  testRental?: TestRental | null;           // Defect #26 part 3: the synthetic tenancy on the synthetic lot only
+  testNotifications?: TestNotification[];   // Defect #26 part 3: test-only notification log (never sent)
+  testFunding?: TestFunding[];              // Defect #26 part 3: test-only funding records (never ledger postings, never real money)
   stall?: StallStatus;
   stage: Stage;
   flags: string[];

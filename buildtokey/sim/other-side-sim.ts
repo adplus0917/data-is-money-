@@ -393,6 +393,24 @@ try {
     assert(seats.sub.cannotSee.includes('anchor'), 'sub seat window lost the Anchor exclusion');
     return '7 QA seats named on real roles (rentals/accounting honestly on builder_staff — no separate role exists); lender excluded by name, Gate 1 OFF; all seats read the one synthetic lot record';
   });
+  await stage('test_workspace_synthetic_rental_test_ops', async () => {
+    // Defect #26, part 3: the synthetic rental on the same lot + test-only
+    // notifications/funding. Real channels refused; funding never ledgers.
+    const spineBefore = ok(await call(O, 'GET', '/spine/test-workspace'), 'ws read before');
+    const rental = ok(await call(O, 'GET', '/spine/test-workspace/rental'), 'rental');
+    assert(rental.rental.synthetic === true && rental.rental.monthlyRentCents === 190_000, 'synthetic rental missing or wrong');
+    const badCh = await call(O, 'POST', '/spine/test-workspace/test-notifications', { kind: 'rent_reminder', channel: 'sms', recipientSeat: 'rentals_management', message: 'Rent due (test)' });
+    assert(badCh.status === 400 && JSON.stringify(badCh.json).includes('test_notification_real_channel_refused'), 'SMS test notification was not refused (portal-only)');
+    const n = ok(await call(O, 'POST', '/spine/test-workspace/test-notifications', { kind: 'rent_reminder', recipientSeat: 'rentals_management', message: 'Rent due (test)' }), 'notif').notification;
+    assert(n.channel === 'test_only' && n.sent === false, 'test notification was not logged test-only/unsent');
+    const f = ok(await call(O, 'POST', '/spine/test-workspace/test-funding', { label: 'QA draw rehearsal', amountCents: 500_000, sourceDocument: 'test-workspace:funding-source-1' }), 'funding').funding;
+    assert(f.realMoney === false, 'test funding not marked test-only');
+    const ops = ok(await call(O, 'GET', '/spine/test-workspace/test-ops'), 'ops');
+    assert(ops.fundingTotalCents === 500_000 && ops.realMoneyMovedCents === 0 && ops.notifications.length === 1, 'test-ops view disagrees with the records');
+    const reset = ok(await call(O, 'POST', '/spine/test-workspace/reset'), 'ws reset 2');
+    assert(reset.fingerprint === spineBefore.fingerprint, 'reset after test-ops did not restore the seeded fingerprint');
+    return 'synthetic rental ($1,900/mo, labeled) on the one lot; SMS notification refused (portal-only), test-only notification logged unsent; $5,000 test funding recorded realMoney:false, $0 real money moved; reset restored the seeded fingerprint';
+  });
   await stage('decline_returns_to_builder', async () => {
     const a2 = ok(await call(O, 'POST', `/projects/${pid}/spine/assignments`, { taskKey: 'plumbing', vendorTenantId: 'plumb-co' }), 'assign2').assignment;
     const dec = ok(await call(plumber.apiKey, 'POST', `/spine/assignments/${a2.id}/receipt`, { action: 'decline', confirmedBy: 'Paula Plumber', reason: 'Booked through January' }), 'decline');
