@@ -171,7 +171,14 @@ export function balanceOf(db: any, leaseId: string) {
     COALESCE(SUM(CASE WHEN kind IN ('payment','credit') THEN amount_cents END),0) AS paid,
     COALESCE(SUM(CASE WHEN kind = 'deposit_received' THEN amount_cents END),0) - COALESCE(SUM(CASE WHEN kind IN ('deposit_returned','deposit_claim') THEN amount_cents END),0) AS deposit
     FROM rent_ledger WHERE lease_id = ?`, leaseId);
-  return { balanceCents: r.owed - r.paid, depositHeldCents: r.deposit };
+  // Defects #33/#36 (Adriana Ortega, Dec 18 2026): the four money kinds are
+  // reported separately — charges, payments, balance, deposit held — and the
+  // balance carries its state. A lease with nothing charged yet reads
+  // 'no_charges', never "paid": a $0 balance used to display as paid-up even
+  // when the tenant had paid nothing and no charge had ever posted.
+  const balanceCents = r.owed - r.paid;
+  return { balanceCents, depositHeldCents: r.deposit, chargedCents: r.owed, paymentsCents: r.paid,
+    balanceState: balanceCents > 0 ? 'due' : (r.owed > 0 ? 'paid' : 'no_charges') };
 }
 const leaseOf = (db: any, id: string) => { const r = need(one(db, 'SELECT * FROM leases WHERE id = ?', id), 'Lease'); return { ...r, d: JSON.parse(r.json) }; };
 const leaseView = (db: any, r: any) => ({ id: r.id, unitId: r.unit_id, propertyId: r.property_id, status: r.status, ...(r.d ?? JSON.parse(r.json)), ...balanceOf(db, r.id) });
@@ -296,7 +303,11 @@ export function mount(app: App) {
     } else if (one(c.db, 'SELECT kind FROM tenants WHERE id = ?', tenantId)?.kind === 'management') {
       managerTenantId = tenantId;
     }
-    const d = { name: txt(c.body.name, 120), address: txt(c.body.address, 200), state, homeId, managerTenantId, notes: txt(c.body.notes, 1000) };
+    // Defect #32 (Adriana Ortega, Dec 18 2026): the property form had no city
+    // field, and nothing tied the typed address to its place on a map. City
+    // and ZIP are stored fields now, and propertyView carries a map link for
+    // the full address so a person verifies the location in one click.
+    const d = { name: txt(c.body.name, 120), address: txt(c.body.address, 200), city: txt(c.body.city, 80), zip: txt(c.body.zip, 12), state, homeId, managerTenantId, notes: txt(c.body.notes, 1000) };
     tx(c.db, () => {
       run(c.db, 'INSERT INTO rental_properties (id, tenant_id, kind, json, created_at) VALUES (?,?,?,?,?)', id, tenantId, c.body.kind, JSON.stringify(d), now());
       // A house is one unit; a building gets its units listed.
@@ -315,7 +326,8 @@ export function mount(app: App) {
     const p = propertyOf(db, id);
     const units = all(db, 'SELECT * FROM rental_units WHERE property_id = ? ORDER BY label', id).map((u) => ({ id: u.id, label: u.label, status: u.status, statusSince: u.status_since, ...JSON.parse(u.json) }));
     const occ = units.filter((u) => u.status === 'occupied' || u.status === 'notice').length;
-    return { id: p.id, kind: p.kind, ...p.d, units, unitCount: units.length, occupied: occ, occupancyPct: units.length ? Math.round((occ / units.length) * 1000) / 10 : null };
+    const where = [p.d.address, p.d.city, `${p.d.state ?? ''} ${p.d.zip ?? ''}`.trim()].filter(Boolean).join(', ');
+    return { id: p.id, kind: p.kind, ...p.d, mapUrl: where ? `https://www.google.com/maps/search/${encodeURIComponent(where)}` : null, units, unitCount: units.length, occupied: occ, occupancyPct: units.length ? Math.round((occ / units.length) * 1000) / 10 : null };
   };
 
   app.post('/rentals/properties/:id/units', 'any', (c) => {
@@ -334,7 +346,26 @@ export function mount(app: App) {
   app.get('/rentals/properties/:id', 'any', (c) => { need_(c.db, c.auth, c.params[0], ['manager', 'owner']); return propertyView(c.db, c.params[0]); });
 
   // ======================= invites: owners and residents =======================
-  app.post('/rentals/properties/:id/invites', 'any', (c) => {
+  // Defect #37 (Adriana Ortega, Dec 18 2026): the invite used to be created and
+  // NEVER emailed — the manager was handed a token and told to send it herself,
+  // so residents received nothing and the renter side could not be tested. Now
+  // creating an invite sends the email through core/notify, the delivery result
+  // rides back in the response and stays readable on the invites list, and a
+  // resend rotates the token and sends again. Honest-delivery rule: when no
+  // mail transport is configured the email is queued in the outbox and the
+  // manager is told plainly it has NOT left — never reported as sent.
+  const inviteDelivery = (db: any, inviteId: string) => {
+    const r = one(db, "SELECT status, provider, created_at FROM notification_outbox WHERE channel = 'email' AND body LIKE ? ORDER BY created_at DESC", `%Invite reference: ${inviteId}%`);
+    return r ? { delivered: r.status === 'sent', status: r.status, provider: r.provider, at: r.created_at } : null;
+  };
+  const sendInviteEmail = async (db: any, inv: { id: string; email: string; role: string; property_id: string }, token: string) => {
+    const p = propertyOf(db, inv.property_id);
+    const body = `Hello,\n\nYou have been invited to join ${p.d.name} on BuildToKey Rentals as ${inv.role === 'resident' ? 'a resident' : 'an owner'}.\n\nOpen this link and the token is filled in for you:\nhttps://buildtokey.com/rentals/register#resident-invite=${token}\n\nOr go to https://buildtokey.com/rentals/register and paste this invite token in the "Have a resident or owner invite?" box:\n\n${token}\n\nYou will set your own password (or sign in with the password of the BuildToKey account you already have — one person keeps one account). The invite expires in 14 days.\n\nBuildToKey never holds rent or deposits; money moves through your manager's own accounts, recorded on the ledger.\n\nInvite reference: ${inv.id}`;
+    return sendEmail(db, inv.email, `Your BuildToKey invitation — ${p.d.name}`, body);
+  };
+  const inviteView = (db: any, r: any) => ({ id: r.id, email: r.email, role: r.role, leaseId: r.lease_id, createdAt: r.created_at, expiresAt: r.expires_at, acceptedAt: r.accepted_at, delivery: inviteDelivery(db, r.id) });
+
+  app.post('/rentals/properties/:id/invites', 'any', async (c) => {
     need_(c.db, c.auth, c.params[0], ['manager']);
     requireFields(c.body, ['email', 'role']);
     if (!['owner', 'resident'].includes(c.body.role)) throw bad('role is owner or resident');
@@ -342,9 +373,30 @@ export function mount(app: App) {
     const email = String(c.body.email).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('email is not valid');
     const token = 'rinv_' + randomBytes(20).toString('hex');
+    const id = newId('rinv');
     run(c.db, 'INSERT INTO rental_invites (id, token_hash, property_id, lease_id, email, role, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?)',
-      newId('rinv'), sha256(token), c.params[0], c.body.leaseId ?? null, email, c.body.role, now(), new Date(Date.now() + 14 * 864e5).toISOString());
-    return { token, role: c.body.role, email, note: 'Shown once. Send it to the person; they set a password to join.' };
+      id, sha256(token), c.params[0], c.body.leaseId ?? null, email, c.body.role, now(), new Date(Date.now() + 14 * 864e5).toISOString());
+    const delivery = await sendInviteEmail(c.db, { id, email, role: c.body.role, property_id: c.params[0] }, token);
+    return { token, role: c.body.role, email, delivery,
+      note: delivery.delivered ? 'Invitation email sent.' : 'The invite was created but the email has NOT left the platform — no mail transport is configured, so it is queued in the outbox. Send the person the token yourself for now; it is also what the register page asks for.' };
+  });
+
+  app.get('/rentals/properties/:id/invites', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager', 'owner']);
+    return { invites: all(c.db, 'SELECT * FROM rental_invites WHERE property_id = ? ORDER BY created_at DESC', c.params[0]).map((r) => inviteView(c.db, r)) };
+  });
+
+  // Resend: the original token is stored only as a hash, so a resend rotates
+  // it (the old token stops working) and emails the new one.
+  app.post('/rentals/invites/:id/resend', 'any', async (c) => {
+    const inv = need(one(c.db, 'SELECT * FROM rental_invites WHERE id = ?', c.params[0]), 'Invite');
+    need_(c.db, c.auth, inv.property_id, ['manager']);
+    if (inv.accepted_at) throw new HttpError(409, 'This invite was already accepted');
+    const token = 'rinv_' + randomBytes(20).toString('hex');
+    run(c.db, 'UPDATE rental_invites SET token_hash = ?, expires_at = ? WHERE id = ?', sha256(token), new Date(Date.now() + 14 * 864e5).toISOString(), inv.id);
+    const delivery = await sendInviteEmail(c.db, inv, token);
+    return { token, email: inv.email, role: inv.role, delivery,
+      note: delivery.delivered ? 'Invitation email sent again (new token — the old one no longer works).' : 'Resent, but the email has NOT left the platform — no mail transport is configured, so it is queued in the outbox. Send the person the new token yourself.' };
   });
 
   app.post('/rentals/invites/:token/accept', 'public', (c) => {
@@ -373,6 +425,10 @@ export function mount(app: App) {
   });
 
   // ======================= leasing: listings, leads, applications =======================
+  // Defect #34 (Adriana Ortega, Dec 18 2026): where a listing is published was
+  // nowhere stated. It is stated on every listing now, in the product, so the
+  // answer is not a guess: BuildToKey only, no outside syndication.
+  const LISTING_PUBLICATION = 'Listed on BuildToKey only — listings are not syndicated to outside rental sites.';
   app.post('/rentals/units/:id/listings', 'any', (c) => {
     const u = need(one(c.db, 'SELECT * FROM rental_units WHERE id = ?', c.params[0]), 'Unit');
     need_(c.db, c.auth, u.property_id, ['manager']);
@@ -384,7 +440,7 @@ export function mount(app: App) {
       availableOn: c.body.availableOn, criteria: txt(c.body.criteria, 3000), pets: txt(c.body.pets, 300), description: txt(c.body.description, 4000), setBy: c.auth.accountId };
     const id = newId('rl');
     run(c.db, 'INSERT INTO rental_listings (id, unit_id, property_id, json, status, created_at) VALUES (?,?,?,?,?,?)', id, u.id, u.property_id, JSON.stringify(d), 'open', now());
-    return { id, unitId: u.id, status: 'open', ...d };
+    return { id, unitId: u.id, status: 'open', publication: LISTING_PUBLICATION, ...d };
   });
 
   const listingOf = (db: any, id: string) => { const r = need(one(db, 'SELECT * FROM rental_listings WHERE id = ?', id), 'Listing'); return { ...r, d: JSON.parse(r.json) }; };
@@ -394,7 +450,7 @@ export function mount(app: App) {
     if (!canManage(c.db, c.auth)) throw forbidden();
     const mine = managerTenantIds(c.db, c.auth);
     return { listings: all(c.db, `SELECT l.* FROM rental_listings l JOIN rental_properties p ON p.id = l.property_id WHERE ${managedPred(mine)} ORDER BY l.created_at DESC`, ...managedArgs(mine))
-      .map((l) => ({ id: l.id, unitId: l.unit_id, propertyId: l.property_id, status: l.status, ...JSON.parse(l.json),
+      .map((l) => ({ id: l.id, unitId: l.unit_id, propertyId: l.property_id, status: l.status, publication: LISTING_PUBLICATION, ...JSON.parse(l.json),
         leads: Number(one(c.db, 'SELECT COUNT(*) AS n FROM rental_leads WHERE listing_id = ?', l.id).n), applications: Number(one(c.db, 'SELECT COUNT(*) AS n FROM rental_applications WHERE listing_id = ?', l.id).n) })) };
   });
 
@@ -485,9 +541,42 @@ export function mount(app: App) {
     if (c.body.screeningConsent !== true) throw bad('A screening report needs the applicant’s written consent');
     const id = newId('rap');
     const d = { applicant: { name: txt(c.body.name, 120), email: txt(c.body.email, 200), phone: txt(c.body.phone, 40) }, moveInOn: isDate(c.body.moveInOn) ? c.body.moveInOn : null,
-      occupants: Number.isInteger(c.body.occupants) ? c.body.occupants : null, criteriaShown: l.d.criteria, screening: null as any, decision: null as any, screeningConsentAt: now() };
+      occupants: Number.isInteger(c.body.occupants) ? c.body.occupants : null, criteriaShown: l.d.criteria, screening: null as any, decision: null as any, screeningConsentAt: now(), documents: [] as any[], messages: [] as any[] };
     run(c.db, 'INSERT INTO rental_applications (id, listing_id, json, status, created_at, updated_at) VALUES (?,?,?,?,?,?)', id, l.id, JSON.stringify(d), 'submitted', now(), now());
     return { id, listingId: l.id, status: 'submitted', ...d };
+  });
+
+  // Defect #35 (Adriana Ortega, Dec 18 2026): applications could only be
+  // typed in by the manager — an applicant had no way to apply. This is the
+  // applicant's own door (the "Apply Now" target): no account, the listing's
+  // written criteria are what they are shown and judged on, screening still
+  // needs their own consent, and the application lands on the manager's desk
+  // (GET /rentals/listings/:id/applications) with its status tracked through
+  // submitted → under_review → screening → approved/denied. Supporting
+  // documents are declared by kind at apply time; the manager attaches the
+  // received files by SHA (POST /rentals/applications/:id/documents) so the
+  // record holds what was actually reviewed. Rate-limited per IP like the
+  // other public rentals door.
+  const DOC_KINDS = ['application', 'bank_statement', 'proof_of_income', 'photo_id', 'social_security', 'esa_documentation', 'other'];
+  const applyHits = new Map<string, number[]>();
+  app.post('/rentals/listings/:id/apply', 'public', (c) => {
+    const ip = String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0], t = Date.now(), w = (applyHits.get(ip) ?? []).filter((x) => t - x < 60_000);
+    if (w.length >= 5) throw new HttpError(429, 'Too many applications — try again in a minute'); w.push(t); applyHits.set(ip, w);
+    const l = listingOf(c.db, c.params[0]);
+    if (l.status !== 'open') throw new HttpError(409, 'This listing is closed');
+    requireFields(c.body, ['name', 'email', 'screeningConsent']);
+    if (c.body.screeningConsent !== true) throw bad('A screening report needs the applicant’s written consent (screeningConsent: true)');
+    const email = String(c.body.email).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('email is not valid');
+    const documents = (Array.isArray(c.body.documents) ? c.body.documents : []).slice(0, 12).map((x: any) => {
+      if (!DOC_KINDS.includes(x?.kind)) throw bad(`document kind is one of: ${DOC_KINDS.join(', ')}`);
+      return { kind: x.kind, name: txt(x.name, 200) ?? x.kind, sha256: null as string | null, declaredAt: now() };
+    });
+    const id = newId('rap');
+    const d = { applicant: { name: txt(c.body.name, 120), email: txt(c.body.email, 200), phone: txt(c.body.phone, 40) }, moveInOn: isDate(c.body.moveInOn) ? c.body.moveInOn : null,
+      occupants: Number.isInteger(c.body.occupants) ? c.body.occupants : null, criteriaShown: l.d.criteria, screening: null as any, decision: null as any, screeningConsentAt: now(), documents, messages: [] as any[], source: 'apply_now' };
+    run(c.db, 'INSERT INTO rental_applications (id, listing_id, json, status, created_at, updated_at) VALUES (?,?,?,?,?,?)', id, l.id, JSON.stringify(d), 'submitted', now(), now());
+    return { id, listingId: l.id, status: 'submitted', criteriaShown: l.d.criteria, note: 'Your application is with the property manager. Every applicant is judged on the same written criteria shown here.' };
   });
 
   const appOf = (c: any) => { const r = need(one(c.db, 'SELECT * FROM rental_applications WHERE id = ?', c.params[0]), 'Application'); const l = listingOf(c.db, r.listing_id); need_(c.db, c.auth, l.property_id, ['manager']); return { r, d: JSON.parse(r.json), l }; };
@@ -508,10 +597,53 @@ export function mount(app: App) {
     return { criteria: l.d.criteria, applications: all(c.db, 'SELECT * FROM rental_applications WHERE listing_id = ? ORDER BY created_at', l.id).map((r) => ({ id: r.id, status: r.status, ...JSON.parse(r.json) })) };
   });
 
+  // Defect #35, the desk side of the flow: move an application under review,
+  // attach the supporting documents actually received (uploaded through
+  // /files, attached by SHA — the platform's evidence pattern), and write to
+  // the applicant on the application's own thread (a person sends; delivery
+  // is reported honestly, same as lead messages).
+  app.post('/rentals/applications/:id/status', 'any', (c) => {
+    const { r, d } = appOf(c);
+    requireFields(c.body, ['status']);
+    if (c.body.status !== 'under_review') throw bad('status here is under_review — screening and the decision have their own routes');
+    if (r.status !== 'submitted') throw new HttpError(409, `This application is ${r.status}`);
+    // The status column's CHECK (schema-v8) predates the review step, so
+    // "under review" is recorded on the application's record, not the
+    // column; the decision route accepts a reviewed application as-is.
+    d.review = { status: 'under_review', at: now(), by: c.auth.accountId };
+    run(c.db, 'UPDATE rental_applications SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), now(), r.id);
+    return { id: r.id, status: r.status, ...d };
+  });
+
+  app.post('/rentals/applications/:id/documents', 'any', (c) => {
+    const { r, d } = appOf(c);
+    requireFields(c.body, ['sha256', 'kind']);
+    if (!DOC_KINDS.includes(c.body.kind)) throw bad(`kind is one of: ${DOC_KINDS.join(', ')}`);
+    const sha = String(c.body.sha256);
+    assertTenantHasBlob(c.db, c.auth.tenantId, sha);
+    d.documents = [...(d.documents ?? []), { kind: c.body.kind, name: txt(c.body.name, 200) ?? c.body.kind, sha256: sha, attachedAt: now(), by: c.auth.accountId }];
+    run(c.db, 'UPDATE rental_applications SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), now(), r.id);
+    return { id: r.id, status: r.status, ...d };
+  });
+
+  app.post('/rentals/applications/:id/messages', 'any', async (c) => {
+    const { r, d } = appOf(c);
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).slice(0, 4000);
+    const entry: any = { from: 'manager', text, at: now(), by: c.auth.accountId, delivery: null };
+    if (c.body.deliver === 'email') {
+      if (!d.applicant?.email) throw bad('This application has no email address to send to');
+      entry.delivery = await sendEmail(c.db, d.applicant.email, 'About your rental application', text);
+    }
+    d.messages = [...(d.messages ?? []), entry];
+    run(c.db, 'UPDATE rental_applications SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), now(), r.id);
+    return { id: r.id, status: r.status, ...d, delivery: entry.delivery };
+  });
+
   app.post('/rentals/applications/:id/decision', 'any', (c) => {
     requireFields(c.body, ['decision']);
     const { r, d } = appOf(c);
-    if (!['submitted', 'screening'].includes(r.status)) throw new HttpError(409, `This application is ${r.status}`);
+    if (!['submitted', 'under_review', 'screening'].includes(r.status)) throw new HttpError(409, `This application is ${r.status}`);
     if (!['approved', 'denied'].includes(c.body.decision)) throw bad('decision is approved or denied');
     if (c.body.decision === 'denied') {
       // Fair housing: a denial names which written criterion was not met; a screening report used means an adverse-action notice.
@@ -577,6 +709,34 @@ export function mount(app: App) {
     const { l } = leaseAccess(c, ['manager']);
     requireFields(c.body, ['amountCents', 'reason']);
     post(c.db, l.id, 'credit', cents(c.body.amountCents, 'amountCents') || (() => { throw bad('amountCents above zero'); })(), c.auth.accountId, { memo: `Credit: ${String(c.body.reason).slice(0, 200)}` });
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  // Defect #36 (Adriana Ortega, Dec 18 2026): the move-in balance could not be
+  // edited or corrected — the only charges were the schedule's. A manager can
+  // now post a manual charge (the move-in balance, a fee the lease allows) and
+  // correct it with the payments/credits routes above; the ledger stays
+  // append-only, so a correction is a new entry, never an edit of history.
+  app.post('/rentals/leases/:id/charges', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['amountCents']);
+    post(c.db, l.id, 'charge', cents(c.body.amountCents, 'amountCents') || (() => { throw bad('amountCents above zero'); })(), c.auth.accountId,
+      { memo: txt(c.body.memo, 200) ?? 'Manual charge', period: isDate(c.body.period) ? String(c.body.period).slice(0, 7) : null });
+    return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  // Defect #36, the document half: an existing signed lease (e.g. from
+  // DocuSign) can be put on the lease record — the file is uploaded through
+  // /files first and attached by its SHA, the platform's evidence pattern —
+  // so the lease can be opened and reviewed from the record. (Generating and
+  // sending leases for e-signature is a separate, larger build — not this fix.)
+  app.post('/rentals/leases/:id/document', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['sha256']);
+    const sha = String(c.body.sha256);
+    assertTenantHasBlob(c.db, c.auth.tenantId, sha);
+    l.d.document = { sha256: sha, name: txt(c.body.name, 200) ?? 'Lease document', at: now(), by: c.auth.accountId };
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
     return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
   });
 

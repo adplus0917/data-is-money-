@@ -83,12 +83,29 @@ export function mount(app: App) {
     const seats = all(c.db, `SELECT m.account_id, m.role, m.since, a.email, a.name FROM tenant_members m JOIN accounts a ON a.id = m.account_id WHERE m.tenant_id = ? ORDER BY m.since`, t.id)
       .filter((m) => !homeIds.has(m.account_id))
       .map((m) => ({ accountId: m.account_id, email: m.email, name: m.name, role: m.role, seat: 'invited', since: m.since }));
-    const invites = all(c.db, 'SELECT email, role, created_at, expires_at FROM team_invites WHERE tenant_id = ? AND accepted_at IS NULL AND expires_at > ? ORDER BY created_at', t.id, now())
-      .map((i) => ({ email: i.email, role: i.role, invitedAt: i.created_at, expiresAt: i.expires_at }));
+    const invites = all(c.db, 'SELECT id, email, role, created_at, expires_at FROM team_invites WHERE tenant_id = ? AND accepted_at IS NULL AND expires_at > ? ORDER BY created_at', t.id, now())
+      .map((i) => ({ id: i.id, email: i.email, role: i.role, invitedAt: i.created_at, expiresAt: i.expires_at, delivery: teamInviteDelivery(c.db, i.id) }));
     return { tenantId: t.id, company: t.name, members: [...home, ...seats], pendingInvites: invites };
   });
 
-  app.post('/rentals/team/invites', 'any', (c) => {
+  // Defect #39 (Adriana Ortega, Dec 18 2026): a team invite used to be created
+  // and NEVER emailed — the owner was handed a token to pass on herself and
+  // had no way to tell whether anything reached the person. Creating an
+  // invite now sends the email through core/notify; the delivery result rides
+  // back in the response and stays readable on the team list (GET
+  // /rentals/team → pendingInvites[].delivery). Honest-delivery rule: with no
+  // mail transport configured the mail is queued in the outbox and the owner
+  // is told plainly it has NOT left — never reported as sent.
+  const teamInviteDelivery = (db: any, inviteId: string) => {
+    const r = one(db, "SELECT status, provider, created_at FROM notification_outbox WHERE channel = 'email' AND body LIKE ? ORDER BY created_at DESC", `%Invite reference: ${inviteId}%`);
+    return r ? { delivered: r.status === 'sent', status: r.status, provider: r.provider, at: r.created_at } : null;
+  };
+  const sendTeamInviteEmail = async (db: any, company: string, inv: { id: string; email: string; role: string }, token: string) => {
+    const body = `Hello,\n\n${company} has invited you to join its property-management team on BuildToKey Rentals (seat: ${inv.role === 'manager_owner' ? 'co-owner' : 'team member'}).\n\nOpen https://buildtokey.com/rentals/register and paste this invite token in the "Have a team invite?" box:\n\n${token}\n\nYou will set your own password — or, if you already have a BuildToKey account, sign in with its password and the seat is added to that same account (one person keeps one account). The invite expires in 14 days.\n\nInvite reference: ${inv.id}`;
+    return sendEmail(db, inv.email, `Your BuildToKey team invitation — ${company}`, body);
+  };
+
+  app.post('/rentals/team/invites', 'any', async (c) => {
     const t = teamTenant(c);
     requireFields(c.body, ['email']);
     const email = String(c.body.email).toLowerCase().trim();
@@ -96,9 +113,26 @@ export function mount(app: App) {
     const role = String(c.body.role ?? 'manager_staff');
     if (!(SEAT_ROLES as readonly string[]).includes(role)) throw bad('role is manager_staff or manager_owner');
     const token = 'tinv_' + randomBytes(20).toString('hex');
+    const id = newId('tinv');
     run(c.db, 'INSERT INTO team_invites (id, token_hash, tenant_id, email, role, created_at, expires_at) VALUES (?,?,?,?,?,?,?)',
-      newId('tinv'), sha256(token), t.id, email, role, now(), new Date(Date.now() + 14 * 864e5).toISOString());
-    return { token, role, email, note: 'Shown once. Send it to the person; they join from the Rentals register page (“Have a team invite?”) or the accept route, and set a password — or sign in with the password of the account they already have.' };
+      id, sha256(token), t.id, email, role, now(), new Date(Date.now() + 14 * 864e5).toISOString());
+    const delivery = await sendTeamInviteEmail(c.db, t.name, { id, email, role }, token);
+    return { token, role, email, delivery, note: delivery.delivered
+      ? 'Invitation email sent. They join from the Rentals register page (“Have a team invite?”) and set a password — or sign in with the password of the account they already have.'
+      : 'The invite was created but the email has NOT left the platform — no mail transport is configured, so it is queued in the outbox. Send the person the token yourself for now; it is also what the register page asks for.' };
+  });
+
+  // Resend a team invite: tokens are stored only as hashes, so a resend
+  // rotates the token (the old one stops working) and emails the new one.
+  app.post('/rentals/team/invites/:id/resend', 'any', async (c) => {
+    const inv = need(one(c.db, 'SELECT * FROM team_invites WHERE id = ?', c.params[0]), 'Invite');
+    const t = teamTenant(c);
+    if (inv.tenant_id !== t.id) throw new HttpError(404, 'Invite not found');
+    if (inv.accepted_at) throw new HttpError(409, 'This invite was already accepted');
+    const token = 'tinv_' + randomBytes(20).toString('hex');
+    run(c.db, 'UPDATE team_invites SET token_hash = ?, expires_at = ? WHERE id = ?', sha256(token), new Date(Date.now() + 14 * 864e5).toISOString(), inv.id);
+    const delivery = await sendTeamInviteEmail(c.db, t.name, inv, token);
+    return { token, email: inv.email, role: inv.role, delivery, note: delivery.delivered ? 'Invitation email sent again (new token — the old one no longer works).' : 'Resent, but the email has NOT left the platform — no mail transport is configured, so it is queued in the outbox. Send the person the new token yourself.' };
   });
 
   // The claim: match-or-create the account by the invite's email, exactly
