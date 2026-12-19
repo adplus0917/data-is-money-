@@ -484,6 +484,14 @@ CREATE TABLE IF NOT EXISTS account_recoveries (id TEXT PRIMARY KEY, account_id T
   code_hash TEXT NOT NULL, expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used_at TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notification_outbox (id TEXT PRIMARY KEY, channel TEXT NOT NULL CHECK (channel IN ('email','sms')), to_addr TEXT NOT NULL,
   subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL, provider TEXT NOT NULL DEFAULT 'none', status TEXT NOT NULL DEFAULT 'queued_no_transport', created_at TEXT NOT NULL);
+-- E-signature requests (Defect #36, core/esign — Dropbox Sign). A row is only
+-- ever marked sent/signed by a provider confirmation: with no API key it
+-- stays 'queued_no_provider', and test-mode completions read 'signed_test',
+-- never 'signed'. The provider's own request id is kept for status refresh.
+CREATE TABLE IF NOT EXISTS esign_requests (id TEXT PRIMARY KEY, ref_kind TEXT NOT NULL, ref_id TEXT NOT NULL,
+  provider TEXT NOT NULL DEFAULT 'none', provider_request_id TEXT, status TEXT NOT NULL DEFAULT 'queued_no_provider',
+  test_mode INTEGER NOT NULL DEFAULT 1, signers TEXT NOT NULL DEFAULT '[]', title TEXT NOT NULL DEFAULT '',
+  last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 -- A line paid up front can never be drawn again — enforced at the database level
 -- (ported verbatim from the v7.1 package, Dec 1 2026 integration). Any UPDATE to a loan
 -- whose drawn-by-line would exceed budget minus prepaid on any line is refused, app bug or not.

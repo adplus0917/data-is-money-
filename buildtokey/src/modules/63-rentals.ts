@@ -53,6 +53,7 @@ import { post as postJournal } from './27-accounting.ts';
 import { checkPassword, createSession, setPassword } from '../core/session.ts';
 import { chargeWithSplit } from '../core/payments.ts';
 import { sendEmail } from '../core/notify.ts';
+import { createSignatureRequest, latestEsignForRef, refreshSignatureRequest } from '../core/esign.ts';
 import { grantConsent } from './08-accounts.ts';
 import { serviceForCategory } from './41-warranty-service.ts';
 import { coverageFor, enrichClaimAtIntake, TROUBLESHOOT } from './44-warranty-desk.ts';
@@ -728,8 +729,8 @@ export function mount(app: App) {
   // Defect #36, the document half: an existing signed lease (e.g. from
   // DocuSign) can be put on the lease record — the file is uploaded through
   // /files first and attached by its SHA, the platform's evidence pattern —
-  // so the lease can be opened and reviewed from the record. (Generating and
-  // sending leases for e-signature is a separate, larger build — not this fix.)
+  // so the lease can be opened and reviewed from the record. (Sending a
+  // lease out for e-signature lives on the /esign endpoints just below.)
   app.post('/rentals/leases/:id/document', 'any', (c) => {
     const { l } = leaseAccess(c, ['manager']);
     requireFields(c.body, ['sha256']);
@@ -738,6 +739,46 @@ export function mount(app: App) {
     l.d.document = { sha256: sha, name: txt(c.body.name, 200) ?? 'Lease document', at: now(), by: c.auth.accountId };
     run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
     return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  // Defect #36, the sending half: the lease goes out for e-signature through
+  // Dropbox Sign (core/esign). Signers are the lease's residents who have an
+  // email on the record; the document is named by its hosted https URL
+  // (Dropbox Sign pulls the file from there). Delivery is reported honestly,
+  // exactly like the invite emails: with no Dropbox Sign account connected
+  // the request is recorded as queued_no_provider and the manager is told
+  // plainly it has NOT been sent. Sandbox/test mode only — connecting the
+  // paid account and going live is Miguel's gate, and a test-mode completion
+  // never reads as a signed lease.
+  app.post('/rentals/leases/:id/esign', 'any', async (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    requireFields(c.body, ['fileUrl']);
+    const fileUrl = String(c.body.fileUrl);
+    if (!/^https:\/\//.test(fileUrl)) throw bad('fileUrl must be an https URL for the lease document');
+    const signers = (l.d.residents ?? []).filter((x: any) => x?.email).map((x: any) => ({ name: String(x.name), email: String(x.email) }));
+    if (!signers.length) throw bad('No resident on this lease has an email to sign with');
+    const title = txt(c.body.title, 200) ?? `Lease — ${l.d.unitLabel ?? l.id}`;
+    const res = await createSignatureRequest(c.db, { refKind: 'lease', refId: l.id, title, subject: txt(c.body.subject, 200) ?? undefined, message: txt(c.body.message, 1000) ?? undefined, signers, fileUrls: [fileUrl] });
+    l.d.esign = { requestId: res.requestId, status: res.status, testMode: res.testMode, at: now(), by: c.auth.accountId };
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    const note = res.sent
+      ? (res.testMode ? 'Sent to Dropbox Sign in TEST MODE — no signer was emailed and nothing is legally binding.' : 'Sent to Dropbox Sign for signature.')
+      : 'This signature request has NOT been sent — no Dropbox Sign account is connected yet. It is recorded, and goes out when the account is connected.';
+    return { ...leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id)), esign: { ...res }, note };
+  });
+
+  // The recorded state of the lease's latest signature request, refreshed
+  // from Dropbox Sign first when there is a provider request to ask about.
+  app.get('/rentals/leases/:id/esign', 'any', async (c) => {
+    const { l } = leaseAccess(c, ['manager', 'owner', 'resident']);
+    const latest = latestEsignForRef(c.db, 'lease', l.id);
+    if (!latest) return { esign: null, refreshed: false };
+    const { request, refreshed } = await refreshSignatureRequest(c.db, latest.id);
+    if (refreshed && request && l.d.esign?.requestId === request.id && l.d.esign.status !== request.status) {
+      l.d.esign = { ...l.d.esign, status: request.status };
+      run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    }
+    return { esign: request, refreshed };
   });
 
   app.post('/rentals/charges/run', 'any', (c) => {
