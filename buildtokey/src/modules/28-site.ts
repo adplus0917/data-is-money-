@@ -445,13 +445,14 @@ const BRAIN_TOPICS: Array<{ re: RegExp; answer: string }> = [
   { re: /permit|lender|draw|loan|inspect|certificate of occupancy|\bco\b|bank/, answer: 'Permitting is its own stage: the package assembles from the city’s own checklist. For lenders, draws are checked against verified work and the frozen register — permitted square footage is locked at issuance, and the final 5% releases only with the certificate of occupancy in hand. See Permitting & Lender Proof.' },
   { re: /warrant|service|maintenance|filter|pressure wash|repair/, answer: 'After move-in, the platform registers the home’s equipment warranties at handover, runs a maintenance calendar (filters, pressure washing, sealing) with reminders, and lets the owner book plugged-in local service companies — the work is written back into the home’s record. See Warranty & Service.' },
   { re: /record|history|carfax|resale|sell my|claim/, answer: 'Every home gets a lifelong record, born the moment its price register freezes: permits, inspections, verified photos, equipment and service history. Owners can claim an existing home against county parcel records, and can share a timed, identity-free resale report generated from the verified record.' },
-  { re: /sign ?up|get started|join|start|account|register/, answer: 'Use “Get started” on the Pricing page to request access, or the Contact page and the team will set you up. Homeowners, builders and lenders each get their own view of the same record.' },
+  { re: /sign ?up|get started|join|start|account|register/, answer: 'Use “Get started” on the Pricing page to request access. The request goes to BuildToKey platform administration’s admin-side access queue; platform administration reviews it and approves access on the admin side, and the confirmation you get on that screen names the recipient, the reviewer, the approver and what happens next, under a reference number. Homeowners, builders and lenders each get their own view of the same record.' },
   { re: /contact|human|person|call|email|phone|talk/, answer: 'You can reach the team through the Contact page — leave your name, email and what you need, and it goes straight to the team’s lead list.' },
   { re: /data|privacy|who owns|sell.*data|secure/, answer: 'Project data belongs to the project’s own people: builders keep their prices and margin, homeowners keep their home’s record. The platform’s learning uses anonymized patterns only — never a builder’s identity or prices.' },
   { re: /who|what is buildtokey|about/, answer: 'BuildToKey is one platform from land to keys: it checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, runs the build on verified proof, handles permitting and lender proof, and keeps the home’s record for life — warranty and service included.' },
   { re: /hello|hi|hey|hola/, answer: 'Hi — ask me anything about how BuildToKey works: Land, Design & Renderings, Build, Accounting, Permitting & Lender Proof, or Warranty & Service.' },
 ];
 const BRAIN_FALLBACK = 'I answer questions about the BuildToKey platform — Land, Design & Renderings, Build, Accounting, Permitting & Lender Proof, and Warranty & Service. For anything else, the Contact page reaches the team directly.';
+
 
 const PAGE_AGENT_ANSWERS: Record<string, string> = {
   welcome: 'I’m the Welcome Hub agent. Three doors: Homeowner, Builder, Lender. Tell me which one sounds like you — or what you’re trying to do — and I’ll start you through it. Say “start my intake record” with your name, your email and your door, and I create the real intake record right here — the same record the Welcome desk queue works. What you enter here is written once, on the one record every hub reads.',
@@ -467,7 +468,37 @@ const PAGE_AGENT_ANSWERS: Record<string, string> = {
   home: 'Every BuildToKey page has its own agent, and we are one Brain over one record: what the Land agent learns, the Lending, Build, CFO and Warranty agents can all see — the hubs talk through the record and its events, never around it.',
 };
 
+
+// Defect #27 (Adriana Ortega, Dec 11 2026; corroborated by Tyler Kruse the
+// same day): a Get Started submission used to vanish into a generic thanks —
+// no recipient, no reviewer, no approver, no word on what happens next. The
+// receipt below is the fix, and it is the ONLY confirmation the platform
+// gives for an access request: it is shown on this screen at submission and
+// the same fields are stored on the lead, so the admin side reads exactly
+// what the submitter was told. No confirmation is sent by email or text —
+// receipts stay in the platform record (Miguel's portal-only ruling,
+// Dec 1 2026, applied to the one channel a not-yet-account holder has:
+// this screen + the admin queue). Approval itself happens on the admin
+// side; nothing here creates an account or grants access.
+export function getStartedReceipt(reference: string) {
+  return {
+    reference,
+    status: 'pending_review',
+    recipient: 'BuildToKey platform administration — the admin-side access queue',
+    reviewer: 'Platform administration (admin side)',
+    approver: 'Platform administration (admin side) — access is approved on the admin side, never by reply email or phone',
+    nextSteps: [
+      'Your request is now in the admin-side access queue under the reference above. You do not need to send anything else.',
+      'Platform administration reviews the request and approves or declines it on the admin side.',
+      'If approved, an account is created for the work email on this request and you sign in at buildtokey.com with that email. A Data Is Money login does not carry over.',
+      'Any role window you asked for (for example property management / rentals) opens only after that approval — before approval there is no portal access to test with.',
+    ],
+    confirmation: 'Shown on this screen only, under the reference above — no confirmation is sent by email or text for an access request.',
+  };
+}
+
 export function brainAnswer(raw: unknown, page?: unknown): string {
+
   const q = String(raw ?? '').slice(0, 500).trim();
   if (!q) return 'Ask me anything about how BuildToKey works.';
   const hubKey = typeof page === 'string' && PAGE_AGENT_ANSWERS[page] ? page : '';
@@ -490,6 +521,10 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
 
   const leadForm = (id: string, withTier: boolean, msgPlaceholder: string) => `<form id="${id}" class="form"><input name="name" placeholder="Your name" required><input name="email" type="email" placeholder="Email" required><input name="company" placeholder="Company">${withTier ? `<select name="tier">${TIERS.map((t) => `<option value="${t}">${TIER_LABEL[t]}</option>`).join('')}</select>` : `<input type="hidden" name="tier" value="free">`}<textarea name="message" placeholder="${msgPlaceholder}"></textarea><button class="btn pri" type="submit">${withTier ? 'Request access' : 'Send to the team'}</button><p id="${id}m" role="status"></p></form>`;
   const leadScript = (id: string, okMsg: string) => `<script>{const f=document.getElementById('${id}');f.addEventListener('submit',async(e)=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const r=await fetch('/api/v1/public/checkout-intent',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});const j=await r.json();document.getElementById('${id}m').textContent=r.ok?'${okMsg}':(j.error||'Something went wrong');});}</script>`;
+  // Defect #27: the Get Started form renders the structured receipt the API
+  // returns — reference, recipient, reviewer, approver, next steps — instead
+  // of the old generic one-line thanks.
+  const getStartedScript = (id: string) => `<script>{const f=document.getElementById('${id}');f.addEventListener('submit',async(e)=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const r=await fetch('/api/v1/public/checkout-intent',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});const j=await r.json();const m=document.getElementById('${id}m');if(!r.ok||!j.receipt){m.textContent=j.error||'Something went wrong';return;}const rc=j.receipt;m.textContent='';const lines=['Request received — reference '+rc.reference,'Goes to: '+rc.recipient,'Reviewed by: '+rc.reviewer,'Approved by: '+rc.approver,'What happens next:'].concat(rc.nextSteps.map((s,i)=>(i+1)+'. '+s)).concat([rc.confirmation]);for(const line of lines){const p=document.createElement('span');p.textContent=line;p.style.display='block';m.appendChild(p);}});}</script>`;
 
   const areaTiles = `<div class="tiles">${AREAS.map((a) => `<a class="tile" href="${a.path}"><span class="tile-art" style="background:${a.grad}">${iconSvg(a.icon)}</span><span class="tile-body"><strong>${esc(a.tab)}</strong><span>${esc(a.points[0][0])} — ${esc(a.points[0][1].split('.')[0].toLowerCase())}.</span></span></a>`).join('')}</div>`;
 
@@ -2041,7 +2076,7 @@ boot();}
     pageDesc = 'BuildToKey packages: land check and lot fit, a live price sheet with the builder’s own prices, permits, schedule, site photo proof, and the home’s lifetime record.';
     pageUrl = 'https://buildtokey.com/pricing';
     body = `<section class="band"><h1>Pricing</h1><div class="tiers">${TIERS.map((t) => `<div class="tier"><h2>${TIER_LABEL[t]}</h2><p class="p">${price(t)}</p><p>${esc(storage(t))}</p><ul>${({ free: ['Land check for any address', 'Design your house on the real lot', 'Your home’s lifetime record'], builder: ['Land check + lot fit', 'Live price sheet with your prices', 'Signed approvals + records'], pro: ['Everything in Builder', 'Takeoff, purchasing + accounting', 'Permits, schedule + site photo proof'], full: ['Everything in Pro', 'Built-in agent + learning', 'Homeowner logins, warranty + lender access'] } as any)[t].map((x: string) => `<li>${x}</li>`).join('')}</ul></div>`).join('')}</div>
-         <h2 id="start">Get started</h2>${leadForm('f', true, 'How many homes a year?')}</section>`;
+         <h2 id="start">Get started</h2><p class="lede">Where this request goes: to <strong>BuildToKey platform administration — the admin-side access queue</strong>. Platform administration reviews it and <strong>approves access on the admin side</strong>. When you submit, this screen shows your reference and the next steps — that on-screen receipt is the confirmation; no confirmation is sent by email or text.</p>${leadForm('f', true, 'How many homes a year?')}</section>`;
   } else if (page === 'contact') {
     pageTitle = `Contact us — ${cfg.brand}`;
     pageDesc = 'Contact the BuildToKey team — homeowners, builders and lenders.';
@@ -2603,7 +2638,9 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .area-hero{background:linear-gradient(135deg,#42566A,#5E7183 58%,#6E8296)!important}.area-hero h1{color:#F4F2EC}.hero-h1-sub{color:var(--gold)!important}.logo-img{width:52px;height:52px;border:2px solid rgba(233,209,147,.65)}.hero-emblem{border:2px solid rgba(233,209,147,.55);box-shadow:0 18px 50px rgba(20,26,32,.45)}.emblem{position:relative;width:100%;max-width:560px;aspect-ratio:1/1;margin:0 auto;border-radius:50%;border:2px solid rgba(190,161,102,.55);outline:1px solid rgba(62,142,138,.5);outline-offset:10px;overflow:hidden;background:radial-gradient(circle at 50% 42%,#15161a 0%,#0B0C0C 70%)}.emblem canvas{position:absolute;inset:0;width:100%;height:100%;display:block}input,select,textarea{color-scheme:dark}</style></head>
 <body><header class="site"><div class="brandrow"><a class="brand" href="/"><img class="logo-img" src="/assets/buildtokey-logo.jpg" alt="BuildToKey — one circle: Land, Lending, Design, Build and Warranty around the Brain">${cfg.brand === 'BuildToKey' ? 'BuildTo<span class="brand-key">Key</span>' : esc(cfg.brand)}<small>From land to key.</small><span class="brand-tag">One transparency platform.</span></a>${util}</div>${nav}</header>${body}
 <footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to key. One transparency platform.</footer>
-${!priv && page === 'pricing' ? leadScript('f', 'Thanks — we will contact you to set up your account.') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? slFrontStyle + landMapStyle + parcelScript + slFrontScript : ''}${!priv && page === 'smartland' ? standaloneStyle + landMapStyle + parcelScript + leadScript('demo', 'Thanks — your demo request is with the team.') : ''}${!priv && page === 'lending' ? standaloneStyle + lendingStyle + lendingScript : ''}${!priv && page === 'studio' ? standaloneStyle + studioStyle + studioScript : ''}${!priv && page === 'build' ? standaloneStyle + buildStyle + buildScript : ''}${!priv && page === 'cfo' ? standaloneStyle + cfoStyle + cfoScript : ''}${!priv && page === 'warrantyservice' ? standaloneStyle + waStyle + waScript + leadScript('svc', 'Thanks — your service request is with the team. If your home is on BuildToKey, login and the claim opens right on its record.') : ''}${!priv && page === 'homerecord' ? standaloneStyle + hrStyle + hrScript : ''}${!priv && page === 'welcomehub' ? standaloneStyle + weStyle + weScript : ''}${!priv && page === 'permitting' ? standaloneStyle + pmStyle + pmScript : ''}${!priv && page === 'home' ? hbStyle + parcelScript : ''}${priv ? '' : chatWidget}</body></html>`;
+
+${!priv && page === 'pricing' ? getStartedScript('f') : ''}${!priv && page === 'contact' ? leadScript('cf', 'Thanks — your message is with the team.') : ''}${!priv && page === 'land' ? slFrontStyle + landMapStyle + parcelScript + slFrontScript : ''}${!priv && page === 'smartland' ? standaloneStyle + landMapStyle + parcelScript + leadScript('demo', 'Thanks — your demo request is with the team.') : ''}${!priv && page === 'lending' ? standaloneStyle + lendingStyle + lendingScript : ''}${!priv && page === 'studio' ? standaloneStyle + studioStyle + studioScript : ''}${!priv && page === 'build' ? standaloneStyle + buildStyle + buildScript : ''}${!priv && page === 'cfo' ? standaloneStyle + cfoStyle + cfoScript : ''}${!priv && page === 'warrantyservice' ? standaloneStyle + waStyle + waScript + leadScript('svc', 'Thanks — your service request is with the team. If your home is on BuildToKey, login and the claim opens right on its record.') : ''}${!priv && page === 'homerecord' ? standaloneStyle + hrStyle + hrScript : ''}${!priv && page === 'welcomehub' ? standaloneStyle + weStyle + weScript : ''}${!priv && page === 'permitting' ? standaloneStyle + pmStyle + pmScript : ''}${!priv && page === 'home' ? hbStyle + parcelScript : ''}${priv ? '' : chatWidget}</body></html>`;
+
 }
 
 // ---------- Public parcel check: the Land front door ----------
@@ -2807,6 +2844,7 @@ export function parcelReport(db: any, intel: LandIntel) {
   };
 }
 
+
 // Smart Land page agent (Dec 3, 2026): pull a checkable parcel out of a
 // conversational question — a street address ("Check the lot at 4422 W
 // Euclid Ave, Tampa FL — what does it allow?", or the bare address on its
@@ -2824,6 +2862,7 @@ export function extractParcelQuery(raw: unknown): string | null {
   if (addr) return addr[1].replace(/\s+/g, ' ').trim().replace(/[\s,]+$/, '');
   return null;
 }
+
 
 // The check report in plain words for the chat: Tier, the sourced facts
 // with their sources named, an honest "no source" where nothing answered,
@@ -2919,10 +2958,15 @@ export function mount(app: App) {
     if (!TIERS.includes(c.body.tier)) throw bad('Pick a package');
     if (siteConfig(c.db).tiers?.[c.body.tier]?.offered === false) throw bad('That package is not offered yet');
     const id = newId('lead');
+    const receipt = getStartedReceipt(id);
     run(c.db, 'INSERT INTO leads (id, json, created_at) VALUES (?,?,?)', id, JSON.stringify({
       name: String(c.body.name).slice(0, 120), email: String(c.body.email).slice(0, 200).toLowerCase(), company: String(c.body.company ?? '').slice(0, 200),
-      tier: c.body.tier, message: String(c.body.message ?? '').slice(0, 2000) }), now());
-    return { received: true, next: 'We will contact you to activate your account.' };
+      tier: c.body.tier, message: String(c.body.message ?? '').slice(0, 2000),
+      // Defect #27: the lead itself carries the routing the submitter was
+      // shown — recipient, reviewer, approver, status — so the admin queue
+      // and the submitter's receipt can never disagree.
+      accessStatus: receipt.status, accessRecipient: receipt.recipient, accessReviewer: receipt.reviewer, accessApprover: receipt.approver }), now());
+    return { received: true, receipt, next: `Received by ${receipt.recipient}. ${receipt.approver}. Reference ${id} — keep it; it is the record of this request.` };
   });
 
   // Public Brain chat — scoped platform Q&A only (see brainAnswer). No tools,

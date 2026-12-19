@@ -411,6 +411,22 @@ try {
     assert(reset.fingerprint === spineBefore.fingerprint, 'reset after test-ops did not restore the seeded fingerprint');
     return 'synthetic rental ($1,900/mo, labeled) on the one lot; SMS notification refused (portal-only), test-only notification logged unsent; $5,000 test funding recorded realMoney:false, $0 real money moved; reset restored the seeded fingerprint';
   });
+  await stage('get_started_receipt_names_recipient_reviewer_approver', async () => {
+    // Piece 24 / Defect #27 (Adriana Ortega): a Get Started submission must
+    // not vanish into a generic thanks. Public mode on for this stage only.
+    process.env.CP_SITE_MODE = 'public';
+    try {
+      const sub = ok(await call(null, 'POST', '/public/checkout-intent', { name: 'Sim Manager', email: 'manager@sim.demo', company: 'Sim Realty', tier: 'pro', message: 'Property management access' }), 'get started submit');
+      const rc = sub.receipt;
+      assert(rc && rc.status === 'pending_review' && rc.reference, 'submission returned no structured receipt');
+      assert(/platform administration/.test(rc.recipient) && /Platform administration/.test(rc.reviewer) && /admin side/.test(rc.approver), 'receipt does not name recipient/reviewer/approver');
+      assert(Array.isArray(rc.nextSteps) && rc.nextSteps.length >= 3 && /no confirmation is sent by email or text/i.test(rc.confirmation), 'receipt next steps / on-screen-only confirmation missing');
+      const leads = ok(await call(ADMIN, 'GET', '/admin/leads'), 'admin leads');
+      const lead = leads.find((x: any) => x.id === rc.reference);
+      assert(lead && lead.accessStatus === 'pending_review' && lead.accessApprover === rc.approver, 'admin queue does not carry the same routing the submitter saw');
+      return 'Get Started submission returns a receipt (reference, recipient = platform administration admin-side queue, reviewer, approver, 4 next steps, on-screen-only confirmation) and the admin lead carries the identical routing — no account created, no email/text claimed';
+    } finally { delete process.env.CP_SITE_MODE; }
+  });
   await stage('decline_returns_to_builder', async () => {
     const a2 = ok(await call(O, 'POST', `/projects/${pid}/spine/assignments`, { taskKey: 'plumbing', vendorTenantId: 'plumb-co' }), 'assign2').assignment;
     const dec = ok(await call(plumber.apiKey, 'POST', `/spine/assignments/${a2.id}/receipt`, { action: 'decline', confirmedBy: 'Paula Plumber', reason: 'Booked through January' }), 'decline');
