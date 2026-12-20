@@ -66,7 +66,7 @@ const GRADES: Array<[string, string]> = [
 ];
 
 const CSS = `
-:root{--ink:#0f1b2d;--mute:#5b6675;--line:#e3e7ec;--soft:#f5f7f9;--acc:#0e7c86;--acc2:#0b6970;--navy:#15202e;--navy2:#1e2b3b;--ok:#2f8f5b;--warn:#a2620b;--no:#8a94a3}
+:root{--ink:#0f1b2d;--mute:#5b6675;--line:#ccd5dd;--soft:#f5f7f9;--acc:#0e7c86;--acc2:#0b6970;--navy:#15202e;--navy2:#1e2b3b;--ok:#2f8f5b;--warn:#a2620b;--no:#8a94a3}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;padding-bottom:110px;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}
 a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
@@ -128,6 +128,11 @@ a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
 .ask input{width:100%;font:inherit;padding:13px 14px;border:1px solid #cfd6de;border-radius:8px;margin-bottom:12px;background:#fff;color:#0f1b2d}
 .ask .btn{width:100%;padding:13px}
 .ask .fine{font-size:12.5px;color:var(--mute);margin:12px 0 0;text-align:center}
+#pc{position:relative}
+.sugg{position:absolute;top:52px;left:0;right:0;z-index:50;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 16px 36px rgba(15,27,45,.18);overflow:hidden;text-align:left}
+.sugg button{display:block;width:100%;text-align:left;font:600 14.5px system-ui;padding:10px 13px;background:#fff;border:none;border-top:1px solid var(--line);color:#0f1b2d;cursor:pointer}
+.sugg button:first-child{border-top:none}
+.sugg button:hover,.sugg button:focus{background:#eef4f4;outline:none}
 #out{margin-top:18px}
 .res{border-top:1px solid var(--line);padding-top:14px}
 .res h3{margin:0 0 2px;font-size:16px}.res .meta{color:var(--mute);font-size:13px;margin:0 0 10px}
@@ -249,7 +254,20 @@ const go=async()=>{const q=f.q.value.trim();if(!q)return;o.textContent='Checking
   if(r.status===403){o.textContent='The live check opens at public launch.';return;}
   if(!r.ok){o.textContent=j.error||'The check could not finish — try again.';return;}show(j);}
  catch(_){o.textContent='The check could not reach the records just now — try again.';}};
-f.addEventListener('submit',e=>{e.preventDefault();go();});}</script>`;
+f.addEventListener('submit',e=>{e.preventDefault();go();});
+// Address type-ahead (CARD 2026-12-20-1632): as the visitor types, the
+// county's own matching addresses drop down; picking one fills the box
+// and runs the check on it.
+const sb=el('div','sugg');sb.hidden=true;sb.setAttribute('role','listbox');f.appendChild(sb);
+let sT=null,sSeq=0;const hideS=()=>{sb.hidden=true;sb.textContent='';};
+const showS=(items)=>{sb.textContent='';if(!items||!items.length){hideS();return;}
+ items.forEach(s=>{const b=el('button',null,s.label);b.type='button';b.setAttribute('role','option');
+  b.addEventListener('mousedown',ev=>{ev.preventDefault();f.q.value=s.value;hideS();go();});sb.appendChild(b);});sb.hidden=false;};
+f.q.addEventListener('input',()=>{const q=f.q.value.trim();if(sT)clearTimeout(sT);
+ if(q.length<3){sSeq++;hideS();return;}
+ sT=setTimeout(async()=>{const my=++sSeq;try{const r=await fetch('/api/v1/public/address-suggest',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:q})});const j=await r.json();if(my===sSeq)showS(j.suggestions);}catch(_){if(my===sSeq)hideS();}},260);});
+f.q.addEventListener('blur',()=>{setTimeout(hideS,180);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideS();});}</script>`;
 
 function answers() {
   return `<div class="wrap"><h1 class="page">What a check answers</h1>

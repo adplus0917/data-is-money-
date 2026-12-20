@@ -203,6 +203,49 @@ export function addressWhere(field: string, address: string): string {
   return `UPPER(${field}) LIKE '${esc(houseNo ? `${houseNo} ${street}${next}` : `${street}${next}`)}%'`;
 }
 
+// Counties write addresses abbreviated ("4422 W EUCLID AVE", "1234 E 7TH
+// AVE"); visitors type them spelled out ("4422 West Euclid Avenue").
+// Normalizing the spelled-out cardinals to the county's single letters
+// before the prefix match is the difference between a hit and a
+// dead-end "unable to locate" for an ordinary address (CARD
+// 2026-12-20-1632). Only whole words are touched, and only the search
+// copy — the visitor's own text is never rewritten.
+export function normalizeAddressForSearch(address: string): string {
+  return String(address).replace(/\bEAST\b/gi, 'E').replace(/\bWEST\b/gi, 'W').replace(/\bNORTH\b/gi, 'N').replace(/\bSOUTH\b/gi, 'S');
+}
+
+// ---------- Address candidates (type-ahead) ----------
+// The pick-list behind the address box (CARD 2026-12-20-1632, Miguel
+// Dec 20 2026): as the visitor types, the county parcel source answers
+// "which parcels start like this" — the same house-number + street
+// prefix the check itself uses — capped small, so the visitor picks
+// their real address instead of guessing the county's exact format and
+// hitting a dead-end "unable to locate". County-level sources only: a
+// state-level table (FDOR) would scan the whole state per keystroke.
+// Any failure or missing source answers [] — suggestions are a help,
+// never a gate.
+export interface AddressCandidate { folio: string; address: string; city: string | null }
+export async function addressCandidates(db: DB, q: { state: string; county: string; address: string; limit?: number }): Promise<AddressCandidate[]> {
+  const ps = pickSource(db, 'parcel', q.state, q.county, null);
+  if (!ps?.county || !ps.config.idField || !ps.config.addressField) return [];
+  const limit = Math.min(Math.max(q.limit ?? 8, 1), 12);
+  const outFields = [ps.config.idField, ps.config.addressField, ps.config.cityField].filter(Boolean).join(',');
+  let body: any;
+  try {
+    body = await arcgis(ps.config.url, { where: addressWhere(ps.config.addressField, normalizeAddressForSearch(q.address)), outFields, returnGeometry: 'false', resultRecordCount: String(limit) });
+  } catch { return []; }
+  const seen = new Set<string>();
+  const out: AddressCandidate[] = [];
+  for (const f of body?.features ?? []) {
+    const folio = String(f.attributes?.[ps.config.idField] ?? '');
+    const address = String(f.attributes?.[ps.config.addressField] ?? '');
+    if (!folio || !address || seen.has(folio)) continue;
+    seen.add(folio);
+    out.push({ folio, address, city: ps.config.cityField && f.attributes?.[ps.config.cityField] != null ? String(f.attributes[ps.config.cityField]) : null });
+  }
+  return out;
+}
+
 export function singleFamilyHint(code: string | null, prefixes: string[] | undefined): boolean | null {
   if (!code || !prefixes?.length) return null;
   const c = code.trim().toUpperCase();
@@ -385,15 +428,22 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
         } catch (e: any) { if (!q.address) throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); body = null; }
       }
       // A state-level source (the FDOR statewide cadastral) holds every
-      // county's parcels in one table: once its point query has answered,
-      // an address LIKE would scan the whole state table and time out —
-      // the point IS the location, so an empty point answer stands.
-      // County sources keep the address fallback (their tables are small,
-      // and a county writes site addresses in its own format).
-      if (!body?.features?.length && q.address && !(body && !ps.county)) {
+      // county's parcels in one ~10M-row table: an address LIKE against
+      // it scans the whole state and times out (the Dec 3 incident,
+      // surfaced to visitors as a vague failure) — the point IS the
+      // location there, so the address fallback runs ONLY against
+      // county-level sources, whose tables are small and which write
+      // site addresses in their own format. If the point query itself
+      // ERRORED against a state source, that is an outage, not a miss:
+      // say so (SourceDownError) instead of running the state scan or
+      // answering "not found". (CARD 2026-12-20-1632, Miguel Dec 20 2026.)
+      const pointErrored = !!q.point && body === null;
+      if (!body?.features?.length && q.address && ps.county) {
         try {
-          body = await arcgis(c.url, { where: addressWhere(c.addressField, q.address), outFields, returnGeometry: 'true', outSR: '4326' });
+          body = await arcgis(c.url, { where: addressWhere(c.addressField, normalizeAddressForSearch(q.address)), outFields, returnGeometry: 'true', outSR: '4326' });
         } catch (e: any) { throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); }
+      } else if (!body?.features?.length && q.address && pointErrored) {
+        throw new SourceDownError(`${ps.label}: point lookup unavailable`);
       }
     } else throw new Error('parcel id or address is required');
     f = body?.features?.[0] ?? null;

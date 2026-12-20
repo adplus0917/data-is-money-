@@ -18,7 +18,7 @@ import { all, one, run } from '../core/db.ts';
 import { App, HttpError, bad, newId, now, requireFields } from '../core/http.ts';
 import { TIERS } from '../core/gates.ts';
 import { lookup } from './01-land.ts';
-import { censusByAddress, layerPolygonsInView, parcelsInView, pickSource, type BBox, type LandIntel, type Layer } from './land-providers/registry.ts';
+import { addressCandidates, censusByAddress, layerPolygonsInView, parcelsInView, pickSource, type BBox, type LandIntel, type Layer } from './land-providers/registry.ts';
 import { evaluateForParcel, loadRulePacks, type EvalResult } from './smartland/engine.ts';
 import { LENDER_JOURNEY, LOAN_PROGRAMS, PLATFORM_RULES } from './43-lender-access.ts';
 import { channelEnabled, firstQuestionAnswer } from './39-lend.ts';
@@ -49,6 +49,12 @@ function parcelRateLimit(ip: string) {
   const t = Date.now(), list = (parcelHits.get(ip) ?? []).filter((x) => t - x < 60_000);
   if (list.length >= 10) throw new HttpError(429, 'One moment — too many parcel checks at once. Try again in a minute.');
   list.push(t); parcelHits.set(ip, list);
+}
+const suggestHits = new Map<string, number[]>();
+function suggestRateLimit(ip: string) {
+  const t = Date.now(), list = (suggestHits.get(ip) ?? []).filter((x) => t - x < 60_000);
+  if (list.length >= 30) throw new HttpError(429, 'One moment — too many lookups at once. Try again in a minute.');
+  list.push(t); suggestHits.set(ip, list);
 }
 const mapHits = new Map<string, number[]>();
 function mapRateLimit(ip: string) {
@@ -633,7 +639,11 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
   // says "no source" — never a guess.
   // Smart Land Phase 0 (Dec 1 2026): the form lives INSIDE the Land hero, so
   // the search is on the first phone screen instead of ~800px down the page.
-  const parcelCheck = `<div class="hero-check" id="check"><h2>Check a parcel</h2><p>Enter a street address <strong>or</strong> a folio / parcel number — full or partial. The check runs against the county’s own records and the cited municipal rule packs, and returns the property’s full picture: zoning, setbacks, flood, buildable area, and what can really be built there. The live check covers every Florida county for the parcel itself — the county property appraisers’ own records, with Hillsborough and Pasco wired to the appraiser directly and the Florida Department of Revenue’s statewide cadastral covering the rest — and FEMA flood zones nationwide. Zoning and the cited rule packs are loaded county by county and city by city, and say so where they are not in yet.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="4422 W Euclid Ave — or a folio number…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Every fact names its source. Where no source exists yet, the report says “no source” — we never guess a rule.</p></div><div id="pcOut" class="pc-out" hidden></div>`;
+  // SIMPLE FIRST (Miguel, Dec 20 2026 — CARD 2026-12-20-1631): the hero
+  // carries one headline, one line and the one action. The full coverage
+  // explanation moved below the check, where it renders after the
+  // engagement point (see parcelCoverageNote, placed under pcOut).
+  const parcelCheck = `<div class="hero-check" id="check"><h2>Check a parcel</h2><p>Enter a street address <strong>or</strong> a folio / parcel number — the check runs against the county’s own records and returns zoning, flood, lot size, and what can really be built there.</p><form id="pcForm" class="pc-form"><input id="pcInput" maxlength="120" placeholder="4422 W Euclid Ave — or a folio number…" autocomplete="off" aria-label="Address or folio number"><button class="btn pri" type="submit">Check this parcel</button></form><p class="pc-note">Start typing and your address finds itself — pick it from the list. Every fact names its source; where no source exists yet, the report says “no source” — we never guess a rule.</p></div><div id="pcOut" class="pc-out" hidden></div><p class="pc-coverage">How the coverage works: the live check covers every Florida county for the parcel itself — the county property appraisers’ own records, with Hillsborough and Pasco wired to the appraiser directly and the Florida Department of Revenue’s statewide cadastral covering the rest — and FEMA flood zones nationwide. Zoning and the cited rule packs are loaded county by county and city by city, and say so where they are not in yet.</p>`;
   // Smart Land map-layout styles ride ONLY on /land (injected with
   // parcelScript below) — the shared stylesheet stays byte-identical so the
   // locked public home page (Gate 4) does not move.
@@ -692,6 +702,7 @@ export function renderSite(db: any, mode: string, page: SitePage): string {
 .slf-checks{list-style:none;margin:16px 0;padding:0;display:flex;flex-direction:column;gap:7px;font-weight:600;font-size:16.5px;color:#33424F}
 .slf-checks li::before{content:'✓ ';color:#C29B3C;font-weight:800}
 .slf-herocopy{color:#4A5A67;max-width:54ch;font-size:16.5px}
+.slf-hero .hero-check h2{color:#26333F}.slf-hero .hero-check>p{color:#4A5A67}.slf-hero .hero-check .pc-note{color:#5A6B76}.slf-hero .pc-coverage{color:#4A5A67}
 .slf-card{background:#F7F4EC;color:#33424F;border-radius:14px;padding:18px;box-shadow:0 10px 30px rgba(20,35,45,.35)}
 .slf-cardh{margin:0 0 4px;font-size:19px;color:#33424F}
 .slf-lab{display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#71808A;margin:11px 0 4px}
@@ -951,6 +962,22 @@ form.addEventListener('submit',async(e)=>{e.preventDefault();const q=input.value
     if(!r.ok){out.textContent='';out.appendChild(el('p',j.error||'Something went wrong — try again.','pc-msg'));}
     else render(j);
   }catch(_){out.textContent='';out.appendChild(el('p','The check could not run just now — try again.','pc-msg'));}});
+// Address type-ahead (CARD 2026-12-20-1632): as the visitor types, the
+// county's own matching addresses drop down under the box; picking one
+// fills the box and runs the check on it — no more guessing the exact
+// format the county record uses, and no dead-end "unable to locate".
+const suggBox=el('div',null,'pc-sugg');suggBox.hidden=true;suggBox.setAttribute('role','listbox');form.appendChild(suggBox);
+let suggTimer=null,suggSeq=0;
+const hideSugg=()=>{suggBox.hidden=true;suggBox.textContent='';};
+const showSugg=(items)=>{suggBox.textContent='';if(!items||!items.length){hideSugg();return;}
+  for(const s of items){const b=el('button',s.label,'pc-sugg-item');b.type='button';b.setAttribute('role','option');
+    b.addEventListener('mousedown',(ev)=>{ev.preventDefault();input.value=s.value;hideSugg();if(form.requestSubmit)form.requestSubmit();});
+    suggBox.appendChild(b);}suggBox.hidden=false;};
+input.addEventListener('input',()=>{const q=input.value.trim();if(suggTimer)clearTimeout(suggTimer);
+  if(q.length<3){suggSeq++;hideSugg();return;}
+  suggTimer=setTimeout(async()=>{const my=++suggSeq;try{const r=await fetch('/api/v1/public/address-suggest',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:q})});const j=await r.json();if(my===suggSeq)showSugg(j.suggestions);}catch(_){if(my===suggSeq)hideSugg();}},260);});
+input.addEventListener('blur',()=>{setTimeout(hideSugg,180);});
+document.addEventListener('keydown',(e)=>{if(e.key==='Escape')hideSugg();});
 // Smart Land standalone opens AS the map (Miguel, Dec 2 2026): the whole
 // mapping page up front — the LAYERS panel, the map, and the site-details
 // card in its empty state — not an info page that becomes a map only after
@@ -1015,7 +1042,7 @@ if(document.getElementById('slAutoMap'))openMap();
 .ld-steps{max-width:760px}.ld-steps li{margin:6px 0}
 .ld-rules{max-width:860px}.ld-rules li{margin:8px 0}
 .ld-note{background:rgba(233,209,147,.16);border:1px solid var(--gold);border-radius:12px;padding:14px 18px;max-width:860px;color:var(--ink)}
-.ld-key{background:rgba(255,255,255,.12);border:1.5px dashed var(--teal);border-radius:12px;padding:14px 18px;font-family:ui-monospace,monospace;font-size:15px;word-break:break-all;max-width:640px}
+.ld-key{background:#F0F3F1;border:1.5px dashed var(--teal);border-radius:12px;padding:14px 18px;font-family:ui-monospace,monospace;font-size:15px;word-break:break-all;max-width:640px}
 .ld-form{display:grid;gap:10px;max-width:520px}.ld-form input{font:16px system-ui;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}</style>`;
   const lendingStyle = `<style>.hero{max-width:1480px;margin:0 auto}
 .ld-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
@@ -1041,7 +1068,14 @@ if(document.getElementById('slAutoMap'))openMap();
 .ld-chanbar{margin:0;padding:10px 18px;background:#fdf3d7;border-bottom:1.5px solid var(--gold,#E9D193);font-weight:600;text-align:center}
 .ld-ready{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 18px;margin:14px 0}.ld-ready label{display:flex;gap:9px;align-items:center;font-weight:600;cursor:pointer}.ld-ready input{width:20px;height:20px;accent-color:var(--teal)}
 .ld-form select{font:16px system-ui;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}
-.ln-foot{border-top:1.5px solid var(--line);padding:22px 18px;margin-top:10px;color:var(--mute)}.ln-foot p{margin:6px 0}</style>`;
+.ln-foot{border-top:1.5px solid var(--line);padding:22px 18px;margin-top:10px;color:var(--mute)}.ln-foot p{margin:6px 0}
+.ld-sidegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;max-width:1480px;margin:0 auto;padding:6px max(5vw,16px) 10px}
+.ld-sidegrid .ld-sidecard{margin-top:0}
+.ld-logos{max-width:1480px;margin:10px auto 0;padding:24px max(5vw,16px) 30px;text-align:center}
+.ld-logos p{margin:0 0 12px;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.ld-logos .ld-co{display:flex;flex-wrap:wrap;gap:10px 32px;justify-content:center;align-items:baseline}
+.ld-logos .ld-co span{font-family:Sora,Inter,system-ui,sans-serif;font-weight:700;font-size:16px;color:#33465A;white-space:nowrap}
+.ld-logos .ld-co span i{font-style:normal;color:var(--gold-deep)}</style>`;
   const lendingScript = `<script>
 {const f=document.getElementById('ldForm');
 f.addEventListener('submit',async(e)=>{e.preventDefault();
@@ -1416,6 +1450,22 @@ boot();}
 .cf3-cta-band p{color:#43556A;margin:0 0 26px;font-size:16px}
 @keyframes cf2tick{to{transform:translateX(-50%)}}
 @media(max-width:640px){.cf3-docs{flex-direction:column}.cf3-rules{grid-template-columns:1fr}.cf3-row{flex-wrap:wrap}.cf3-row h3{width:auto}}
+.cf3-cardrow{display:flex;gap:26px;align-items:center;justify-content:center;flex-wrap:wrap;margin:48px auto 0;max-width:820px;text-align:left}
+.cf3-card{flex:0 1 340px;width:340px;max-width:100%;aspect-ratio:8/5;border-radius:18px;background:linear-gradient(135deg,#42566A,#5E7183 60%,#6E8296);color:#F4F2EC;padding:20px 22px;box-shadow:0 24px 48px rgba(29,39,49,.28);display:flex;flex-direction:column;justify-content:space-between;position:relative}
+.cf3-cardbrand{font-weight:800;font-size:17px;letter-spacing:-.01em}.cf3-cardbrand span{color:#E9D193}
+.cf3-cardtag{position:absolute;top:16px;right:16px;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#7A6A35;background:#FBF3D3;border:1px solid #E9D193;border-radius:999px;padding:3px 9px}
+.cf3-chip{width:40px;height:30px;border-radius:6px;background:linear-gradient(135deg,#E9D193,#D8BC77);margin-top:16px}
+.cf3-cardnum{font:600 15px ui-monospace,monospace;letter-spacing:.14em;margin-top:10px}
+.cf3-cardfoot{display:flex;justify-content:space-between;gap:12px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#D3DAE0}
+.cf3-cardfoot b{display:block;font-size:13px;letter-spacing:.02em;color:#F4F2EC;text-transform:none;margin-top:2px}
+.cf3-cardcap{flex:1 1 250px;max-width:330px}
+.cf3-cardcap h3{margin:0 0 6px;font-size:19px}
+.cf3-cardcap p{margin:0;color:#43556A;font-size:15px;line-height:1.55}
+.cf3-logos{margin-top:72px;border-top:1px solid #D8E0E5;background:#FFFFFF;padding:28px 24px 32px;text-align:center}
+.cf3-logos p{margin:0 0 14px;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#5E7183}
+.cf3-logos .cf3-co{display:flex;flex-wrap:wrap;gap:10px 34px;justify-content:center;align-items:baseline}
+.cf3-logos .cf3-co span{font-family:Sora,Inter,system-ui,sans-serif;font-weight:700;font-size:16.5px;color:#33465A;white-space:nowrap}
+.cf3-logos .cf3-co span i{font-style:normal;color:#B08D2E}
 </style>`;
   const cfoScript = `<script>
 {var K='';try{K=localStorage.getItem('cph_key')||sessionStorage.getItem('cph_key')||'';}catch(e){}
@@ -1617,7 +1667,7 @@ weBoot();
 .pm-stop{border:1.5px solid var(--line);border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px;color:var(--ink);text-decoration:none;background:var(--surface)}
 .pm-stop.on{border-color:var(--gold);background:rgba(233,209,147,.18)}
 .pm-logo{height:42px;width:42px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:10px}
-.pm-fact{background:rgba(233,209,147,.16);border:1px solid var(--gold);border-radius:12px;padding:13px 17px;max-width:860px;color:#fff;margin-top:16px}
+.pm-fact{background:rgba(233,209,147,.16);border:1px solid var(--gold);border-radius:12px;padding:13px 17px;max-width:860px;color:var(--ink);margin-top:16px}
 .pm-tag{display:inline-block;font:700 11.5px ui-monospace,monospace;letter-spacing:.06em;background:var(--gold);color:#2A2110;border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:2px;white-space:nowrap}.pm-split{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center}.pm-split.rev figure{order:2}figure.pm-shot{margin:0}figure.pm-shot img{width:100%;display:block;border-radius:20px;border:3px solid rgba(233,209,147,.55);box-shadow:0 24px 50px rgba(20,30,40,.35)}figure.pm-shot figcaption{margin-top:10px;font-size:13.5px;color:var(--mute);display:flex;gap:8px;align-items:flex-start}figure.pm-shot figcaption .pin{color:var(--gold-deep);font-weight:800;white-space:nowrap}.pm-tilt-r{transform:rotate(1.2deg)}.pm-tilt-l{transform:rotate(-1.2deg)}.pm-hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;max-width:1180px;margin:0 auto}.pm-banner{margin-top:26px}.pm-banner img{width:100%;height:340px;object-fit:cover;border-radius:20px;border:3px solid rgba(233,209,147,.55);box-shadow:0 24px 50px rgba(20,30,40,.35);display:block}.pm-banner figcaption{margin-top:10px;font-size:13.5px;color:var(--mute)}.pm-banner figcaption .pin{color:var(--gold-deep);font-weight:800}@media(max-width:820px){.pm-split,.pm-hero-grid{grid-template-columns:1fr}.pm-split.rev figure{order:0}.pm-tilt-r,.pm-tilt-l{transform:none}}</style>`;
   const pmScript = `<script>
 {var K='';try{K=localStorage.getItem('cph_key')||sessionStorage.getItem('cph_key')||'';}catch(e){}
@@ -2181,7 +2231,7 @@ boot();}
     pageDesc = 'BuildToKey Lending: ground-up construction, fix & flip, bridge, build-to-rent and DSCR rental programs, run on the project’s verified record — draws against verified work, never beyond it.';
     pageUrl = 'https://buildtokey.com/lending';
     body = `<div class="sa-subnav"><a class="sa-brand" href="/"><img class="sa-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey — one circle: Land, Lending, Design, Build and Warranty around the Brain">BuildToKey Lending<small>by BuildToKey</small></a><span class="sa-links"><a href="#start">First Question</a><a href="#draws">How Draws Work</a><a href="#lenders">Lenders</a><a href="#desk">The Desk</a><a href="#loan-types">Loan Types</a><a href="#why">Why BuildToKey</a><a href="#about">About</a><a href="#partnerships">Partnerships</a><a href="#reviews">Reviews</a><a href="#resources">Resources</a></span><span class="sa-doors"><a class="btn" href="/app">Sign In</a> <a class="btn pri" href="#agent">Talk to Your AI Agent</a></span></div>
-         <section class="hero"><div class="ld-hero"><div><p class="kicker">Ground-Up Investment Loans | New Construction Financing</p><h1>Loans for builders, run on a verified record.</h1><p>Construction and rental lending where the application is assembled from the project’s own verified record — the land and its sourced rules, the design, the sealed permit package, the priced takeoff — and draws release against independently verified work, never beyond it.</p><ul class="ld-checks"><li>Draws measured against verified work, line by line</li><li>Fast answers because the file is already assembled</li><li>Capital structured to keep the project on time and on budget</li></ul>${channelEnabled() ? `<p class="ld-note">${esc(chanNote)}</p>` : `<div class="ld-notecard"><strong>Please note:</strong> ${esc(chanNote)}</div>`}</div><div><div class="ld-hero-img" style="background-image:url('/assets/build.jpg')" role="img" aria-label="A BuildToKey home under construction — framing and roof trusses"></div><div class="ld-fqcard" id="start"><h2>What kind of real estate investment are you considering?</h2><p>One question first — your answer routes you to the right loan type, and when you are signed in it is recorded on your project record, where the lender reads it.</p><div class="ld-fq"><button class="ld-opt" type="button" data-intent="bridge_fix_flip" aria-pressed="false">Bridge / Fix and Flip / Fix to Rent</button><button class="ld-opt" type="button" data-intent="new_construction" aria-pressed="false">New Construction</button><button class="ld-opt" type="button" data-intent="rental_individual" aria-pressed="false">Rental — Individual (1 property, 1 loan)</button><button class="ld-opt" type="button" data-intent="not_sure" aria-pressed="false">I’m not sure yet</button><select id="fqProject" style="display:none;font:16px system-ui;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)" aria-label="The project this answer belongs to"></select><p><button class="btn pri" id="fqGo" type="button">Next</button></p><div id="fqNext"></div></div></div><div class="ld-sidecard" id="readiness"><h2>Readiness check</h2><p>Six boxes, answered honestly. The check runs in your browser only — nothing is sent, nothing is scored, and it is not a loan decision. It shows you what to line up next; the desk reads the real record when you sign in.</p><div class="ld-ready"><label><input type="checkbox" class="ld-rd" data-rd="lot"> I have a lot — owned or under contract</label><label><input type="checkbox" class="ld-rd" data-rd="plans"> Plans are far enough to price</label><label><input type="checkbox" class="ld-rd" data-rd="budget"> A budget the numbers support</label><label><input type="checkbox" class="ld-rd" data-rd="permit"> A permit path — or the permit itself</label><label><input type="checkbox" class="ld-rd" data-rd="insurance"> Insurance lined up</label><label><input type="checkbox" class="ld-rd" data-rd="experience"> Builds I can point to</label></div><div id="rdOut"></div></div><div class="ld-sidecard"><h2>How draws work</h2><p>Draws follow verified work — a draw can never exceed the verified percent complete of the line it draws against.</p><p>Measured against the locked record: the permit starts Day 0 and locks the permitted square footage and the loan’s locked budget.</p><p>The final 5% waits for the Certificate of Occupancy — a hard gate that cannot be overridden.</p><p><a href="#draws">See how draws work</a></p><p><small>Lending channel status: ${channelEnabled() ? '<b>OPEN</b> — applications and draws are live.' : '<b>CLOSED</b> — the draw rules on this page are the platform’s mechanics; draws themselves open when the channel does, after counsel review and a pilot approval.'}</small></p></div><div class="ld-sidecard"><h2>Get on the list</h2><p>While the channel is closed, this is the whole ask: who you are and what you are planning. The list hears first when lending opens.</p><form id="hwForm" class="ld-form"><select id="hwRole" required><option value="">I am a…</option><option value="builder">Builder</option><option value="homeowner">Homeowner</option><option value="lender">Lender</option><option value="other">Other</option></select><input id="hwName" placeholder="Your name" required><input id="hwEmail" type="email" placeholder="Email" required><button class="btn pri" type="submit">Get on the list</button><p id="hwMsg" role="status"></p></form></div><div class="ld-sidecard"><h2>${progList.length === 5 ? 'Five' : progList.length} loan types</h2><ul>${progList.map((p) => `<li>${esc(p.name)}</li>`).join('')}</ul><p><a href="#loan-types">See the loan types</a></p></div></div></div></section>
+         <section class="hero"><div class="ld-hero"><div><p class="kicker">Ground-Up Investment Loans | New Construction Financing</p><h1>Loans for builders, run on a verified record.</h1><p>Construction and rental lending where the application is assembled from the project’s own verified record — the land and its sourced rules, the design, the sealed permit package, the priced takeoff — and draws release against independently verified work, never beyond it.</p><ul class="ld-checks"><li>Draws measured against verified work, line by line</li><li>Fast answers because the file is already assembled</li><li>Capital structured to keep the project on time and on budget</li></ul>${channelEnabled() ? `<p class="ld-note">${esc(chanNote)}</p>` : `<div class="ld-notecard"><strong>Please note:</strong> ${esc(chanNote)}</div>`}</div><div><div class="ld-hero-img" style="background-image:url('/assets/build.jpg')" role="img" aria-label="A BuildToKey home under construction — framing and roof trusses"></div><div class="ld-fqcard" id="start"><h2>What kind of real estate investment are you considering?</h2><p>One question first — your answer routes you to the right loan type, and when you are signed in it is recorded on your project record, where the lender reads it.</p><div class="ld-fq"><button class="ld-opt" type="button" data-intent="bridge_fix_flip" aria-pressed="false">Bridge / Fix and Flip / Fix to Rent</button><button class="ld-opt" type="button" data-intent="new_construction" aria-pressed="false">New Construction</button><button class="ld-opt" type="button" data-intent="rental_individual" aria-pressed="false">Rental — Individual (1 property, 1 loan)</button><button class="ld-opt" type="button" data-intent="not_sure" aria-pressed="false">I’m not sure yet</button><select id="fqProject" style="display:none;font:16px system-ui;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)" aria-label="The project this answer belongs to"></select><p><button class="btn pri" id="fqGo" type="button">Next</button></p><div id="fqNext"></div></div></div></div></div></section><section class="ld-sidegrid" aria-label="Lending — supporting cards"><div class="ld-sidecard" id="readiness"><h2>Readiness check</h2><p>Six boxes, answered honestly. The check runs in your browser only — nothing is sent, nothing is scored, and it is not a loan decision. It shows you what to line up next; the desk reads the real record when you sign in.</p><div class="ld-ready"><label><input type="checkbox" class="ld-rd" data-rd="lot"> I have a lot — owned or under contract</label><label><input type="checkbox" class="ld-rd" data-rd="plans"> Plans are far enough to price</label><label><input type="checkbox" class="ld-rd" data-rd="budget"> A budget the numbers support</label><label><input type="checkbox" class="ld-rd" data-rd="permit"> A permit path — or the permit itself</label><label><input type="checkbox" class="ld-rd" data-rd="insurance"> Insurance lined up</label><label><input type="checkbox" class="ld-rd" data-rd="experience"> Builds I can point to</label></div><div id="rdOut"></div></div><div class="ld-sidecard"><h2>How draws work</h2><p>Draws follow verified work — a draw can never exceed the verified percent complete of the line it draws against.</p><p>Measured against the locked record: the permit starts Day 0 and locks the permitted square footage and the loan’s locked budget.</p><p>The final 5% waits for the Certificate of Occupancy — a hard gate that cannot be overridden.</p><p><a href="#draws">See how draws work</a></p><p><small>Lending channel status: ${channelEnabled() ? '<b>OPEN</b> — applications and draws are live.' : '<b>CLOSED</b> — the draw rules on this page are the platform’s mechanics; draws themselves open when the channel does, after counsel review and a pilot approval.'}</small></p></div><div class="ld-sidecard"><h2>Get on the list</h2><p>While the channel is closed, this is the whole ask: who you are and what you are planning. The list hears first when lending opens.</p><form id="hwForm" class="ld-form"><select id="hwRole" required><option value="">I am a…</option><option value="builder">Builder</option><option value="homeowner">Homeowner</option><option value="lender">Lender</option><option value="other">Other</option></select><input id="hwName" placeholder="Your name" required><input id="hwEmail" type="email" placeholder="Email" required><button class="btn pri" type="submit">Get on the list</button><p id="hwMsg" role="status"></p></form></div><div class="ld-sidecard"><h2>${progList.length === 5 ? 'Five' : progList.length} loan types</h2><ul>${progList.map((p) => `<li>${esc(p.name)}</li>`).join('')}</ul><p><a href="#loan-types">See the loan types</a></p></div></section><section class="ld-logos" aria-label="The group behind BuildToKey"><p>One platform for the whole group</p><div class="ld-co"><span>ABC X <i>Construction</i></span><span>Data Is Money <i>AI</i></span><span>Halcyon-P <i>Technologies</i></span><span>AeroQuiet <i>Systems</i></span><span>Majestic <i>Global Group</i></span><span>Ever <i>Assist</i></span><span>Horizon <i>Travel Group</i></span></div></section>
          <section class="band" id="draws"><h2 class="band-h">How draws work</h2><p class="lede catalog-lede">The draw rules are the platform’s mechanics — the same for every lender here, enforced in code on every draw, the way the top construction lenders run them:</p><div class="points"><div class="point"><h3>Draws follow verified work</h3><p>Line by line: a draw can never exceed the verified percent complete of the line it draws against. Verified progress on the job is the evidence; the lender’s inspection confirms it before money moves.</p></div><div class="point"><h3>Measured against the locked record</h3><p>The permit starts Day 0 and locks the permitted square footage. Draws are measured against that locked record and the loan’s locked budget — never against a number someone re-types.</p></div><div class="point"><h3>The holdback cap</h3><p>Cumulative draws stop at the lender’s own holdback cap, measured on the fundable budget — the locked budget minus anything paid up front, so a prepaid line can never let the last dollars out early.</p></div><div class="point"><h3>The final 5% waits for the CO</h3><p>A hard gate: draws cannot pass 95% of the fundable amount until the Certificate of Occupancy is on file. This gate cannot be overridden — not by the builder, not by the lender, not by the platform.</p></div><div class="point"><h3>Each lender’s conditions, on the clock</h3><p>Every lender publishes its own draw conditions — loan payments current, signed draw documents — on its products. Funding waits for the signed documents, and a funding clock runs from their receipt against the lender’s stated funding days, visible on the lender’s desk.</p></div><div class="point"><h3>Changes are approved before they are built</h3><p>A change order needs lender approval before the changed work is done. Work done first is not drawable — the pipeline shows the change waiting, in the open, until it is answered.</p></div></div></section>
          <section class="band" id="agent"><h2 class="band-h">Your Lending AI Agent</h2><p class="lede">The page’s own agent reads your record — it does not guess. It answers which loan fits the project you are actually building, watches your draw schedule against verified work, and flags a stall at 15, 30 and 45 days before it becomes a problem. It proposes and explains; the lender decides.</p><p><a class="btn pri" href="#desk">Talk to Your AI Agent — open the desk</a></p></section>
          <section class="band" id="lenders"><h2 class="band-h">Lender directory</h2><p class="lede">Lenders on one record, comparable side by side — the directory pattern, done the platform’s way. A lender’s own terms are always the lender’s; the platform publishes no rates of its own.</p>${dirHidden ? '<p class="lede">The directory opens to signed-in members — <a href="/app">sign in</a> to compare the lenders on the platform.</p>' : ''}<div class="ld-dir"${dirHidden ? ' hidden' : ''}><div class="ld-dircard"><b>BuildToKey Lending</b><span class="ld-badge on">Draw rules on file</span><p>The working lender relationship behind the draw rules on this page runs under the BuildToKey name — its conditions, funding clock and signed-document rules are the ones the platform enforces per loan.</p></div><div class="ld-dircard"><b>BuildToKey borrower journey</b><span class="ld-badge bm">Our standard</span><p>The online borrower journey, done the BuildToKey way — the first-question flow at the top of this page is the pattern our application runs on.</p></div><div class="ld-dircard"><b>Your lender here</b><span class="ld-badge">Invite open</span><p>Lenders join with an account key and publish their own products when the channel opens. <a href="#get-started">Register your lending company</a>.</p></div></div><div id="ldDirectoryLive" style="margin-top:14px"${dirHidden ? ' hidden' : ''}></div></section>
@@ -2301,11 +2351,19 @@ boot();}
 </div>
 <div class="cf3-match"><span class="ck">✓</span><div><b>Matched — invoice to purchase order</b><small>Same job · same record · ready for the draw</small></div></div>
 </div>
+<div class="cf3-cardrow">
+<div class="cf3-card" aria-label="The BuildToKey program card — a visual of the one card the job's money runs on">
+<div><div class="cf3-cardbrand">BuildTo<span>Key</span></div><span class="cf3-cardtag">Program visual</span><div class="cf3-chip"></div><div class="cf3-cardnum">•••• •••• •••• 1000</div></div>
+<div class="cf3-cardfoot"><span>Cardholder<b>Your project</b></span><span>Program<b>Personal CFO</b></span></div>
+</div>
+<div class="cf3-cardcap"><h3>One record for every dollar</h3><p>Field spending, receipts and lender draws land on the same record these books are kept from — nothing lives in a shoebox, a text thread or a spreadsheet on the side.</p></div>
+</div>
 </section>
 <div class="cf3-ticker" aria-hidden="true"><div class="cf2-track">
 <div class="cf3-tset"><span class="cf3-titem"><i>✓</i> Bill approved and posted</span><span class="cf3-titem"><i>✓</i> Invoice matched to its PO</span><span class="cf3-titem"><i>✓</i> Ledger balanced to the penny</span><span class="cf3-titem"><i>✓</i> Draw package assembled</span><span class="cf3-titem"><i>✓</i> Job cost updated from the field</span><span class="cf3-titem"><i>✓</i> Receipt filed to the job</span><span class="cf3-titem"><i>✓</i> Month-end close checked</span></div>
 <div class="cf3-tset"><span class="cf3-titem"><i>✓</i> Bill approved and posted</span><span class="cf3-titem"><i>✓</i> Invoice matched to its PO</span><span class="cf3-titem"><i>✓</i> Ledger balanced to the penny</span><span class="cf3-titem"><i>✓</i> Draw package assembled</span><span class="cf3-titem"><i>✓</i> Job cost updated from the field</span><span class="cf3-titem"><i>✓</i> Receipt filed to the job</span><span class="cf3-titem"><i>✓</i> Month-end close checked</span></div>
 </div></div>
+<div class="cf3-logos"><p>One platform for the whole group</p><div class="cf3-co"><span>ABC X <i>Construction</i></span><span>Data Is Money <i>AI</i></span><span>Halcyon-P <i>Technologies</i></span><span>AeroQuiet <i>Systems</i></span><span>Majestic <i>Global Group</i></span><span>Ever <i>Assist</i></span><span>Horizon <i>Travel Group</i></span></div></div>
 <section class="cf3-sec" id="books">
 <h2>The Books</h2>
 <p class="lede2">One ledger for the whole job. Sign in and it is your real books — your jobs, your bills, your draws.</p>
@@ -2517,15 +2575,15 @@ ${areaTiles}`;
   const nav = priv ? '' : page === 'home' ? `<nav class="tabs hb-nav" aria-label="BuildToKey"><a href="/platform">Platform</a><a href="#door-homeowner">Homeowners</a><a href="#door-builder">Builders</a><a href="#door-lender">Lenders</a><a href="/pricing">Pricing</a><a href="/contact">Contact</a></nav>` : `<div class="topbanner"><span class="tb-text">Now checking parcels live — every Florida county, flood zones nationwide</span><a class="tb-link" href="/land#check">Check your land →</a></div><nav class="tabs" aria-label="Platform areas"><a href="/welcome"${page === 'welcomehub' ? ' class="on"' : ''}><img class="tab-thumb" src="/assets/tab-welcome-umbrella.jpg" alt="">Welcome Hub</a>${AREAS.map((a) => a.key === 'permitting' ? `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}><span class="tab-name">Permitting</span><span class="tab-sub">Sequence, permits, and draw schedule — the critical path</span></a>` : `<a href="${a.path}"${page === a.key ? ' class="on"' : ''}>${esc(a.tab)}</a>${a.key === 'design' ? '<a href="/lending"><img class="tab-thumb" src="/assets/tab-lending.jpg" alt="">Lending Hub</a>' : ''}`).join('')}<a href="/pricing"${page === 'pricing' ? ' class="on"' : ''}>Pricing</a><a href="/contact"${page === 'contact' ? ' class="on"' : ''}>Contact</a><a href="/mission"${page === 'mission' ? ' class="on"' : ''}>Our Mission</a><a href="/locations"${page === 'locations' ? ' class="on"' : ''}>Locations</a><a href="#brain" class="ai-tools" data-brain-open>AI Tools</a></nav>`;
   const util = priv ? '<a class="btn pri signin" href="/app">Sign in</a>' : `<nav class="util" aria-label="Account">${UTIL_ITEMS.map((u) => `<a href="/app">${uIcon(u.icon)}<span>${u.label}</span></a>`).join('')}</nav>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">${seo}${priv ? `<title>${esc(cfg.brand)}</title>` : ''}
-<style>:root{color-scheme:dark;--bg:#5E7183;--surface:#6E8296;--panel:#6E8296;--ink:#F4F2EC;--mute:#D3DAE0;--line:rgba(242,238,230,.26);--teal:#9AD1CB;--sea:#D8BC77;--sky:#9AD1CB;--sand:#E9D193;--gold:#E9D193;--gold-deep:#D8BC77;--deep:#42566A}/* buildtokey-v11-dusty-blue: Dusty Blue #5E7183 ground, panel #6E8296, pale gold #E9D193, toned gold #D8BC77 — Miguel locked design, applied Dec 2 2026 */*{box-sizing:border-box;min-width:0}body{margin:0;padding-bottom:110px;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif}h1,h2,h3,.brand{font-family:Sora,Inter,system-ui,sans-serif}
+<style>:root{color-scheme:light;--bg:#F5F7F8;--surface:#FFFFFF;--panel:#FFFFFF;--ink:#1D2731;--mute:#43556A;--line:#C3CFD6;--teal:#0E6B5C;--sea:#0E6B5C;--sky:#0E6B5C;--sand:#E9D193;--gold:#E9D193;--gold-deep:#8A6D1F;--deep:#42566A}/* buildtokey-v12-light (Miguel's order, Dec 20 2026 — CARD 2026-12-20-1631): the v11 dusty-blue wash (--bg #5E7183 against --surface #6E8296, a ~7% step, pale text on both) blended background, panels and type into one — his words: "everything blends into one and you get lost reading it." v12 follows the Dec 3 cf3 pattern he approved on the CFO page and the clean references he sent (Built, Ramp, Land Gorilla OneSite): off-white ground #F5F7F8, white panels with a real border, near-black ink #1D2731, secondary text #43556A, dark teal #0E6B5C; gold #E9D193 stays a FILL (buttons, chips) and gold TEXT uses --gold-deep #8A6D1F. Deliberate dark bands (photo/area heroes, the check band, the Welcome glass page, the Smart Land dark panel) keep their deep grounds and carry scoped light vars of their own. */*{box-sizing:border-box;min-width:0}body{margin:0;padding-bottom:110px;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif}h1,h2,h3,.brand{font-family:Sora,Inter,system-ui,sans-serif}
 .strip{height:6px;background:linear-gradient(90deg,var(--gold-deep),var(--gold),var(--teal))}
 header.site{background:var(--surface);border-bottom:1px solid var(--line);padding:14px max(5vw,16px) 0}
 .brandrow{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-.brand{color:var(--ink);text-decoration:none;font-weight:800;font-size:24px;letter-spacing:-.01em}.logo-img{width:42px;height:42px;border-radius:50%;margin-right:10px;vertical-align:-13px}.brand small{display:block;font-weight:600;font-size:13.5px;color:var(--teal);letter-spacing:0}.brand-key{color:var(--gold)}.brand-tag{display:block;font-weight:700;font-size:1em;color:var(--teal);letter-spacing:-.01em}.key-gold{color:var(--gold)}
+.brand{color:var(--ink);text-decoration:none;font-weight:800;font-size:24px;letter-spacing:-.01em}.logo-img{width:42px;height:42px;border-radius:50%;margin-right:10px;vertical-align:-13px}.brand small{display:block;font-weight:600;font-size:13.5px;color:var(--teal);letter-spacing:0}.brand-key{color:var(--gold-deep)}.brand-tag{display:block;font-weight:700;font-size:1em;color:var(--teal);letter-spacing:-.01em}.key-gold{color:var(--gold-deep)}
 .signin{white-space:nowrap}
 nav.util{display:flex;gap:6px;flex-wrap:wrap}
 nav.util a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--ink);text-decoration:none;font-size:12.5px;font-weight:600;padding:6px 10px;border-radius:10px}
-nav.util a:hover{background:rgba(255,255,255,.14);color:var(--gold)}
+nav.util a:hover{background:rgba(20,35,46,.08);color:var(--gold-deep)}
 nav.util svg{width:22px;height:22px}
 nav.tabs a.ai-tools{color:var(--teal);font-weight:700}
 .catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
@@ -2538,7 +2596,7 @@ nav.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-top:12px}
 nav.tabs a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:9px 13px;border-radius:9px 9px 0 0;border:1px solid transparent;border-bottom:none}
 nav.tabs a img.tab-thumb{width:22px;height:22px;border-radius:6px;vertical-align:-6px;margin-right:7px;object-fit:cover}
 nav.tabs a .tab-sub{display:block;font-size:11px;font-weight:500;color:var(--mute);line-height:1.3;white-space:normal;max-width:210px}
-nav.tabs a:hover{background:rgba(255,255,255,.14)}
+nav.tabs a:hover{background:rgba(20,35,46,.08)}
 nav.tabs a.on{background:var(--bg);border-color:var(--line);color:var(--teal)}
 .hero{padding:clamp(44px,8vw,96px) max(5vw,16px);max-width:1100px}.hero h1{font-size:clamp(38px,6vw,64px);line-height:1.04;margin:0 0 16px;letter-spacing:-.02em}.hero p{max-width:640px;color:var(--mute)}
 .hero .kicker{font-weight:700;color:var(--teal);letter-spacing:.06em;text-transform:uppercase;font-size:13px;margin:0 0 14px}
@@ -2580,7 +2638,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .brain-panel{width:min(350px,calc(100vw - 36px));background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 44px rgba(14,47,54,.22);overflow:hidden}
 .brain-head{background:linear-gradient(120deg,#42566A,#5E7183);color:#F4F2EC;padding:12px 16px}.brain-head strong{display:block;font-size:16px}.brain-head span{font-size:13px;opacity:.92}.brain-head{display:flex;gap:10px;align-items:center}.brain-face{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none}.brain-face-sm{width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:-6px;margin-right:8px}.brain-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 8px}.brain-chip{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font:600 13px system-ui;cursor:pointer;color:var(--ink)}
 .brain-log{max-height:320px;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
-.bm{padding:9px 12px;border-radius:12px;font-size:14.5px;line-height:1.45;max-width:88%}.bm.bot{background:rgba(255,255,255,.13);align-self:flex-start}.bm.me{background:var(--gold);color:#2A2110;align-self:flex-end}
+.bm{padding:9px 12px;border-radius:12px;font-size:14.5px;line-height:1.45;max-width:88%}.bm.bot{background:#EDF1EE;align-self:flex-start}.bm.me{background:var(--gold);color:#2A2110;align-self:flex-end}
 .brain-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.brain-form input{flex:1;font:15px system-ui;min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:9px}
 .topbanner{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:linear-gradient(90deg,#42566A,#5E7183 55%,#6E8296);color:#F4F2EC;padding:10px max(5vw,16px);font-size:15px}
 .topbanner .tb-text{font-weight:700;letter-spacing:.01em}
@@ -2617,6 +2675,7 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .pc-form{display:flex;gap:10px;flex-wrap:wrap;max-width:680px;margin-top:14px}
 .pc-form input{flex:1 1 320px;font:16px system-ui;min-height:46px;padding:8px 12px;border:1.5px solid #c9c2e6;border-radius:10px;background:#fff;color:#1D2731}
 .pc-note{color:var(--mute);font-size:14px;max-width:680px}
+.pc-coverage{color:#D9E4DE;font-size:14.5px;max-width:760px;margin-top:16px}
 .pc-out{margin-top:18px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:860px}
 .pc-head h3{margin:0 0 2px;font-size:21px}
 .pc-meta{color:var(--mute);font-size:13.5px;margin:0 0 14px}
@@ -2626,16 +2685,30 @@ footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1p
 .pc-label{font-weight:700;font-size:14.5px;color:var(--teal)}
 .pc-value{font-size:15.5px}
 .pc-src{grid-column:2;color:var(--mute);font-size:12.5px}
-.pc-nosrc{font-size:15.5px;font-weight:700;color:#E9D193}
-.pc-verdict{margin-top:16px;background:rgba(255,255,255,.10);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.pc-nosrc{font-size:15.5px;font-weight:700;color:var(--gold-deep)}
+.pc-verdict{margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
 .pc-verdict h4{margin:0 0 6px;color:var(--teal)}
 .pc-verdict ul{margin:0;padding-left:20px}
 .pc-verdict li{margin:3px 0}
 .pc-msg{font-size:16px;color:var(--ink)}
 .pc-cands{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.pc-form{position:relative}
+.pc-sugg{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:60;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(10,22,33,.35);overflow:hidden;text-align:left}
+.pc-sugg-item{display:block;width:100%;text-align:left;font:600 15px system-ui;padding:11px 14px;background:transparent;border:none;border-top:1px solid var(--line);color:var(--ink);cursor:pointer}
+.pc-sugg-item:first-child{border-top:none}
+.pc-sugg-item:hover,.pc-sugg-item:focus{background:rgba(233,209,147,.16);outline:none}
+/* v12 separation + the deliberate dark bands (CARD 2026-12-20-1631):
+   white cards get a resting shadow so they lift off the off-white
+   ground; the bands that stay dark on purpose (Brain band, the land
+   check band's tier chip, the Smart Land dark panel, the Welcome glass
+   page) keep light text through scoped vars instead of the old wash. */
+.tile,.cat-item,.point,.tier,.panel,.doors>div{box-shadow:0 1px 3px rgba(20,35,46,.08)}
+.brain-band{color:#F4F2EC}.brain-band .lede{color:#DFE7E2}.brain-band .btn:not(.pri){background:rgba(255,255,255,.14);color:#F4F2EC;border-color:rgba(255,255,255,.55)}
+.slf-panel{--teal:#9AD1CB;--gold:#E9D193;--mute:#C9D4DA;--ink:#F4F2EC;--line:rgba(242,238,230,.26)}
+.we-page{--ink:#F4F2EC;--mute:#C9D4DA;--line:rgba(244,242,236,.26);--teal:#9AD1CB;--sea:#D8BC77;--sky:#9AD1CB;--gold-deep:#D8BC77}
 @media (max-width:560px){.pc-row{grid-template-columns:1fr}.pc-src{grid-column:1}}
 @media (max-width:560px){.pc-form{flex-direction:column;flex-wrap:nowrap;max-width:none}.pc-form input{flex:1 1 auto;width:100%}.pc-form .btn{width:100%;justify-content:center}}
-.area-hero{background:linear-gradient(135deg,#42566A,#5E7183 58%,#6E8296)!important}.area-hero h1{color:#F4F2EC}.hero-h1-sub{color:var(--gold)!important}.logo-img{width:52px;height:52px;border:2px solid rgba(233,209,147,.65)}.hero-emblem{border:2px solid rgba(233,209,147,.55);box-shadow:0 18px 50px rgba(20,26,32,.45)}.emblem{position:relative;width:100%;max-width:560px;aspect-ratio:1/1;margin:0 auto;border-radius:50%;border:2px solid rgba(190,161,102,.55);outline:1px solid rgba(62,142,138,.5);outline-offset:10px;overflow:hidden;background:radial-gradient(circle at 50% 42%,#15161a 0%,#0B0C0C 70%)}.emblem canvas{position:absolute;inset:0;width:100%;height:100%;display:block}input,select,textarea{color-scheme:dark}</style></head>
+.area-hero{background:linear-gradient(135deg,#42566A,#5E7183 58%,#6E8296)!important}.area-hero h1{color:#F4F2EC}.hero-h1-sub{color:var(--gold)!important}.logo-img{width:52px;height:52px;border:2px solid rgba(233,209,147,.65)}.hero-emblem{border:2px solid rgba(233,209,147,.55);box-shadow:0 18px 50px rgba(20,26,32,.45)}.emblem{position:relative;width:100%;max-width:560px;aspect-ratio:1/1;margin:0 auto;border-radius:50%;border:2px solid rgba(190,161,102,.55);outline:1px solid rgba(62,142,138,.5);outline-offset:10px;overflow:hidden;background:radial-gradient(circle at 50% 42%,#15161a 0%,#0B0C0C 70%)}.emblem canvas{position:absolute;inset:0;width:100%;height:100%;display:block}input,select,textarea{color-scheme:light}</style></head>
 <body><header class="site"><div class="brandrow"><a class="brand" href="/"><img class="logo-img" src="/assets/buildtokey-logo.jpg" alt="BuildToKey — one circle: Land, Lending, Design, Build and Warranty around the Brain">${cfg.brand === 'BuildToKey' ? 'BuildTo<span class="brand-key">Key</span>' : esc(cfg.brand)}<small>From land to key.</small><span class="brand-tag">One transparency platform.</span></a>${util}</div>${nav}</header>${body}
 <footer>© ${new Date().getFullYear()} ${esc(cfg.brand)} — From land to key. One transparency platform.</footer>
 
@@ -2926,6 +2999,13 @@ export async function runParcelCheck(db: any, body: any) {
             return { found: false, covered: false, county: name, message: `That address is in ${name}. Parcel records for that county are not loaded yet, so this parcel cannot be checked yet. Nothing was guessed.` };
           }
           const name = census?.countyName ?? `${county} County`;
+          // Before the dead end, one more chance (CARD 2026-12-20-1632):
+          // the county writes addresses in its own format, so an ordinary
+          // typed address can miss the exact match while the county's own
+          // list holds the parcel under a slightly different spelling.
+          // Offer those as a pick-list instead of "unable to locate".
+          const near = await addressCandidates(db, { state, county, address: q, limit: 6 }).catch(() => []);
+          if (near.length) return { found: false, covered: true, candidates: near.map((x) => ({ folio: x.folio, address: x.city && !x.address.toUpperCase().endsWith(x.city.toUpperCase()) ? `${x.address}, ${x.city}` : x.address })), message: `That exact address is not in the ${name} record as typed — is it one of these?` };
           return { found: false, covered: true, message: `No parcel matched that address in the ${name} records the live check covers. Check the address, or try the folio / parcel number — and we will not guess.` };
         }
         throw e;
@@ -2943,6 +3023,43 @@ export async function runParcelCheck(db: any, body: any) {
       return { found: false, candidates: cands, message: `More than one parcel starts with ${digits} — pick yours:` };
     }
   }
+
+// Address type-ahead (CARD 2026-12-20-1632, Miguel Dec 20 2026): as the
+// visitor types in the land-check box, offer the real addresses so they
+// pick theirs and scroll to it — the Census match when the typed text
+// already resolves, plus the county parcel source's own addresses that
+// start the same way. Picking one fills the box and the normal parcel
+// check runs on it. Folio prefixes reuse the check's own candidate
+// query. Suggestions are best-effort: a source failure answers with
+// what it has, never an error page.
+export async function runAddressSuggest(db: any, body: any) {
+  const query = String(body?.query ?? '').trim().slice(0, 120);
+  const suggestions: Array<{ label: string; value: string; kind: string; folio?: string }> = [];
+  if (query.length < 3) return { suggestions };
+  const digits = query.replace(/[\s-]/g, '');
+  const normState = (v: unknown) => String(v ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
+  const normCounty = (v: unknown) => String(v ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
+  if (/^[0-9]+$/.test(digits) && digits.length >= 3 && !/[a-zA-Z]/.test(query)) {
+    for (const cd of await folioCandidates(db, normState(body?.state), normCounty(body?.county), digits)) suggestions.push({ label: cd.address ? `${cd.folio} — ${cd.address}` : cd.folio, value: cd.folio, kind: 'folio', folio: cd.folio });
+    return { suggestions: suggestions.slice(0, 8) };
+  }
+  let state = normState(body?.state);
+  let county = normCounty(body?.county);
+  let census: Awaited<ReturnType<typeof censusByAddress>> = null;
+  try { census = await censusByAddress(query); } catch { census = null; }
+  if (census) {
+    state = census.state; county = census.county;
+    if (census.matchedAddress) suggestions.push({ label: census.matchedAddress, value: census.matchedAddress, kind: 'address' });
+  }
+  const seen = new Set(suggestions.map((s) => s.label.toUpperCase()));
+  for (const cd of await addressCandidates(db, { state, county, address: query, limit: 8 })) {
+    const label = cd.city && !cd.address.toUpperCase().endsWith(cd.city.toUpperCase()) ? `${cd.address}, ${cd.city}` : cd.address;
+    if (seen.has(label.toUpperCase())) continue;
+    seen.add(label.toUpperCase());
+    suggestions.push({ label, value: cd.address, kind: 'parcel', folio: cd.folio });
+  }
+  return { suggestions: suggestions.slice(0, 8) };
+}
 
 export function mount(app: App) {
   app.get('/public/site-config', 'public', (c) => {
@@ -3102,6 +3219,14 @@ export function mount(app: App) {
     if (process.env.CP_SITE_MODE !== 'public' && String(process.env.CP_LAND_PREVIEW ?? '').trim() !== '1') throw new HttpError(403, 'Parcel check opens at public launch');
     parcelRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
     return runParcelCheck(c.db, c.body);
+  });
+
+  // Address type-ahead for the land-check box (CARD 2026-12-20-1632):
+  // debounced keystrokes land here; the answer is a short pick-list.
+  app.post('/public/address-suggest', 'public', async (c) => {
+    if (process.env.CP_SITE_MODE !== 'public' && String(process.env.CP_LAND_PREVIEW ?? '').trim() !== '1') throw new HttpError(403, 'Address suggestions open at public launch');
+    suggestRateLimit(String(c.headers['x-forwarded-for'] ?? 'local').split(',')[0]);
+    return runAddressSuggest(c.db, c.body);
   });
 
   // Smart Land map data — the parcel fabric and the layer polygons for the

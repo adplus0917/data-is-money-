@@ -22,6 +22,15 @@
 // (The DATA paths are served by the sibling
 // data-is-money service in this repo, not by this app — pinned as their
 // current 404 so a route change here is caught too.)
+// UPDATED Dec 20 2026 ON MIGUEL'S DIRECT ORDERS (CARD 2026-12-20-1632 +
+// CARD 2026-12-20-1631): the address type-ahead (new suggest endpoint
+// wiring in the shared parcel script) and the v12 light design system
+// (his words: the v11 colors "blend into one and you get lost reading
+// it" — off-white ground, white panels, near-black ink, following the
+// Dec 3 cf3 pattern) changed the public bytes on purpose. The nine
+// site pins below lock the NEW bytes; the DATA pins are unchanged.
+// (The pins had also drifted from the Dec 19 Pieces 21–24 bytes —
+// 9e4a8fc0… — without a re-lock; this update supersedes that state.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -31,15 +40,15 @@ import { createHash } from 'node:crypto';
 import { createApp } from '../src/app.ts';
 
 const PINS: Record<string, string> = {
-  '/': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
-  '/land': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
-  '/lending': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
-  '/build': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
-  '/warranty': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
-  '/mission': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
-  '/pricing': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
-  '/contact': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
-  '/locations': 'c2440ea6b21b60e3f001f7d7a6d2d2510e3c653088980e9b415b5c7fbfc79246',
+  '/': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
+  '/land': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
+  '/lending': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
+  '/build': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
+  '/warranty': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
+  '/mission': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
+  '/pricing': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
+  '/contact': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
+  '/locations': 'bfa0f7f95a46c6bbb3b9c4a1f878a5ea619d9f2cba59219e18e8be71d7fb8d1b',
   '/data': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/patrimonio': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
   '/data/screen': '8a816e1cd8dcb32f0be6e7f79d5ac57404b77dca1947f92f7921dd55e614c903',
