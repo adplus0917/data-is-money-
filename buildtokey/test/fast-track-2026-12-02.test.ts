@@ -1,6 +1,7 @@
 // Fast Track build (Miguel, Dec 2 2026): email + password back-end sign-in,
 // the Smart Land real-map view endpoints, the BuildToKey rebrand on every
-// served surface (zero "Coastal Pointe" / "CPH Platform"), and the Welcome
+// served surface (zero "Coastal Pointe" / "CPH Platform" — except the one
+// companies-strip entry Miguel allowed on Dec 20 2026, see the rebrand test), and the Welcome
 // Hub 30-day path running end to end into the single lot record.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -124,14 +125,41 @@ test('rebrand: every served BuildToKey surface is free of Coastal Pointe / CPH P
   process.env.CP_SITE_MODE = 'public';
   const a = await boot(dir);
   try {
+    // STRIP EXCEPTION (Miguel's ruling, Dec 20 2026, CARD 2026-12-20-1745):
+    // "Coastal Pointe Homes" may appear ONLY as an entry inside the group
+    // companies strip — the CFO cf3-logos strip and the Lending ld-logos
+    // strip, both in 28-site.ts. The gate strips exactly that entry's
+    // markup (and, on /lending, the whole strip section) before asserting;
+    // the name anywhere else on any surface still fails this test.
+    const STRIP_ENTRY = '<span>Coastal Pointe <i>Homes</i></span>';
+    const outsideStrip = (html: string) => html
+      .replace(/<section class="ld-logos"[\s\S]*?<\/section>/g, '')
+      .replace(/<div class="cf3-logos">[\s\S]*?<\/div><\/div>/g, '')
+      .split(STRIP_ENTRY).join('');
     for (const path of ['/', '/smart-land', '/studio', '/lending', '/warranty-service', '/land', '/pricing', '/app']) {
       const res = await fetch(a.origin + path);
       assert.equal(res.status, 200, `${path} serves`);
       const html = await res.text();
-      assert.ok(!html.includes('Coastal Pointe'), `${path} carries no "Coastal Pointe"`);
-      assert.ok(!html.includes('CPH Platform'), `${path} carries no "CPH Platform"`);
-      assert.ok(!html.includes('COASTAL POINTE'), `${path} carries no "COASTAL POINTE"`);
+      const gated = outsideStrip(html);
+      assert.ok(!gated.includes('Coastal Pointe'), `${path} carries no "Coastal Pointe" outside the companies strip`);
+      assert.ok(!gated.includes('CPH Platform'), `${path} carries no "CPH Platform"`);
+      assert.ok(!gated.includes('COASTAL POINTE'), `${path} carries no "COASTAL POINTE"`);
+      if (path !== '/lending') {
+        assert.ok(!html.includes('Coastal Pointe'), `${path} carries no "Coastal Pointe" anywhere — the strip exception lives only on /lending and /cfo`);
+      }
     }
+    // The exception is present exactly where Miguel allowed it: the Lending strip.
+    const lending = await (await fetch(a.origin + '/lending')).text();
+    assert.ok(lending.includes('class="ld-logos"') && lending.includes(STRIP_ENTRY), '/lending companies strip carries the allowed "Coastal Pointe Homes" entry');
+    // …and the CFO strip, gated the same way (the CFO front is not in the loop above).
+    const cfoRes = await fetch(a.origin + '/cfo');
+    assert.equal(cfoRes.status, 200, '/cfo serves');
+    const cfo = await cfoRes.text();
+    assert.ok(cfo.includes('class="cf3-logos"') && cfo.includes(STRIP_ENTRY), '/cfo companies strip carries the allowed "Coastal Pointe Homes" entry');
+    const cfoGated = outsideStrip(cfo);
+    assert.ok(!cfoGated.includes('Coastal Pointe'), '/cfo carries no "Coastal Pointe" outside the companies strip');
+    assert.ok(!cfoGated.includes('CPH Platform'), '/cfo carries no "CPH Platform"');
+    assert.ok(!cfoGated.includes('COASTAL POINTE'), '/cfo carries no "COASTAL POINTE"');
     const home = await (await fetch(a.origin + '/')).text();
     assert.ok(home.includes('/assets/buildtokey-logo.jpg'), 'front page carries the official emblem');
     assert.ok(home.includes('id="pcForm"') && home.includes('Check your land — free'), 'front page hero is the one door — the land check (hybrid front page, Miguel, Dec 4 2026)');
