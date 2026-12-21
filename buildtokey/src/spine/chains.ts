@@ -8,9 +8,9 @@
 // move → draw cap → billing cap, or nothing moves at all.
 
 import { all, one, run, tx } from '../core/db.ts';
-import { HttpError, now } from '../core/http.ts';
-import { loadProject } from '../core/repo.ts';
-import { capCents, evaluateMatch, type HomeIntake } from '../modules/40-home-intake.ts';
+import { HttpError, newId, now } from '../core/http.ts';
+import { loadProject, saveProject } from '../core/repo.ts';
+import { capCents, clearIntakeLand, evaluateMatch, isSpec, rangeById, type HomeIntake } from '../modules/40-home-intake.ts';
 import { setTaskVerifiedProgress, scheduleOf } from '../modules/11-schedule.ts';
 import { inspectionGate } from '../modules/24-inspections.ts';
 import { watch } from '../modules/25-liens.ts';
@@ -31,10 +31,11 @@ export function intakeToLot(c: Ctx) {
   const i = JSON.parse(row.json) as HomeIntake;
   const lot = lotByAccount(c.db, c.auth.accountId) ?? createLot(c.db, { tenantId: c.auth.tenantId, accountId: c.auth.accountId });
   const waiting = (i.timeline === '60d' || i.timeline === '90d') && i.startChoice === 'wait';
+  const spec = isSpec(i);
   lot.intake = {
     side: i.ownsLand === false ? 2 : 1,
     budgetRange: i.budgetRangeId,
-    fundingType: i.payment === 'loan' ? 'loan' : 'personal',
+    fundingType: spec ? 'spec' : i.payment === 'loan' ? 'loan' : 'personal',
     timing: (i.timeline ? Number(i.timeline.slice(0, 2)) : 30) as 30 | 60 | 90,
     waiting,
     constructionBudgetCents: i.side2?.constructionBudgetCents ?? null,
@@ -47,22 +48,24 @@ export function intakeToLot(c: Ctx) {
     saveLot(c.db, lot);
     return { lot, waiting: true, cap: null, envelope: lot.envelope ?? null, note: 'WAIT — the intake is saved and nothing runs until they choose Start now.' };
   }
+  // The cap gate is a BUYER-project gate. A spec house has no buyer and no
+  // cap — it converts with cap null and is never stopped here (Defect #40).
   const capAmt = capCents(i);
-  if (capAmt === null) {
+  if (capAmt === null && !spec) {
     saveLot(c.db, lot);
     const options = evaluateMatch(i).options.join('|');
     throw new HttpError(409, i.payment === 'loan'
       ? `stop_gate:no_lender — no pre-approval letter on file, so there is no cap and nothing downstream runs. The intake waits; the platform does not route them to a lender. Ways forward: ${options}.`
       : `stop_gate:no_proof — no proven money on file, so there is no cap and nothing downstream runs. Ways forward: ${options}.`);
   }
-  const cap: Cap = {
+  const cap: Cap | null = capAmt === null ? null : {
     amountCents: capAmt,
     source: i.payment === 'loan' ? 'pre_approval_letter' : 'proof_of_funds',
     setAt: now(),
     documentRef: (i.payment === 'loan' ? i.preApprovals[0]?.sha256 : undefined) ?? i.proofs[0]?.sha256 ?? '',
   };
-  const capChanged = lot.cap?.amountCents !== cap.amountCents || lot.cap?.documentRef !== cap.documentRef;
-  lot.cap = cap;
+  const capChanged = cap !== null && (lot.cap?.amountCents !== cap.amountCents || lot.cap?.documentRef !== cap.documentRef);
+  if (cap) lot.cap = cap;
   // The envelope from the intake's own Smart Land run (Side 1 stores the
   // report on the intake). Fields are read defensively: the report is a
   // presentation object, and what it does not carry stays null — never guessed.
@@ -70,7 +73,7 @@ export function intakeToLot(c: Ctx) {
   if (r && r.found !== false) {
     const physicalMax = r.maxBuildableSqFt ?? r.envelope?.maxSqFt ?? null;
     let cappedMaxSqFt: number | null = null;
-    if (lot.intake.costPerSqFtCents) {
+    if (lot.intake.costPerSqFtCents && cap) {
       const per = requireUserCostPerSqFt(lot.intake.costPerSqFtCents);
       const byMoney = Math.floor(cap.amountCents / per);
       cappedMaxSqFt = physicalMax === null ? byMoney : Math.min(physicalMax, byMoney);
@@ -88,13 +91,102 @@ export function intakeToLot(c: Ctx) {
     lot.envelope = env;
     lot.stage = 'land';
     saveLot(c.db, lot);
-    if (capChanged) appendEvent(c.db, { type: 'cap_set', lotId: lot.id, cap }, c.auth.accountId);
+    if (cap && capChanged) appendEvent(c.db, { type: 'cap_set', lotId: lot.id, cap }, c.auth.accountId);
     if (envChanged) appendEvent(c.db, { type: 'land_checked', lotId: lot.id, envelope: env }, c.auth.accountId);
   } else {
     saveLot(c.db, lot);
-    if (capChanged) appendEvent(c.db, { type: 'cap_set', lotId: lot.id, cap }, c.auth.accountId);
+    if (cap && capChanged) appendEvent(c.db, { type: 'cap_set', lotId: lot.id, cap }, c.auth.accountId);
   }
-  return { lot, waiting: false, cap: lot.cap, envelope: lot.envelope ?? null };
+  // Record → portal sync (Defect #43, Andrea Zola, Dec 20 2026 — "I
+  // ACCEPTED MY BROTHERS HOUSE AND IT DOESNT SHOW THE PROJECT IN THE
+  // PROJECT PORTAL"): accepting a lot used to create ONLY this spine lot
+  // record, and the Project Portal lists register projects — so the
+  // accepted lot never appeared there. Now the conversion also opens the
+  // draft project on the same record: the lot links to it, the account
+  // is a member of it, and /me/projects + the portal read it at once —
+  // no sign-in detour, no second copy of the project.
+  let projectId: string | null = lot.projectId ?? null;
+  if (!projectId && (i.landReport?.found || i.side2?.pickedParcelId)) {
+    projectId = syncIntakeProject(c, i, lot.tenantId);
+    if (projectId) {
+      const linked = { ...lot, projectId };
+      saveLot(c.db, linked);
+      appendEvent(c.db, { type: 'lot_adopted', lotId: lot.id, projectId }, c.auth.accountId);
+      return { lot: linked, waiting: false, cap: linked.cap, envelope: linked.envelope ?? null, projectId, spec };
+    }
+  }
+  return { lot, waiting: false, cap: lot.cap, envelope: lot.envelope ?? null, projectId, spec };
+}
+
+// Opens the register project an accepted intake lot belongs to (Defect
+// #43 sync). Marked fromIntakeSync so the lot-removal path can tell a
+// project THIS conversion opened (safe to unwind while still a draft)
+// from a project a person opened themselves (never touched).
+function syncIntakeProject(c: Ctx, i: HomeIntake, tenantId: string): string | null {
+  const r: any = i.landReport ?? {};
+  const acct = one(c.db, 'SELECT name, email FROM accounts WHERE id = ?', c.auth.accountId);
+  const range = i.budgetRangeId ? rangeById(i.budgetRangeId) : null;
+  const budgetCents = capCents(i) ?? i.desiredBuildCents
+    ?? i.side2?.combinedBudgetCents ?? ((i.side2?.landBudgetCents ?? 0) + (i.side2?.constructionBudgetCents ?? 0) || null)
+    ?? range?.loCents ?? 0;
+  // The parcel link: Side 2's pick IS a parcels-table id; Side 1's county
+  // folio maps to the imported parcel id when that parcel was imported.
+  let parcelId: string | null = i.side2?.pickedParcelId ?? null;
+  if (!parcelId && r.parcel?.folio && r.state && r.county) {
+    const guess = `${String(r.state).toLowerCase()}-${r.county}-${r.parcel.folio}`.replace(/[^a-z0-9-]/gi, '');
+    if (one(c.db, 'SELECT 1 FROM parcels WHERE id = ?', guess)) parcelId = guess;
+  }
+  const picked = i.side2?.pickedParcelId ? i.side2.results?.find((x) => x.parcelId === i.side2.pickedParcelId) : null;
+  const address = r.parcel?.address ?? picked?.address ?? i.landQuery ?? null;
+  const project: any = {
+    id: newId('prj'), builderId: tenantId,
+    name: address ?? (isSpec(i) ? 'Spec house' : 'New project'),
+    fromIntakeSync: true,
+    intake: {
+      intent: i.ownsLand ? 'build_on_my_land' : 'new_construction', ownsLand: !!i.ownsLand,
+      timeline: i.timeline ?? '', financing: isSpec(i) ? 'not_sure' : i.payment === 'cash' ? 'cash' : 'not_sure',
+      homeFor: '', builtBefore: false, projectKind: i.projectKind,
+      budgetCents, area: i.side2?.zip ?? r.county ?? '',
+      contact: { name: acct?.name ?? '', email: acct?.email ?? '', phone: '' },
+    },
+    parcelId, planId: null, elevation: null, structuralSystem: 'wood_panel', selections: {},
+    status: 'draft', approvedRegister: null, approvedAt: null, approvalHash: null,
+  };
+  saveProject(c.db, project);
+  const role = c.auth.role === 'homeowner' ? 'homeowner' : 'builder';
+  run(c.db, `INSERT INTO project_members (project_id, account_id, role, invited_by, since) VALUES (?,?,?,?,?)
+    ON CONFLICT(project_id, account_id) DO UPDATE SET role = excluded.role, removed_at = NULL`,
+    project.id, c.auth.accountId, role, c.auth.accountId, now());
+  return project.id;
+}
+
+// Take a wrongly accepted lot OFF the record (Defect #42): the envelope
+// unwinds, the intake's land side clears, and the draft project the
+// intake sync opened (still a draft, still marked) is removed with it —
+// a project a person opened themselves, or one that has been approved,
+// is never deleted here; it is only unlinked.
+export function removeIntakeLot(c: Ctx) {
+  const lot = lotByAccount(c.db, c.auth.accountId);
+  let removedProjectId: string | null = null;
+  let unlinkedProjectId: string | null = null;
+  if (lot) {
+    if (lot.projectId) {
+      const prow = one(c.db, 'SELECT json, status FROM projects WHERE id = ?', lot.projectId);
+      const pj = prow ? JSON.parse(prow.json) : null;
+      if (pj?.fromIntakeSync && prow.status === 'draft') {
+        run(c.db, 'DELETE FROM project_members WHERE project_id = ?', lot.projectId);
+        run(c.db, 'DELETE FROM projects WHERE id = ?', lot.projectId);
+        removedProjectId = lot.projectId;
+      } else {
+        unlinkedProjectId = lot.projectId;
+      }
+    }
+    const unlinked = { ...lot, projectId: null, envelope: undefined, stage: 'intake' as const };
+    saveLot(c.db, unlinked);
+    appendEvent(c.db, { type: 'lot_removed', lotId: lot.id, projectId: removedProjectId ?? unlinkedProjectId }, c.auth.accountId);
+  }
+  clearIntakeLand(c.db, c.auth.accountId);
+  return { removed: true, lotId: lot?.id ?? null, removedProjectId, unlinkedProjectId };
 }
 
 // ---------------- Reference set lock (permit issuance) ----------------

@@ -2,7 +2,7 @@
 // municipality, parcels imported from county/public files, human verification.
 
 import { envelope } from '../core/envelope.ts';
-import { one, tx, run, type DB } from '../core/db.ts';
+import { all, one, tx, run, type DB } from '../core/db.ts';
 import { App, BUILDER_ROLES, bad, need, now, requireFields } from '../core/http.ts';
 import { loadParcel, type ParcelRecord, type ZoningDistrict } from '../core/repo.ts';
 import { HttpError } from '../core/http.ts';
@@ -111,6 +111,22 @@ export function mount(app: App) {
     if (!r || r.status === 'error' || r.status === 'no_source') throw new HttpError(422, `Source did not answer: ${r?.error ?? r?.status ?? 'not used for this parcel'}`);
     markVerified(c.db, src.id);
     return { id: src.id, verified: true, result: r };
+  });
+
+  // The jurisdictions the platform actually has land data for — the
+  // Design import form's zoning-jurisdiction dropdown reads THIS, never a
+  // hardcoded pair (Defects #7/#9 family: the dropdown "stopped at
+  // Hillsborough" because the form hardcoded Tampa + unincorporated
+  // Hillsborough while the registry also carries Pasco's cities, Plant
+  // City, Temple Terrace and every source an admin has added since).
+  app.get('/land/jurisdictions', 'any', (c) => {
+    const ids = new Set<string>();
+    for (const r of all(c.db, 'SELECT DISTINCT municipality FROM land_sources WHERE municipality IS NOT NULL')) ids.add(r.municipality);
+    for (const r of all(c.db, 'SELECT DISTINCT municipality_id FROM zoning_districts')) ids.add(r.municipality_id);
+    const label = (id: string) => id.endsWith('-unincorporated')
+      ? `${id.slice(0, -'-unincorporated'.length).replace(/-/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase())} (unincorporated)`
+      : id.replace(/^(city|town)-of-/, '').replace(/-/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()).replace(/^/, id.startsWith('town-of-') ? 'Town of ' : id.startsWith('city-of-') ? 'City of ' : '');
+    return { jurisdictions: [...ids].sort().map((id) => ({ id, label: label(id) })) };
   });
 
   app.get('/land/lookup', [...BUILDER_ROLES, 'homeowner'], async (c) => {

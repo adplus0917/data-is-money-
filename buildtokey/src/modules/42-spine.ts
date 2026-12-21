@@ -8,8 +8,8 @@
 
 import { App, BUILDER_ROLES, HttpError, bad, need, requireFields } from '../core/http.ts';
 import { loadProject } from '../core/repo.ts';
-import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, decideClaim, dispatchClaim, ensureLotForProject, evaluateStall, eventsFor, fileClaim, fileWaiver, getLot, homeownerClaimView, homeownerDrawsView, homeownerHeadlineView, homeownerHomeRecordView, homeownerOwnView, homeownerProgressView, homeownerSelectionsView, homeownerVpoDetail, issueSubVpo, ledgerFor, lotByAssignment, lotByClaim, lotByEvidence, lotByHomeownerDraw, lotByHomeownerVpo, lotByVpo, lotByWaiver, lotsByVendor, postLedger, proposeHomeownerVpo, recordBuilderProgressClaim, recordCertificateOfOccupancy, recordClosing, recordCompletionEstimate, recordHomeownerSelection, recordLotPurchased, recordSubBilling, recordSubPayment, requestWaiver, respondAssignment, recordHomeownerDraw, respondHomeownerVpo, respondSubVpo, reviewSubEvidence, revokeAssignment, runClaimCoverageCheck, saveLot, setHomeownerDrawState, setHomeownerSelectionStatus, setLotPin, setSubContract, setSubDrawSlice, subJobView, submitSubEvidence, verifyClaim } from '../spine/store.ts';
-import { checkDrawLines, intakeToLot, lockReferenceSetForProject, verifyFromSubEvidence, verifyMovePay } from '../spine/chains.ts';
+import { addSettledPrePermit, beginSubEvidenceQc, createAssignment, decideClaim, dispatchClaim, ensureLotForProject, evaluateStall, eventsFor, fileClaim, fileWaiver, getLot, homeownerClaimView, homeownerDrawsView, homeownerHeadlineView, homeownerHomeRecordView, homeownerOwnView, homeownerProgressView, homeownerSelectionsView, homeownerVpoDetail, issueSubVpo, ledgerFor, lotByAccount, lotByAssignment, lotByClaim, lotByEvidence, lotByHomeownerDraw, lotByHomeownerVpo, lotByVpo, lotByWaiver, lotsByVendor, postLedger, proposeHomeownerVpo, recordBuilderProgressClaim, recordCertificateOfOccupancy, recordClosing, recordCompletionEstimate, recordHomeownerSelection, recordLotPurchased, recordSubBilling, recordSubPayment, requestWaiver, respondAssignment, recordHomeownerDraw, respondHomeownerVpo, respondSubVpo, reviewSubEvidence, revokeAssignment, runClaimCoverageCheck, saveLot, setHomeownerDrawState, setHomeownerSelectionStatus, setLotPin, setSubContract, setSubDrawSlice, subJobView, submitSubEvidence, verifyClaim } from '../spine/store.ts';
+import { checkDrawLines, intakeToLot, lockReferenceSetForProject, removeIntakeLot, verifyFromSubEvidence, verifyMovePay } from '../spine/chains.ts';
 import { findTestWorkspaceLot, recordTestFunding, recordTestNotification, resetTestWorkspace, seedTestWorkspace, testWorkspaceFingerprint, testWorkspaceQaAccess, testWorkspaceRentalView, testWorkspaceTestOpsView } from '../spine/test-workspace.ts';
 
 const INTAKE_ROLES = ['homeowner', 'builder_owner', 'builder_staff'] as const;
@@ -34,6 +34,18 @@ export function mount(app: App) {
   // their lot record; the envelope they checked is attached, capped. A
   // waiting intake returns its waiting state; a cap-less intake stops here.
   app.post('/spine/intake-to-lot', [...INTAKE_ROLES], (c) => intakeToLot(c));
+
+  // The way back out (Defect #42): a wrongly accepted lot comes OFF the
+  // record — envelope unwound, intake land side cleared, and the draft
+  // project the intake sync opened is removed with it.
+  app.post('/spine/intake-lot/remove', [...INTAKE_ROLES], (c) => removeIntakeLot(c));
+
+  // The caller's own lot record, in the small shape the front doors need
+  // to show "on your record" state without a second sign-in anywhere.
+  app.get('/spine/my-lot', [...INTAKE_ROLES], (c) => {
+    const lot = lotByAccount(c.db, c.auth.accountId);
+    return { lot: lot ? { id: lot.id, stage: lot.stage, projectId: lot.projectId, hasEnvelope: !!lot.envelope } : null };
+  });
 
   app.get('/spine/lots/:id', [...BUILDER_ROLES, 'homeowner', 'lender'], (c) => {
     const lot = ownLot(c, c.params[0]);

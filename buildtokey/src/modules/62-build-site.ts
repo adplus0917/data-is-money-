@@ -235,7 +235,7 @@ let step=1;try{const e=localStorage.getItem('btk_email');if(e){em.value=e;rm.che
 f.addEventListener('submit',async(e)=>{e.preventDefault();if(step===1){if(!em.value)return;try{rm.checked?localStorage.setItem('btk_email',em.value):localStorage.removeItem('btk_email');}catch(_){}
 document.getElementById('s1').hidden=true;document.getElementById('s2').hidden=false;pw.required=true;pw.focus();step=2;return;}
 er.textContent='';try{const r=await fetch('/api/v1/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:em.value,password:pw.value})});const j=await r.json();
-if(!r.ok){er.textContent=j.error||'Could not log in';return;}try{sessionStorage.setItem('btk_token',j.token);}catch(_){}location.href='/build-hub/desk';}catch(_){er.textContent='Could not reach the server — try again.';}});}</script>
+if(!r.ok){er.textContent=j.error||'Could not log in';return;}try{const tk=j.sessionToken||j.token;localStorage.setItem('btk_token',tk);sessionStorage.setItem('btk_token',tk);localStorage.setItem('cph_key',tk);sessionStorage.setItem('cph_key',tk);}catch(_){}location.href='/build-hub/desk';}catch(_){er.textContent='Could not reach the server — try again.';}});}</script>
 </body></html>`;
 }
 
@@ -281,13 +281,14 @@ function desk() {
 
 // The desk's script: plain JS, DOM built with textContent only.
 const DESK_JS = String.raw`(()=>{
-let T=null;try{T=sessionStorage.getItem('btk_token');}catch(_){}
-if(!T){location.href='/build-hub/sign-in';return;}
+let T=null;try{T=sessionStorage.getItem('btk_token')||localStorage.getItem('btk_token')||localStorage.getItem('cph_key')||sessionStorage.getItem('cph_key');}catch(_){}
+if(!T||T==='undefined'){location.href='/build-hub/sign-in';return;}
+try{localStorage.setItem('btk_token',T);sessionStorage.setItem('btk_token',T);}catch(_){}
 const $=(s)=>document.querySelector(s),main=$('#main'),nav=$('#nav'),proj=$('#proj');
 const el=(t,a={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==='class')e.className=v;else if(k==='on')for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(v!==null&&v!==undefined&&v!==false)e.setAttribute(k,v===true?'':v);}for(const k of kids.flat()){if(k===null||k===undefined||k===false)continue;e.appendChild(typeof k==='string'||typeof k==='number'?document.createTextNode(String(k)):k);}return e;};
 const api=async(m,p,b,raw)=>{const h={authorization:'Bearer '+T};if(raw)h['content-type']=raw.type||'application/octet-stream';else if(b!==undefined)h['content-type']='application/json';
  const r=await fetch('/api/v1'+p,{method:m,headers:h,body:raw?raw:(b===undefined?undefined:JSON.stringify(b))});const tx=await r.text();let j;try{j=JSON.parse(tx);}catch(_){j={error:tx};}
- if(r.status===401){try{sessionStorage.removeItem('btk_token');}catch(_){}location.href='/build-hub/sign-in';}if(!r.ok)throw new Error(j.error||('Error '+r.status));return j;};
+ if(r.status===401){try{sessionStorage.removeItem('btk_token');localStorage.removeItem('btk_token');localStorage.removeItem('cph_key');sessionStorage.removeItem('cph_key');}catch(_){}location.href='/build-hub/sign-in';}if(!r.ok)throw new Error(j.error||('Error '+r.status));return j;};
 const money=(c)=>c==null?'—':'$'+(c/100).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});
 const tag=(t,k)=>el('span',{class:'tag '+(k||'')},t);
 const table=(cols,rows)=>el('table',{},el('thead',{},el('tr',{},cols.map(c=>el('th',{},c)))),el('tbody',{},rows.length?rows:[el('tr',{},el('td',{colspan:cols.length,class:'muted'},'Nothing here yet.'))]));
@@ -362,7 +363,7 @@ const views={
     el('td',{},dl?(dl.deliveredAt?'Delivered '+String(dl.deliveredAt).slice(0,10):dl.shippedAt?'Shipped':'Promised '+dl.promisedOn):'—',dl&&dl.lateDays?el('div',{},tag(dl.lateDays+' days late','bad')):null),el('td',{},act,m));}))];},
 };
 const show=async()=>{drawNav();main.textContent='';main.appendChild(el('p',{class:'muted'},'Loading…'));try{const parts=await views[VIEW]();main.textContent='';for(const p of parts)if(p)main.appendChild(p);}catch(e){main.textContent='';main.appendChild(el('p',{class:'msg e'},e.message));}};
-$('#out').addEventListener('click',async()=>{try{await api('POST','/auth/logout',{});}catch(_){}try{sessionStorage.removeItem('btk_token');}catch(_){}location.href='/build-hub/sign-in';});
+$('#out').addEventListener('click',async()=>{try{await api('POST','/auth/logout',{});}catch(_){}try{sessionStorage.removeItem('btk_token');localStorage.removeItem('btk_token');localStorage.removeItem('cph_key');sessionStorage.removeItem('cph_key');}catch(_){}location.href='/build-hub/sign-in';});
 $('#burger').addEventListener('click',()=>nav.classList.toggle('open'));
 (async()=>{try{const me=await api('GET','/me');KIND=me.tenantKind||me.kind||null;$('#who').textContent=me.email||'';}catch(_){}
  let ps=[];try{ps=await api('GET','/me/projects');}catch(_){}

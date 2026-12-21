@@ -86,7 +86,22 @@ function adoptIntakeLot(db: DB, tenantId: string, projectId: string): LotRecord 
   const acct = one(db, 'SELECT id, tenant_id FROM accounts WHERE lower(email) = ?', email);
   if (!acct) return null;
   const lot = lotByAccount(db, acct.id);
-  if (!lot || lot.projectId) return null;
+  if (!lot) return null;
+  if (lot.projectId) {
+    // The one exception (Defect #43 sync, Dec 21 2026): the lot may already
+    // point at the DRAFT placeholder project the intake conversion opened
+    // so the accepted lot shows in the Project Portal. That placeholder
+    // exists only until a real project is opened for this customer — this
+    // adoption replaces it, so the one-lot-record rule still holds: the
+    // placeholder is deleted and THIS project works the intake-born lot.
+    // Any other project already on the lot is a real claim: no adoption.
+    const claim = one(db, 'SELECT json, status FROM projects WHERE id = ?', lot.projectId);
+    let syncDraft = false;
+    try { syncDraft = !!claim && claim.status === 'draft' && JSON.parse(claim.json)?.fromIntakeSync === true; } catch { syncDraft = false; }
+    if (!syncDraft) return null;
+    run(db, 'DELETE FROM project_members WHERE project_id = ?', lot.projectId);
+    run(db, 'DELETE FROM projects WHERE id = ?', lot.projectId);
+  }
   if (lot.tenantId !== tenantId) {
     // Cross-tenant adoption is only for a front-door household: the lot's
     // tenant must be a household tenant and the matched account must be the

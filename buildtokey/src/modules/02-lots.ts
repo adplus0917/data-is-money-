@@ -9,7 +9,12 @@ export function mount(app: App) {
     const q = c.url.searchParams;
     const budget = q.get('budgetCents') ? Number(q.get('budgetCents')) : null;
     const want = (k: string) => q.get(k) === 'true';
-    const items = loadParcels(c.db, q.get('area') ?? undefined).map((p) => ({ parcel: p, envelope: envelope(p) }));
+    // Demo/sample parcels (the seeded South Tampa samples) are flagged on
+    // every row, so any surface listing them labels them as samples in
+    // plain sight — a real account must never mistake a sample lot for a
+    // real listing (Andrea Zola, Dec 20 2026: "Show land in budget"
+    // surfaced sample lots of unknown origin).
+    const items = loadParcels(c.db, q.get('area') ?? undefined).map((p) => ({ parcel: p, envelope: envelope(p), demo: /DEMO/i.test(p.source ?? '') }));
     const shown = items
       .filter((x) => x.envelope.buildable)
       .filter((x) => budget === null || x.parcel.listPriceCents === null || x.parcel.listPriceCents < budget)
@@ -18,7 +23,7 @@ export function mount(app: App) {
       .filter((x) => !want('teardownOnly') || x.parcel.isTeardown)
       .filter((x) => !want('vacantOnly') || !x.parcel.isTeardown);
     const hidden = items.filter((x) => !shown.includes(x)).map((x) => ({
-      id: x.parcel.id, reason: x.envelope.blockers[0] ?? (budget !== null && x.parcel.listPriceCents !== null && x.parcel.listPriceCents >= budget ? 'Land price is over budget' : 'Does not match your must-haves'),
+      id: x.parcel.id, demo: x.demo, reason: x.envelope.blockers[0] ?? (budget !== null && x.parcel.listPriceCents !== null && x.parcel.listPriceCents >= budget ? 'Land price is over budget' : 'Does not match your must-haves'),
     }));
     return { lots: shown, hidden };
   });

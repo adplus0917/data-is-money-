@@ -27,7 +27,7 @@ export type LotId = string & { readonly __brand: 'LotId' };
 export type Stage = 'intake' | 'land' | 'design' | 'permit' | 'build'
   | 'verify' | 'lend' | 'cfo' | 'warranty' | 'record';
 
-export type FundingType = 'personal' | 'loan';
+export type FundingType = 'personal' | 'loan' | 'spec'; // 'spec' = a spec house: built to sell later, no buyer, no funding cap (Miguel, Dec 20 2026)
 
 export interface Cap {
   readonly amountCents: number;      // proven money — the hard ceiling
@@ -568,6 +568,10 @@ export type ChainEvent =
   // Welcome Hub intake already borned a lot record adopts THAT record (see
   // ensureLotForProject in store.ts) — one lot record, one ledger.
   | { type: 'lot_adopted'; lotId: LotId; projectId: string }
+  // The other direction (Defect #42, Dec 20 2026): a wrongly accepted lot
+  // is taken OFF the record — envelope unwound, the intake-sync project
+  // (when still a draft) removed with it.
+  | { type: 'lot_removed'; lotId: LotId; projectId: string | null }
   | { type: 'anchor_frozen'; lotId: LotId; frozenAt: string; approvedLoanCents: number | null }
   // SOV draw check (ruling 3) + stall watch (ruling 4).
   | { type: 'draw_line_rejected'; lotId: LotId; lineId: string; reason: string }

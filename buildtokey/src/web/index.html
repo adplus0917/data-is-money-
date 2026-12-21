@@ -379,6 +379,7 @@ async function boot() {
     if (S.me.role === 'homeowner') { S.tab = 'homes'; S.homes = await api('GET', '/homes').catch(() => []); S.claims = await api('GET', '/claims').catch(() => []); S.homeIntake = await api('GET', '/home-intake').catch(() => ({ intake: null, carried: null, match: null })); }
     if (isBRole(S.me.role)) { S.homeIntake = await api('GET', '/home-intake').catch(() => ({ intake: null, carried: null, match: null })); }
     if (['homeowner', 'builder_owner', 'builder_staff'].includes(S.me.role)) { try { S.lenders = (await api('GET', '/home-intake/preferred-lenders')).lenders; } catch { S.lenders = null; } }
+    if (['homeowner', 'builder_owner', 'builder_staff'].includes(S.me.role)) { try { const lt = await api('GET', '/spine/my-lot'); S.intakeAdopted = !!(lt && lt.lot && (lt.lot.projectId || lt.lot.hasEnvelope)); } catch { S.intakeAdopted = false; } }
     if (['vendor', 'manufacturer'].includes(S.me.role)) { S.tab = 'vendor'; S.desk = await api('GET', '/vendor/dashboard'); }
     try { S.lendStatus = await api('GET', '/lend/status'); } catch { S.lendStatus = { channelEnabled: false, channel_enabled: false, note: '' }; }
     S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled));
@@ -390,14 +391,14 @@ async function boot() {
       let chk = await api('POST', '/home-intake/land-check', { query: aq }).catch((e2) => ({ error: e2.message }));
       if (chk.error && /intake/i.test(chk.error)) { await api('POST', '/home-intake', {}).catch(() => {}); chk = await api('POST', '/home-intake/land-check', { query: aq }).catch((e2) => ({ error: e2.message })); }
       if (chk.error) S.msg = 'Smart Land check could not run: ' + chk.error;
-      else { const lot = await api('POST', '/spine/intake-to-lot', {}).catch((e2) => ({ stopped: e2.message })); S.msg = lot && lot.stopped ? 'Smart Land check saved to your record. ' + lot.stopped : 'Your Smart Land lot is on your record — it carries into the Design Studio, the build and Warranty from here.'; S.homeIntake = await api('GET', '/home-intake').catch(() => S.homeIntake); }
+      else { S.homeIntake = await api('GET', '/home-intake').catch(() => S.homeIntake); S.intakeStep = 'match'; S.msg = 'Smart Land check saved to your record. Open “Start a project” and confirm the county record — address, folio and owner — to put this lot on your record.'; }
     } } catch {}
     // The Welcome Hub is the entry hub for every role (Miguel, Dec 1 2026):
     // sign-in lands here; the role views are one tap away in the tab strip.
     // Role data loaded above stays loaded, so the switch is instant.
     S.tab = 'welcome';
     render();
-  } catch (e) { const rejected = !!(e && e.status === 401); if (rejected) { key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); } catch {} } authDoor = 'signin'; authMsg = ''; S.authView = 'login'; showAuth(rejected ? e.message : 'Connection hiccup — you are still signed in and your work is saved on your record. Reload the page to continue. (' + e.message + ')'); }
+  } catch (e) { const rejected = !!(e && e.status === 401); if (rejected) { key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); sessionStorage.removeItem('btk_token'); localStorage.removeItem('btk_token'); } catch {} } authDoor = 'signin'; authMsg = ''; S.authView = 'login'; showAuth(rejected ? e.message : 'Connection hiccup — you are still signed in and your work is saved on your record. Reload the page to continue. (' + e.message + ')'); }
 }
 
 // ---------- Shell ----------
@@ -643,6 +644,7 @@ function intakeView() {
   const carried = i ? `<div class="cards" style="margin-bottom:12px">
     ${i.timeline ? `<div class="offer"><b>Building</b><span class="cap" style="margin:0">${i.timeline === '30d' ? 'In the next 30 days' : i.timeline === '60d' ? 'In 60 days' : 'In 90 days'}${i.startChoice === 'wait' ? ' — waiting to start' : ''}</span></div>` : ''}
     ${i.budgetRangeId ? `<div class="offer"><b>Budget</b><span class="cap" style="margin:0">${esc((HI_RANGES.find(([id]) => id === i.budgetRangeId) || [])[1] || i.budgetRangeId)}</span></div>` : ''}
+    ${i.projectKind === 'spec' ? `<div class="offer"><b>Project type</b><span class="cap" style="margin:0">Spec house — build to sell later. No buyer and no pre-approval letter needed.</span></div>` : ''}
     ${i.payment ? `<div class="offer"><b>Paying</b><span class="cap" style="margin:0">${i.payment === 'cash' ? 'Personal funds' : 'Loan' + (i.lenderStatus === 'has_lender' ? ' — has a lender' : i.lenderStatus === 'needs_lender' ? ' — needs a lender' : '')}</span></div>` : ''}
     ${i.payment === 'cash' && rec.carried?.proof ? `<div class="offer"><b>Proof of funds</b><span class="cap" style="margin:0">${esc(money(rec.carried.proof.totalCents))} proven${rec.carried.proof.covered === false ? ` — below the ${esc(money(rec.carried.proof.floorCents))} floor of your picked range` : ''}</span></div>` : ''}
     ${i.payment === 'loan' && rec.carried?.preApproval ? `<div class="offer"><b>Pre-approved</b><span class="cap" style="margin:0">${rec.carried.preApproval.totalCents ? esc(money(rec.carried.preApproval.totalCents)) + ' on the letter' : 'No letter uploaded yet'}</span></div>` : ''}
@@ -657,16 +659,24 @@ function intakeView() {
   const tabs = `<div class="row" role="tablist" aria-label="Do you have a lot?" style="margin:10px 0 4px">
     <button type="button" role="tab" aria-selected="${i?.ownsLand === true}" class="${i?.ownsLand === true ? 'pri' : ''}" data-hi="lot-yes">Yes, I already have a lot</button>
     <button type="button" role="tab" aria-selected="${i?.ownsLand === false}" class="${i?.ownsLand === false ? 'pri' : ''}" data-hi="lot-no">No, I’m looking for a lot</button></div>`;
+  const kindTabs = `<div class="row" role="tablist" aria-label="What kind of project is this?" style="margin:4px 0 2px">
+    <button type="button" role="tab" aria-selected="${(i?.projectKind || 'presale') === 'presale'}" class="${(i?.projectKind || 'presale') === 'presale' ? 'pri' : ''}" data-hi="kind-presale">For a buyer — sold before the build</button>
+    <button type="button" role="tab" aria-selected="${i?.projectKind === 'spec'}" class="${i?.projectKind === 'spec' ? 'pri' : ''}" data-hi="kind-spec">Spec house — build to sell later</button></div>
+  <p class="cap">A spec house has no buyer and no pre-approval letter — you build it to sell when it is done. Switch any time; nothing you entered is lost.</p>`;
   const head = `<div class="wrap"><main class="full"><section class="panel"><h2>${isBuilder ? 'Start a project — the front-entry steps' : 'Start your home'}</h2>
-  <p class="cap">Two tabs: you already have a lot, or you’re looking for one. Your answers are saved and go with you — nothing is asked twice.</p>${tabs}${carried}${S.intakeNote ? `<p class="cap" role="status">${esc(S.intakeNote)}</p>` : ''}`;
+  <p class="cap">Two tabs: you already have a lot, or you’re looking for one. Your answers are saved and go with you — nothing is asked twice.</p>${tabs}${kindTabs}${carried}${S.intakeNote ? `<p class="cap" role="status">${esc(S.intakeNote)}</p>` : ''}`;
   const tail = `</section></main></div>`;
   if (i && i.ownsLand === false) return head + side2Html(rec) + tail;
   const later = i && (i.timeline === '60d' || i.timeline === '90d');
+  const fundsTabs = `<p class="row" role="tablist" aria-label="Funding — change any time" style="margin:6px 0 10px">
+    <button type="button" role="tab" aria-selected="${i?.payment === 'cash'}" class="${i?.payment === 'cash' ? 'pri' : ''}" data-hi="pay-cash">Personal funds</button>
+    <button type="button" role="tab" aria-selected="${i?.payment === 'loan'}" class="${i?.payment === 'loan' ? 'pri' : ''}" data-hi="pay-loan">Loan</button>
+    <span class="cap" style="margin:0">Changed your mind? Switch funding any time — everything you entered stays.</span></p>`;
   const step = S.intakeStep || (!i || i.ownsLand === null ? 'tabs' : !i.timeline ? 'timing'
     : later && !i.startChoice ? 'startchoice' : later && i.startChoice === 'wait' ? 'waiting'
     : !i.budgetRangeId ? 'budget' : !i.payment ? 'pay'
     : i.payment === 'loan' && !i.lenderStatus ? 'lenderq'
-    : i.payment === 'loan' && !(rec.carried?.preApproval?.totalCents > 0) ? 'letter'
+    : i.projectKind !== 'spec' && i.payment === 'loan' && !(rec.carried?.preApproval?.totalCents > 0) ? 'letter'
     : !i.landReport ? 'funds' : 'match');
   if (step === 'tabs') return head + `<h3>Pick a tab above to begin</h3>
     <p class="cap">“Yes, I already have a lot” checks the lot you own. “No, I’m looking for a lot” sets your budgets, proves the money, and searches for the top three lots in your area.</p>` + tail;
@@ -689,7 +699,7 @@ function intakeView() {
     <p class="row"><button type="button" class="pri" data-hi="lender-has">I have a lender</button><button type="button" data-hi="lender-needs">I need a lender</button></p>` + tail;
   if (step === 'letter') {
     const stop = i.lenderStatus === 'needs_lender' && !(rec.carried?.preApproval?.totalCents > 0);
-    return head + `${stop ? `<div class="panel" style="border:2px solid var(--bad,#b3261e)" role="alert"><h3>Stop — the pre-approval letter comes first</h3>
+    return head + fundsTabs + `${stop ? `<div class="panel" style="border:2px solid var(--bad,#b3261e)" role="alert"><h3>Stop — the pre-approval letter comes first</h3>
     <p>You cannot do anything until you get the proof from a lender and the pre-approved letter. No lot check, no match, no builder until the letter is here. Your intake is saved in this waiting state — when you have the letter, upload it here and the path resumes at this step.</p></div>` : `<h3>Your pre-approval letter</h3>
     <p class="cap">Upload the pre-approval letter from your lender and enter the amount it approves. That amount is your cap — it goes with you to the land, and you can build up to only whatever the letter says.</p>`}
     <div class="grid2"><div><label for="hi-amt">Pre-approved amount ($)</label><input id="hi-amt" inputmode="numeric" placeholder="750,000"></div>
@@ -700,8 +710,8 @@ function intakeView() {
     const isLoan = i.payment === 'loan';
     const proof = rec.carried?.proof;
     const letters = isLoan ? i.preApprovals : i.proofs;
-    return head + `<h3>${isLoan ? 'Your pre-approval' : 'Proof of funds'}</h3>
-    ${isLoan ? `<ul class="why">${(letters || []).map((p) => `<li>${esc(p.fileName)} — ${esc(money(p.amountCents))} (uploaded ${esc(String(p.uploadedAt).slice(0, 10))})</li>`).join('')}</ul>
+    return head + fundsTabs + `<h3>${isLoan ? 'Your pre-approval' : 'Proof of funds'}</h3>
+    ${i.projectKind === 'spec' ? `<p class="cap">This is a <b>spec house</b> — built to sell later. No pre-approval letter and no proof of funds are required. Check your lot below and the project opens on your record; you can add funding documents later if you want them on file.</p>` : isLoan ? `<ul class="why">${(letters || []).map((p) => `<li>${esc(p.fileName)} — ${esc(money(p.amountCents))} (uploaded ${esc(String(p.uploadedAt).slice(0, 10))})</li>`).join('')}</ul>
     <p class="cap">Pre-approved: <b>${esc(money(rec.carried.preApproval.totalCents))}</b> — that is your cap at the land. You can also add personal funds of your own: upload a proof-of-funds letter and it adds to what you can build.</p>
     <div class="grid2"><div><label for="hi-amt">Amount the letter shows ($)</label><input id="hi-amt" inputmode="numeric" placeholder="100,000"></div>
     <div><label for="hi-file">Proof-of-funds letter (your personal funds)</label><input id="hi-file" type="file"></div></div>
@@ -713,8 +723,9 @@ function intakeView() {
     <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiProofUpload">Upload proof of funds</button></p>`}
     <h3 style="margin-top:18px">Now let’s check your lot</h3>
     <p class="cap">Your budget and ${isLoan ? 'your pre-approval' : 'your personal funds and your proof'} go with you to Smart Land.</p>
-    <div class="grid2"><div><label for="hi-q">Lot address or folio / parcel number</label><input id="hi-q" placeholder="e.g. 4422 W Euclid Ave"></div></div>
-    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiLandCheck">Check my lot — Smart Land</button></p>` + tail;
+    <div class="grid2"><div><label for="hi-q">Lot address or folio / parcel number</label><input id="hi-q" placeholder="e.g. 4422 W Euclid Ave" autocomplete="off"></div></div>
+    <div id="hiSugg" class="cards" style="margin-top:6px"></div>
+    <p class="row" style="margin-top:10px"><button type="button" class="pri" id="hiLandCheck">Check my lot — Smart Land</button></p>${landAltBlock(rec)}` + tail;
   }
   // step === 'match'
   const r = i.landReport;
@@ -740,11 +751,33 @@ function intakeView() {
     <li><b>Show another proof-of-funds letter</b> — letters add up; the stop clears when the total covers the build.</li>
     <li><b>Ask for a loan to be approved</b> — switch this intake to the loan path.</li></ol>
     <p class="row"><button type="button" data-hi="raise">Raise more capital</button><button type="button" data-hi-step="funds">Show another proof-of-funds letter</button><button type="button" data-hi="pay-loan">Ask for a loan</button></p></div>`;
+  else if (r?.found && i.projectKind === 'spec') outcome = `<h3 style="margin-top:16px">Spec house — ready to open</h3>
+    <p class="cap">No buyer and no pre-approval needed for a spec house. Confirm the county record above and put the lot on your record — the project opens here and in your Project Portal, and it is sold when the build is done.</p>`;
   else if (r?.found) outcome = `<h3 style="margin-top:16px">What you can build</h3>
     <p class="cap">${isLoan ? `With your pre-approval${m.provenCashCents ? ' and your proven funds' : ''}, you can build up to <b>${esc(money(m.capCents))}</b>` : `Building with personal funds, you can build up to your proven <b>${esc(money(m.provenCashCents))}</b>`} — your desired build of ${esc(money(m.desiredCents))} fits inside it${r.buildable ? `, and this lot can hold about ${Number(r.buildable.maxHomeSqFt).toLocaleString('en-US')} sq ft` : ''}.${isLoan ? '' : ` You could also use those funds as a deposit with a loan — <button type="button" data-hi="pay-loan">switch to the loan path</button> any time.`}</p>
     <p class="cap">Your intake is complete: lot checked, budget carried, ${isLoan ? 'pre-approval on file' : 'funds proven'}. Builder matching is the next step of the path.</p>
     <p class="row"><button type="button" data-hi-step="funds">Update funds or lot</button></p>`;
-  return head + `<h3>Your lot — Smart Land</h3>${facts}${outcome}` + tail;
+  const confirmBlock = r?.found ? `<div class="panel" style="margin-top:12px"><h3>Confirm this is your lot</h3>
+    <p class="cap">County record: <b>${esc(r.parcel?.address || i.landQuery || '')}</b>${r.parcel?.folio ? ` — folio ${esc(r.parcel.folio)}` : ''}${r.parcel?.owner ? ` — owner on record: <b>${esc(r.parcel.owner)}</b>` : ''}.${r.manual ? ' <b>Entered by hand — pending verification.</b>' : ''}${r.matchedBy === 'address' ? ' This match came from the address text rather than the folio — check the folio and the owner before you accept it; a near-matching address can be a different lot.' : ''} Nothing goes on your record until you accept it — and a lot you accepted by mistake can be removed below, any time.</p>
+    <p class="row"><button type="button" class="pri" data-hi="adopt">Yes — put this lot on my record</button><button type="button" data-hi-step="funds">Not my lot — check another</button>${S.intakeAdopted ? `<button type="button" data-hi="remove-lot">Remove this lot from my record</button>` : ''}</p>
+    ${S.intakeAdopted ? `<p class="cap" role="status">On your record — it also shows in your Project Portal.</p>` : ''}</div>` : '';
+  return head + fundsTabs + `<h3>Your lot — Smart Land</h3>${facts}${confirmBlock}${outcome}` + tail;
+}
+
+// The never-blocked lot block (Defects #41/#42): when the county check
+// cannot pin one parcel, the close matches are offered as a pick-list;
+// and a lot can always be entered by hand (address + folio exactly as
+// the county shows them) — it lands on the record flagged pending
+// verification instead of stopping the project cold.
+function landAltBlock(rec) {
+  const i = rec.intake || {};
+  const cands = i.landCandidates;
+  let h = '';
+  if (cands && cands.length) h += `<h3 style="margin-top:16px">Did you mean one of these?</h3><p class="cap">More than one county parcel is close to that. Pick the right one — it is checked against the county record before anything is saved.</p><div class="cards">${cands.map((cd) => `<button type="button" class="card" data-hi-cand="${esc(cd.folio)}"><b>${esc(cd.address || cd.folio)}</b><span class="cap" style="margin:0">Folio ${esc(cd.folio)}${cd.owner ? ' — owner on record: ' + esc(cd.owner) : ''}</span></button>`).join('')}</div>`;
+  h += `<h3 style="margin-top:16px">Can’t find it? Enter the lot by hand</h3><p class="cap">Type the address and the parcel / folio number exactly as the county shows them. The lot goes on your record flagged <b>pending verification</b> — you are never blocked at this step.</p>
+  <div class="grid2"><div><label for="hi-man-addr">Lot address</label><input id="hi-man-addr" placeholder="Street, City, FL"></div><div><label for="hi-man-folio">Parcel / folio number</label><input id="hi-man-folio" placeholder="As shown by the county"></div></div>
+  <p class="row" style="margin-top:10px"><button type="button" id="hiManualLot">Put this lot on my record — pending verification</button></p>`;
+  return h;
 }
 
 // ---------- Side 2: looking for a lot (Miguel, Dec 1 ~8:49-9:02 PM) ----------
@@ -871,14 +904,16 @@ function budgetPanel() {
 }
 function landPanel() {
   if (!S.lots) return '<p class="cap">Loading land…</p>';
+  const anyDemo = S.lots.lots.some((x) => x.demo);
   return `<h2>Pick land</h2><p class="cap">${S.lots.lots.length} lots and teardowns fit.${S.lots.hidden.length ? ' Hidden: ' + S.lots.hidden.map((h) => esc(h.reason)).join(' ') : ''}</p>
-  <div class="cards">${S.lots.lots.map(({ parcel: p, envelope: e }) => `<button type="button" class="card" data-parcel="${esc(p.id)}" aria-pressed="${S.project.parcelId === p.id}">
-    <h3>${esc(p.address)}</h3><div>${p.isTeardown ? '<span class="tag bad">Teardown</span>' : '<span class="tag">Vacant lot</span>'}${p.verified ? '<span class="tag good">Verified</span>' : ''}${e.poolFits ? '<span class="tag">Pool fits</span>' : ''}</div>
+  ${anyDemo ? '<p class="cap" role="note">Lots tagged <b>Sample — demo data</b> are demonstration parcels, not real listings. They show how the step works; do not price or promise a real build from them.</p>' : ''}
+  <div class="cards">${S.lots.lots.map(({ parcel: p, envelope: e, demo }) => `<button type="button" class="card" data-parcel="${esc(p.id)}" aria-pressed="${S.project.parcelId === p.id}">
+    <h3>${esc(p.address)}</h3><div>${demo ? '<span class="tag bad">Sample — demo data</span>' : ''}${p.isTeardown ? '<span class="tag bad">Teardown</span>' : '<span class="tag">Vacant lot</span>'}${p.verified ? '<span class="tag good">Verified</span>' : ''}${e.poolFits ? '<span class="tag">Pool fits</span>' : ''}</div>
     <div class="k"><span>Land</span><b>${priceHtml(p.listPriceCents)}</b></div><div class="k"><span>Largest home allowed</span><b>${e.maxTotalSqFt.toLocaleString()} sq ft</b></div><div class="k"><span>Flood zone</span><b>${esc(p.floodZone)}</b></div></button>`).join('')}</div>
   <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Bring in a parcel from any county</summary>
     <div class="grid2" style="margin-top:8px"><div><label for="imp-st">State</label><input id="imp-st" value="FL" maxlength="2"></div><div><label for="imp-co">County</label><input id="imp-co" value="hillsborough"></div>
     <div><label for="imp-q">Parcel id or address</label><input id="imp-q" placeholder="e.g. 4422 W Euclid Ave"></div>
-    <div><label for="imp-j">Zoning jurisdiction</label><select id="imp-j"><option value="">Let the boundary map decide</option><option value="city-of-tampa">City of Tampa</option><option value="hillsborough-unincorporated">Unincorporated Hillsborough</option></select></div>
+    <div><label for="imp-j">Zoning jurisdiction</label><select id="imp-j"><option value="">Let the boundary map decide</option>${(S.jurisdictions && S.jurisdictions.length ? S.jurisdictions : [{ id: 'city-of-tampa', label: 'City of Tampa' }, { id: 'hillsborough-unincorporated', label: 'Hillsborough (unincorporated)' }]).map((j) => `<option value="${esc(j.id)}">${esc(j.label)}</option>`).join('')}</select></div>
     <div><label for="imp-z">Zoning code (if the place has no zoning map yet)</label><input id="imp-z"></div></div>
     <p class="cap">Every layer — parcel, jurisdiction, zoning, future land use, flood, water, sewer, code enforcement — comes from the most specific public source we have for that place; anything without a source shows as unknown. The lot stays “not verified” until someone checks it.</p>
     <button type="button" id="importParcel">Import</button></details>
@@ -992,7 +1027,7 @@ async function refreshProject(id) {
 }
 async function loadStep() {
   const p = S.project;
-  if (S.step === 'land') { S.lots = await api('GET', `/lots?area=${encodeURIComponent(p.intake.area)}&budgetCents=${p.intake.budgetCents}`); if (p.parcelId) S.intel = await api('GET', `/parcels/${p.parcelId}/intel`); }
+  if (S.step === 'land') { S.lots = await api('GET', `/lots?area=${encodeURIComponent(p.intake.area)}&budgetCents=${p.intake.budgetCents}`); if (!S.jurisdictions) { try { S.jurisdictions = (await api('GET', '/land/jurisdictions')).jurisdictions; } catch { S.jurisdictions = []; } } if (p.parcelId) S.intel = await api('GET', `/parcels/${p.parcelId}/intel`); }
   if ((S.step === 'house' || S.step === 'design') && p.parcelId) { S.fit = await api('GET', `/plans/fit?parcelId=${p.parcelId}&system=${p.structuralSystem}`); if (!S.intel || S.intel.parcel.id !== p.parcelId) S.intel = await api('GET', `/parcels/${p.parcelId}/intel`); }
   if (S.step === 'design') { S.lib = await api('GET', '/library'); await loadD37(); }
   if (S.step === 'approve') await refreshProject(p.id);
@@ -1369,17 +1404,17 @@ document.addEventListener('submit', async (ev) => {
     if (ev.target.id === 'pwLoginForm') {
       try {
         const r = await api('POST', '/auth/login', { email: $('li-email').value.trim(), password: $('li-pass').value });
-        key = r.sessionToken; try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {}
+        key = r.sessionToken; try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); localStorage.setItem('btk_token', key); sessionStorage.setItem('btk_token', key); } catch {}
       } catch (e2) { if (S.authView === 'lender') { S.authMsg = e2.message; return showAuth(); } $('root').innerHTML = loginView(e2.message); return; }
       return boot();
     }
-    if (ev.target.id === 'loginForm') { key = $('key').value.trim(); try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
+    if (ev.target.id === 'loginForm') { key = $('key').value.trim(); try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); localStorage.setItem('btk_token', key); sessionStorage.setItem('btk_token', key); } catch {} return boot(); }
     if (ev.target.id === 'joinForm') {
       if (!$('jn-terms').checked) { $('root').innerHTML = loginView('Accept the platform terms to join.'); return; }
       try {
         const r = await api('POST', '/invites/' + joinToken + '/accept', { name: $('jn-name').value.trim(), password: $('jn-pass').value, acceptTerms: true });
         key = r.token; joinToken = ''; joinInfo = null; authDoor = 'signin'; authMsg = '';
-        try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {}
+        try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); localStorage.setItem('btk_token', key); sessionStorage.setItem('btk_token', key); } catch {}
         try { history.replaceState(null, '', location.pathname + location.search); } catch {}
       } catch (e2) { $('root').innerHTML = loginView(e2.message); return; }
       return boot();
@@ -1489,6 +1524,25 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
+// Lot address type-ahead in the add-project flow (Defect #41): the same
+// suggest the public Smart Land page uses — Census places + county
+// parcels + folio prefixes — wired to /home-intake/address-suggest so a
+// signed-in user never leaves the flow to find their lot.
+let hiSuggTimer = null;
+document.addEventListener('input', (ev) => {
+  if (!ev.target || ev.target.id !== 'hi-q') return;
+  const box = $('hiSugg'); if (!box) return;
+  const q = ev.target.value.trim();
+  clearTimeout(hiSuggTimer);
+  if (q.length < 3) { box.innerHTML = ''; return; }
+  hiSuggTimer = setTimeout(async () => {
+    try {
+      const r = await api('POST', '/home-intake/address-suggest', { q });
+      const items = (r && r.suggestions) || [];
+      box.innerHTML = items.map((sg) => `<button type="button" class="card" data-hi-sugg="${esc(sg.value)}"><b>${esc(sg.label)}</b>${sg.hint ? `<span class="cap" style="margin:0">${esc(sg.hint)}</span>` : ''}</button>`).join('');
+    } catch { box.innerHTML = ''; }
+  }, 260);
+});
 document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('button'); if (!b || b.type === 'submit') return;
   try {
@@ -1499,13 +1553,13 @@ document.addEventListener('click', async (ev) => {
       if ($('c2')?.checked) await api('POST', '/consents', { consentKey: 'brain_learning', version: '2026-11-29' });
       return boot();
     }
-    if (b.id === 'logout') { try { await api('POST', '/auth/logout', {}); } catch {} key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); } catch {} location.reload(); return; }
+    if (b.id === 'logout') { try { await api('POST', '/auth/logout', {}); } catch {} key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); sessionStorage.removeItem('btk_token'); localStorage.removeItem('btk_token'); } catch {} location.reload(); return; }
     if (b.dataset.roledoor) {
       if (b.dataset.roledoor === 'lender') { location.href = '/lending'; return; }
       regKind = b.dataset.roledoor; authDoor = 'register'; authMsg = ''; $('root').innerHTML = loginView(); return;
     }
     if (b.dataset.door) { authDoor = b.dataset.door; authMsg = ''; $('root').innerHTML = loginView(); return; }
-    if (b.id === 'issuedGo') { key = issuedKey; issuedKey = ''; authDoor = 'signin'; try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); } catch {} return boot(); }
+    if (b.id === 'issuedGo') { key = issuedKey; issuedKey = ''; authDoor = 'signin'; try { localStorage.setItem('cph_key', key); sessionStorage.setItem('cph_key', key); localStorage.setItem('btk_token', key); sessionStorage.setItem('btk_token', key); } catch {} return boot(); }
     if (b.id === 'recoverGo') {
       try {
         const r = await api('POST', '/auth/recover', { token: recoverToken });
@@ -1519,7 +1573,7 @@ document.addEventListener('click', async (ev) => {
       if (b.dataset.auth === 'recoverRestart') { S.recoverStage = 'ask'; S.authView = 'recover'; } else S.authView = b.dataset.auth;
       S.authMsg = ''; return showAuth();
     }
-    if (b.id === 'useKeyBtn') { key = S.newKey || ''; try { sessionStorage.setItem('cph_key', key); } catch {} S.authView = 'login'; return boot(); }
+    if (b.id === 'useKeyBtn') { key = S.newKey || ''; try { sessionStorage.setItem('cph_key', key); localStorage.setItem('cph_key', key); sessionStorage.setItem('btk_token', key); localStorage.setItem('btk_token', key); } catch {} S.authView = 'login'; return boot(); }
     if (b.id === 'issueBtn') {
       const title = $('is-title').value.trim(), detail = $('is-detail').value.trim();
       if (!title || !detail) { S.msg = 'Say what happened and add a detail or two.'; return render(); }
@@ -1585,6 +1639,8 @@ document.addEventListener('click', async (ev) => {
     if (b.dataset.portalDocs) { await api('POST', '/lender/draws/' + b.dataset.portalDocs + '/signed-docs', {}); await loadPortal(); return render(); }
     // Homeowner intake (30-day path) actions.
     if (b.dataset.hiStep) { S.intakeStep = b.dataset.hiStep; S.intakeNote = ''; return render(); }
+    if (b.dataset.hiCand) { S.homeIntake = await api('POST', '/home-intake/land-check', { query: b.dataset.hiCand }); S.intakeStep = null; return render(); }
+    if (b.dataset.hiSugg !== undefined) { S.homeIntake = await api('POST', '/home-intake/land-check', { query: b.dataset.hiSugg }); S.intakeStep = null; return render(); }
     if (b.dataset.hirange) { S.homeIntake = await api('POST', '/home-intake', { budgetRangeId: b.dataset.hirange }); S.intakeStep = null; return render(); }
     if (b.dataset.hiTiming) { S.homeIntake = await api('POST', '/home-intake', { timeline: b.dataset.hiTiming }); S.intakeStep = null; if (b.dataset.hiTiming === '30d') S.intakeNote = 'Let’s check your lot — first, three quick questions.'; return render(); }
     if (b.dataset.hi) {
@@ -1595,6 +1651,10 @@ document.addEventListener('click', async (ev) => {
       if (a === 'start-wait') { S.homeIntake = await api('POST', '/home-intake', { startChoice: 'wait' }); S.intakeStep = null; }
       if (a === 'pay-cash') { S.homeIntake = await api('POST', '/home-intake', { payment: 'cash' }); S.intakeStep = null; }
       if (a === 'pay-loan') { S.homeIntake = await api('POST', '/home-intake', { payment: 'loan' }); S.intakeStep = null; }
+      if (a === 'kind-presale') { S.homeIntake = await api('POST', '/home-intake', { projectKind: 'presale' }); S.intakeStep = null; }
+      if (a === 'kind-spec') { S.homeIntake = await api('POST', '/home-intake', { projectKind: 'spec' }); S.intakeStep = null; S.intakeNote = 'Spec house — no buyer and no pre-approval letter. Check your lot and the project opens on your record.'; }
+      if (a === 'adopt') { try { await api('POST', '/spine/intake-to-lot', {}); S.intakeAdopted = true; S.intakeNote = 'Lot is on your record — and it shows in your Project Portal now.'; await loadPortal().catch(() => {}); } catch (e2) { S.intakeNote = e2.message; } return render(); }
+      if (a === 'remove-lot') { await api('POST', '/spine/intake-lot/remove', {}); S.homeIntake = await api('GET', '/home-intake'); S.intakeAdopted = false; S.intakeStep = 'funds'; S.intakeNote = 'Lot removed from your record. Check the right lot whenever you are ready.'; return render(); }
       if (a === 'lender-has') { S.homeIntake = await api('POST', '/home-intake', { lenderStatus: 'has_lender' }); S.intakeStep = null; }
       if (a === 'lender-needs') { S.homeIntake = await api('POST', '/home-intake', { lenderStatus: 'needs_lender' }); S.intakeStep = null; }
       if (a === 'reduce') { S.homeIntake = await api('POST', '/home-intake', { desiredBuildCents: null }); S.intakeStep = null; }
@@ -1626,6 +1686,15 @@ document.addEventListener('click', async (ev) => {
       const q = $('hi-q').value.trim(); if (!q) { S.msg = 'Enter the lot address or folio number.'; return render(); }
       S.homeIntake = await api('POST', '/home-intake/land-check', { query: q });
       S.intakeStep = null;
+      return render();
+    }
+    if (b.id === 'hiManualLot') {
+      const addr = $('hi-man-addr').value.trim(); const folio = $('hi-man-folio').value.trim();
+      if (addr.length < 6) { S.msg = 'Enter the lot address as the county shows it.'; return render(); }
+      if (folio.length < 3) { S.msg = 'Enter the parcel / folio number as the county shows it.'; return render(); }
+      S.homeIntake = await api('POST', '/home-intake/manual-lot', { address: addr, folio });
+      S.intakeStep = null;
+      S.intakeNote = 'Lot saved on your record — flagged pending verification.';
       return render();
     }
     if (b.id === 'hiDesired') {

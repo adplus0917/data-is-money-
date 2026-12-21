@@ -47,7 +47,8 @@ import { App, bad, cents, newId, now } from '../core/http.ts';
 import { envelope } from '../core/envelope.ts';
 import { loadParcels } from '../core/repo.ts';
 import { lookup } from './01-land.ts';
-import { parcelReport, siteConfig } from './28-site.ts';
+import { folioCandidates, parcelReport, runAddressSuggest, siteConfig } from './28-site.ts';
+import { addressCandidates, censusByAddress } from './land-providers/registry.ts';
 
 // Roles that use the front-entry intake: homeowners AND builders (Miguel,
 // Dec 1 ~9:02 PM: the builder front entry uses the same steps as the
@@ -124,6 +125,13 @@ export interface Proof { sha256: string; fileName: string; amountCents: number; 
 
 export interface HomeIntake {
   id: string;
+  // The kind of project (Miguel, Dec 20 2026): 'presale' is built for a
+  // buyer — the funding gates (proof of funds / pre-approval letter) are
+  // that buyer's money story. 'spec' is a SPEC HOUSE: built to be sold at
+  // a later stage, no buyer yet, so NO funding gate applies — no letter,
+  // no proof, no cap — and the flow must never trap a spec project at the
+  // funding step (Defect #40; Andrea's Alex house is the live case).
+  projectKind: 'presale' | 'spec';
   ownsLand: boolean | null;
   timeline: Timing | null;
   startChoice: 'now' | 'wait' | null;
@@ -134,6 +142,9 @@ export interface HomeIntake {
   preApprovals: Proof[];
   landQuery: string | null;
   landReport: any | null;
+  // When a lot check misses, the county's own near matches ride here so
+  // the lot step offers a pick-list instead of a dead end (Defect #41).
+  landCandidates: Array<{ folio: string; address: string }> | null;
   desiredBuildCents: number | null;
   side2: Side2;
   status: 'in_progress' | 'waiting_to_start' | 'loan_path' | 'waiting_preapproval' | 'lender_redirect' | 'lots_found' | 'lot_picked' | 'stopped_shortfall' | 'ready_for_match';
@@ -147,7 +158,10 @@ export const preApprovalTotalCents = (i: Pick<HomeIntake, 'preApprovals'>) => i.
 // The cap that carries into Smart Land, from the homeowner's own documents:
 // cash → proven cash. Loan → the pre-approved amount (plus any cash they
 // prove on top). Needs a lender with no letter yet → no cap: hard stop.
-export function capCents(i: Pick<HomeIntake, 'payment' | 'proofs' | 'preApprovals'>): number | null {
+// A SPEC house has no buyer and therefore no cap at all — null here means
+// "no cap applies", and the match + the spine treat spec accordingly.
+export function capCents(i: Pick<HomeIntake, 'payment' | 'proofs' | 'preApprovals'> & { projectKind?: HomeIntake['projectKind'] }): number | null {
+  if (i.projectKind === 'spec') return null;
   if (i.payment === 'cash') return proofTotalCents(i);
   if (i.payment === 'loan') {
     const letter = preApprovalTotalCents(i);
@@ -155,6 +169,8 @@ export function capCents(i: Pick<HomeIntake, 'payment' | 'proofs' | 'preApproval
   }
   return null;
 }
+
+export const isSpec = (i: { projectKind?: HomeIntake['projectKind'] }) => i.projectKind === 'spec';
 
 // Does the proven cash cover the floor of the range the homeowner picked?
 // A short proof is a plain flag on the record, never a hard block.
@@ -167,12 +183,14 @@ export function proofCoverage(i: Pick<HomeIntake, 'proofs' | 'budgetRangeId'>) {
 }
 
 // The STOP gate: desired build vs the cap (all the homeowner's own numbers).
-export function evaluateMatch(i: Pick<HomeIntake, 'payment' | 'lenderStatus' | 'proofs' | 'preApprovals' | 'desiredBuildCents'>) {
+// A spec house is never stopped here: there is no buyer's cap to exceed.
+export function evaluateMatch(i: Pick<HomeIntake, 'payment' | 'lenderStatus' | 'proofs' | 'preApprovals' | 'desiredBuildCents'> & { projectKind?: HomeIntake['projectKind'] }) {
   const cap = capCents(i);
   const desiredCents = i.desiredBuildCents ?? null;
-  const stopped = cap !== null && desiredCents !== null && desiredCents > cap;
+  const stopped = !isSpec(i) && cap !== null && desiredCents !== null && desiredCents > cap;
   return {
     stopped,
+    spec: isSpec(i),
     desiredCents,
     capCents: cap,
     provenCashCents: proofTotalCents(i),
@@ -187,7 +205,7 @@ export function evaluateMatch(i: Pick<HomeIntake, 'payment' | 'lenderStatus' | '
 
 // Back-compat name for the cash-branch evaluation.
 export const evaluateCashMatch = (i: Pick<HomeIntake, 'payment' | 'proofs' | 'desiredBuildCents'>) =>
-  evaluateMatch({ ...i, lenderStatus: null, preApprovals: [] });
+  evaluateMatch({ ...i, lenderStatus: null, preApprovals: [], projectKind: 'presale' });
 
 export function intakeStatus(i: HomeIntake): HomeIntake['status'] {
   // Side 2 states come first — they are their own branch of the journey.
@@ -198,6 +216,8 @@ export function intakeStatus(i: HomeIntake): HomeIntake['status'] {
     return 'in_progress';
   }
   if ((i.timeline === '60d' || i.timeline === '90d') && i.startChoice === 'wait') return 'waiting_to_start';
+  // Spec: no funding states at all — a checked lot is a ready project.
+  if (isSpec(i)) return i.landReport?.found ? 'ready_for_match' : 'in_progress';
   if (i.payment === 'loan' && preApprovalTotalCents(i) === 0) return i.lenderStatus === 'needs_lender' ? 'waiting_preapproval' : 'loan_path';
   if (evaluateMatch(i).stopped) return 'stopped_shortfall';
   if ((i.payment === 'cash' || i.payment === 'loan') && i.landReport && i.desiredBuildCents !== null && capCents(i) !== null) return 'ready_for_match';
@@ -210,6 +230,8 @@ function load(c: { db: any; auth: any }): HomeIntake | null {
   const i = JSON.parse(row.json);
   // Records saved before the loan branch existed lack the new fields.
   i.lenderStatus ??= null; i.preApprovals ??= []; i.startChoice ??= null;
+  // Records saved before the spec-house path existed are buyer projects.
+  i.projectKind ??= 'presale'; i.landCandidates ??= null;
   // Records saved before Side 2 existed lack the side2 block.
   i.side2 = { ...emptySide2(), ...(i.side2 ?? {}) };
   return i;
@@ -225,8 +247,8 @@ function save(c: { db: any; auth: any }, i: HomeIntake) {
 
 function fresh(): HomeIntake {
   return {
-    id: newId('intake'), ownsLand: null, timeline: null, startChoice: null, budgetRangeId: null,
-    payment: null, lenderStatus: null, proofs: [], preApprovals: [], landQuery: null, landReport: null,
+    id: newId('intake'), projectKind: 'presale', ownsLand: null, timeline: null, startChoice: null, budgetRangeId: null,
+    payment: null, lenderStatus: null, proofs: [], preApprovals: [], landQuery: null, landReport: null, landCandidates: null,
     desiredBuildCents: null, side2: emptySide2(), status: 'in_progress', createdAt: now(), updatedAt: now(),
   };
 }
@@ -251,6 +273,7 @@ function present(i: HomeIntake) {
   return {
     intake: i,
     carried: {
+      projectKind: i.projectKind,
       budgetRange: i.budgetRangeId ? rangeById(i.budgetRangeId) : null,
       payment: i.payment, lenderStatus: i.lenderStatus,
       proof: proofCoverage(i),
@@ -273,6 +296,13 @@ export function mount(app: App) {
   app.post('/home-intake', [...INTAKE_ROLES], (c) => {
     const b = c.body ?? {};
     const i = load(c) ?? fresh();
+    if (b.projectKind !== undefined) {
+      if (!['presale', 'spec'].includes(b.projectKind)) throw bad('projectKind must be presale or spec');
+      // Switching kind never deletes anything: proofs, letters, budgets and
+      // the lot check stay on the record (Defect #40 — the funding trap was
+      // a one-way door; both directions are open now, data preserved).
+      i.projectKind = b.projectKind;
+    }
     if (b.ownsLand !== undefined) {
       if (typeof b.ownsLand !== 'boolean') throw bad('ownsLand must be true or false');
       i.ownsLand = b.ownsLand;
@@ -331,15 +361,29 @@ export function mount(app: App) {
   // Smart Land, with the carried intake attached. Same lookup + cited report
   // as the public parcel check; the report is stored on the intake so the
   // match step compares against THIS lot.
+  //
+  // Defect #41 (Andrea Zola, Dec 20 2026 — "I ADDED THE ADDRESS AND ALSO
+  // THE PARCEL AND IT STILL DIDN'T FIND IT"): this handler used to run a
+  // bare county lookup with the county hardcoded to Hillsborough and no
+  // Census resolution, so an address the county writes differently — or
+  // any address outside Hillsborough — dead-ended. It now runs the SAME
+  // machinery as the public check (CARD 2026-12-20-1632): the Census
+  // Geocoder resolves the typed address to its real county + point, the
+  // point asks the parcel layer directly, and a miss answers with the
+  // county's own near matches as a pick-list (stored on the intake as
+  // landCandidates) instead of a dead end. A hand-entered lot
+  // (/home-intake/manual-lot) is the final backstop: never hard-blocked.
   app.post('/home-intake/land-check', [...INTAKE_ROLES], async (c) => {
     // Builders check lots for their projects — the homeowner funnel gates
     // (owns-land, budget, payment, pre-approval letter) are the homeowner's
     // path and must not block a builder putting a lot on a job's record
     // (Steven Salazar, Dec 10 2026: "make it my land" errored for a builder
     // and bounced him to the Welcome hub). Homeowner behavior is unchanged.
+    // A SPEC house skips the funding gates for every role: no buyer, no
+    // letter, no proof — the lot is the next step, full stop.
     const isBuilder = c.auth.role === 'builder_owner' || c.auth.role === 'builder_staff';
     const i = load(c) ?? fresh();
-    if (!isBuilder) {
+    if (!isBuilder && !isSpec(i)) {
       if (!i?.ownsLand) throw bad('This path is for homeowners who already have their lot');
       if ((i.timeline === '60d' || i.timeline === '90d') && i.startChoice !== 'now') throw bad('This intake is waiting — choose Start now to continue');
       if (!i.budgetRangeId) throw bad('Answer the budget question first — it goes with you to the land');
@@ -349,19 +393,108 @@ export function mount(app: App) {
     }
     const q = String(c.body?.query ?? c.body?.address ?? c.body?.folio ?? '').trim().slice(0, 120);
     if (!q) throw bad('Enter the lot address or the folio / parcel number');
-    const state = String(c.body?.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
-    const county = String(c.body?.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
+    let state = String(c.body?.state ?? 'FL').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) || 'FL';
+    let county = String(c.body?.county ?? 'hillsborough').toLowerCase().replace(/[^a-z-]/g, '') || 'hillsborough';
     const digits = q.replace(/[\s-]/g, '');
     const isFolio = /^[0-9]+$/.test(digits) && digits.length >= 3 && !/[a-zA-Z]/.test(q);
+    i.landQuery = q;
+    if (isFolio) {
+      try {
+        const intel = await lookup(c.db, { state, county, parcelId: digits });
+        i.landReport = parcelReport(c.db, intel);
+        i.landCandidates = null;
+      } catch (e: any) {
+        if (e?.status !== 404) throw e;
+        if (/No parcel source/i.test(e.message)) {
+          i.landReport = { found: false, covered: false, message: `Parcel records for ${county} County are not loaded yet, so this parcel cannot be checked yet. Nothing was guessed — you can enter the lot by hand below and it goes on your record flagged pending verification.` };
+          i.landCandidates = null;
+        } else {
+          // An exact miss on a full or partial folio: offer the parcels
+          // that start with it — the public check's own candidate query.
+          const cands = await folioCandidates(c.db, state, county, digits).catch(() => []);
+          i.landCandidates = cands.length ? cands : null;
+          i.landReport = cands.length
+            ? { found: false, candidates: cands, message: `More than one parcel starts with ${digits} — pick yours below:` }
+            : { found: false, message: 'No parcel matched that folio in the county records the live check covers. Check the number, or try the street address — or enter the lot by hand below and keep moving.' };
+          if (cands.length === 1) {
+            const intel = await lookup(c.db, { state, county, parcelId: cands[0].folio });
+            i.landReport = parcelReport(c.db, intel);
+            i.landCandidates = null;
+          }
+        }
+      }
+      return { ...present(save(c, i)), report: i.landReport };
+    }
+    // Address: resolve it to its real county before searching anything —
+    // the Census point is what makes the county's own address format
+    // irrelevant (the public check's Dec 20 machinery, now here too).
+    let census: Awaited<ReturnType<typeof censusByAddress>> = null;
+    try { census = await censusByAddress(q); } catch { census = null; }
+    if (census) { state = census.state; county = census.county; }
     try {
-      const intel = await lookup(c.db, isFolio ? { state, county, parcelId: digits } : { state, county, address: q });
-      i.landQuery = q;
+      const intel = await lookup(c.db, { state, county, address: q, point: census?.point ?? null, census });
       i.landReport = parcelReport(c.db, intel);
+      i.landCandidates = null;
     } catch (e: any) {
-      if (e?.status === 404) { i.landQuery = q; i.landReport = { found: false, message: 'No parcel matched that in the county records the live check covers today (Hillsborough County). Check the address, or try the folio / parcel number. Nothing was guessed.' }; }
-      else throw e;
+      if (e?.status !== 404) throw e;
+      const name = census?.countyName ?? `${county} County`;
+      if (/No parcel source/i.test(e.message)) {
+        i.landReport = { found: false, covered: false, county: name, message: `That address is in ${name}. Parcel records for that county are not loaded yet, so this parcel cannot be checked yet. Nothing was guessed — you can enter the lot by hand below and it goes on your record flagged pending verification.` };
+        i.landCandidates = null;
+      } else {
+        const near = await addressCandidates(c.db, { state, county, address: q, limit: 6 }).catch(() => []);
+        i.landCandidates = near.length ? near : null;
+        i.landReport = near.length
+          ? { found: false, covered: true, candidates: near, message: `That exact address is not in the ${name} record as typed — is it one of these?` }
+          : { found: false, covered: true, message: `No parcel matched that address in the ${name} records the live check covers. Check the address, or try the folio / parcel number — or enter the lot by hand below and keep moving. Nothing was guessed.` };
+      }
     }
     return { ...present(save(c, i)), report: i.landReport };
+  });
+
+  // Address type-ahead for the signed-in lot step — the same suggestions
+  // as the public box (CARD 2026-12-20-1632), behind sign-in so the lot
+  // step works the same in every site mode (the public endpoint opens at
+  // public launch; a signed-in user adding a project cannot wait for that).
+  app.post('/home-intake/address-suggest', [...INTAKE_ROLES], async (c) => runAddressSuggest(c.db, { ...(c.body ?? {}), query: c.body?.query ?? c.body?.q ?? '' }));
+
+  // Manual lot entry — the never-blocked backstop (Defect #41): when the
+  // county check cannot find a lot, the user types the address and the
+  // parcel/folio by hand and KEEPS MOVING. The lot goes on the record
+  // flagged "pending verification" in plain words everywhere it shows;
+  // nothing about it is treated as county-verified.
+  app.post('/home-intake/manual-lot', [...INTAKE_ROLES], (c) => {
+    const i = load(c) ?? fresh();
+    const address = String(c.body?.address ?? '').trim().slice(0, 200);
+    const folio = String(c.body?.folio ?? '').trim().slice(0, 60);
+    if (address.length < 6) throw bad('Enter the lot address');
+    if (folio.length < 3) throw bad('Enter the parcel / folio number');
+    i.landQuery = address;
+    i.landCandidates = null;
+    i.landReport = {
+      found: true, manual: true, verification: 'pending', matchedBy: 'manual',
+      state: 'FL', county: null,
+      parcel: { folio, address, municipalityId: null, owner: null },
+      facts: [
+        { label: 'Address on record', value: address, note: 'Entered by hand — the county check has not confirmed this address.' },
+        { label: 'Parcel (folio)', value: folio, note: 'Entered by hand — pending verification.' },
+        { label: 'Verification', value: 'Pending verification', note: 'This lot was entered by hand because the county check could not find it. It stays flagged until the county record confirms it.' },
+      ],
+      buildable: null,
+      verdict: ['Entered by hand and flagged pending verification — the county check could not confirm this lot, so no zoning, flood or buildable figures are quoted for it. Nothing was guessed.'],
+      map: null, coverageTier: 'D', smartLand: null, completeness: null, fetchedAt: now(), utilities: null,
+    };
+    return { ...present(save(c, i)), report: i.landReport };
+  });
+
+  // Take the lot OFF the record (Defect #42 — a wrongly accepted lot must
+  // be removable): clears the check, its candidates and any hand entry.
+  // The spine lot record itself is unwound by POST /spine/intake-lot/remove.
+  app.post('/home-intake/clear-lot', [...INTAKE_ROLES], (c) => {
+    const i = load(c) ?? fresh();
+    i.landReport = null; i.landQuery = null; i.landCandidates = null;
+    if (i.side2) i.side2.pickedParcelId = null;
+    return present(save(c, i));
   });
 
   // ---- Side 2 routes (looking for a lot) ----
@@ -474,6 +607,24 @@ export function mount(app: App) {
     i.side2.pickedParcelId = parcelId;
     return { ...present(save(c, i)), picked };
   });
+}
+
+// The spine's lot-removal path (POST /spine/intake-lot/remove) unwinds the
+// intake's land side through here so the record's status is recomputed by
+// the same code that owns it — never a second writer of intake state.
+export function clearIntakeLand(db: any, accountId: string): boolean {
+  const row = one(db, 'SELECT json FROM home_intakes WHERE account_id = ?', accountId);
+  if (!row) return false;
+  const i = JSON.parse(row.json) as HomeIntake;
+  i.lenderStatus ??= null; i.preApprovals ??= []; i.startChoice ??= null;
+  i.projectKind ??= 'presale'; i.landCandidates ??= null;
+  i.side2 = { ...emptySide2(), ...(i.side2 ?? {}) };
+  i.landReport = null; i.landQuery = null; i.landCandidates = null;
+  i.side2.pickedParcelId = null;
+  i.status = intakeStatus(i);
+  i.updatedAt = now();
+  run(db, 'UPDATE home_intakes SET json = ?, updated_at = ? WHERE account_id = ?', JSON.stringify(i), i.updatedAt, accountId);
+  return true;
 }
 
 // Shared letter recording: the blob must already be in the homeowner's own

@@ -29,6 +29,8 @@ export interface SourceConfig {
   addressField?: string;                  // parcel layer: site address field
   cityField?: string;                     // parcel layer: mailing city (NOT the zoning jurisdiction)
   areaField?: string;                     // parcel layer: lot area field (sq ft)
+  ownerField?: string;                    // parcel layer: owner-of-record field, when the county publishes one (shown for confirmation before a lot is accepted — Defect #42)
+  owner2Field?: string;                   // parcel layer: second owner field, when the county publishes one
   municipalityMap?: Record<string, string>; // jurisdiction layer: field value → municipality id
   outsideMunicipality?: string;           // jurisdiction layer: id when the point is in no city (e.g. county unincorporated)
   singleFamilyPrefixes?: string[];        // zoning: hint only — the encoded district decides
@@ -47,6 +49,8 @@ export interface UtilityLines { waterMain: UtilityLineHit | null; sewerMain: Uti
 export interface LandIntel {
   state: string; county: string;
   parcelId: string; address: string; mailingCity: string | null;
+  owner?: string | null;                  // owner of record, when the county parcel source publishes one (Defect #42 confirmation); null/absent = the source carries no owner
+  matchedBy?: 'folio' | 'point' | 'address' | 'regrid'; // how THIS parcel was matched — an address-text match is the one a person must eyeball before accepting (Defect #42)
   lotAreaSqFt: number | null; lotWidthFt: number | null; lotDepthFt: number | null; centroid: { lon: number; lat: number } | null;
   lotPerimeterFt?: number | null;         // the parcel outline's length, computed from the FULL ring like the area; null when the source returned no geometry
   parcelRing?: number[][] | null;         // the parcel polygon's outer ring ([lon,lat], WGS84) as returned by the parcel source, thinned for display; null when the source returned no geometry. Area/dims are always computed from the FULL ring — this field is for drawing the parcel, never for measuring it.
@@ -407,11 +411,13 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
   let parcelLabel: string | null = ps?.label ?? null;
   let parcelVerified = !!ps?.verifiedAt;
   let idF = ps?.config.idField, addrF = ps?.config.addressField, cityF = ps?.config.cityField, areaF = ps?.config.areaField;
+  let ownF = ps?.config.ownerField, own2F = ps?.config.owner2Field;
+  let matchedBy: LandIntel['matchedBy'] = q.parcelId ? 'folio' : 'address';
   let regridZoning: { code: string | null; description: string | null } | null = null;
   if (ps) {
     const c = ps.config;
     if (!c.idField || !c.addressField) throw new NoSourceError(`Parcel source ${ps.label} is missing idField/addressField`);
-    const outFields = [c.idField, c.addressField, c.cityField, c.areaField].filter(Boolean).join(',');
+    const outFields = [c.idField, c.addressField, c.cityField, c.areaField, c.ownerField, c.owner2Field].filter(Boolean).join(',');
     let body: any = null;
     if (q.parcelId) {
       if (!/^[0-9A-Za-z.-]{3,40}$/.test(q.parcelId.trim())) throw new Error('parcel id format not recognized');
@@ -438,9 +444,11 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
       // say so (SourceDownError) instead of running the state scan or
       // answering "not found". (CARD 2026-12-20-1632, Miguel Dec 20 2026.)
       const pointErrored = !!q.point && body === null;
+      if (body?.features?.length && q.point) matchedBy = 'point';
       if (!body?.features?.length && q.address && ps.county) {
         try {
           body = await arcgis(c.url, { where: addressWhere(c.addressField, normalizeAddressForSearch(q.address)), outFields, returnGeometry: 'true', outSR: '4326' });
+          if (body?.features?.length) matchedBy = 'address';
         } catch (e: any) { throw new SourceDownError(`${ps.label}: ${e?.message ?? e}`); }
       } else if (!body?.features?.length && q.address && pointErrored) {
         throw new SourceDownError(`${ps.label}: point lookup unavailable`);
@@ -457,7 +465,8 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
     let r: Awaited<ReturnType<typeof regridByPoint>> = null;
     try { r = await regridByPoint(q.point.lon, q.point.lat); } catch (e: any) { throw new SourceDownError(`Regrid: ${e?.message ?? e}`); }
     if (!r) return null;
-    idF = '__id'; addrF = '__addr'; cityF = '__city'; areaF = '__area';
+    idF = '__id'; addrF = '__addr'; cityF = '__city'; areaF = '__area'; ownF = undefined; own2F = undefined;
+    matchedBy = 'regrid';
     f = { attributes: { __id: r.parcelId, __addr: r.address, __city: r.city, __area: r.lotAreaSqFt }, geometry: r.ring ? { rings: [r.ring] } : undefined };
     regridZoning = { code: r.zoningCode, description: r.zoningDescription };
   } else {
@@ -528,9 +537,12 @@ export async function landIntel(db: DB, q: { state: string; county: string; parc
     try { utilityLines = await nearestUtilityLines(pt); } catch { utilityLines = null; }
   }
 
+  const ownerParts = [ownF ? a[ownF] : null, own2F ? a[own2F] : null].map((v) => (v == null ? '' : String(v).trim())).filter(Boolean);
+  const owner = ownerParts.length ? [...new Set(ownerParts)].join(' & ') : null;
   return {
     state: q.state.toUpperCase(), county: q.county.toLowerCase(),
     parcelId: String(a[idF!] ?? ''), address: String(a[addrF!] ?? ''), mailingCity: cityF ? (a[cityF] ?? null) : null,
+    owner, matchedBy,
     lotAreaSqFt: ring?.length ? Math.round(polygonAreaSqFt(ring)) : (areaF && typeof a[areaF] === 'number' ? a[areaF] : null),
     lotWidthFt: dims ? Math.round(dims.w) : null, lotDepthFt: dims ? Math.round(dims.d) : null, centroid: pt,
     lotPerimeterFt: ring?.length ? Math.round(polygonPerimeterFt(ring)) : null,
@@ -656,7 +668,7 @@ export function ensurePascoSources(db: DB) {
   const by = 'platform-seed';
   const defs: Array<Omit<SourceRow, 'verifiedAt'>> = [
     { id: 'fl-pasco-pa-parcels', layer: 'parcel', state: 'FL', county: 'pasco', municipality: null, label: 'Pasco County Property Appraiser',
-      config: { kind: 'arcgis', url: 'https://maps.pascopa.com/arcgis/rest/services/Parcels/MapServer/3/query', fields: {}, idField: 'ParcelID', addressField: 'PHYS_STREET', cityField: 'PHYS_CITY' } },
+      config: { kind: 'arcgis', url: 'https://maps.pascopa.com/arcgis/rest/services/Parcels/MapServer/3/query', fields: {}, idField: 'ParcelID', addressField: 'PHYS_STREET', cityField: 'PHYS_CITY', ownerField: 'NAD_NAME_1', owner2Field: 'NAD_NAME_2' } },
     { id: 'fl-pasco-municipal-boundaries', layer: 'jurisdiction', state: 'FL', county: 'pasco', municipality: null, label: 'Pasco County municipal boundaries — Pasco County Property Appraiser (Boundaries)',
       config: { kind: 'arcgis', url: 'https://maps.pascopa.com/arcgis/rest/services/Boundaries/MapServer/1/query', fields: { name: 'CITYNAME' },
         municipalityMap: { 'DADE CITY': 'city-of-dade-city', 'ZEPHYRHILLS': 'city-of-zephyrhills', 'NEW PORT RICHEY': 'city-of-new-port-richey', 'PORT RICHEY': 'city-of-port-richey', 'SAN ANTONIO': 'city-of-san-antonio', 'ST. LEO': 'town-of-st-leo' }, outsideMunicipality: 'pasco-unincorporated' } },
@@ -670,8 +682,32 @@ export function ensurePascoSources(db: DB) {
   }
 }
 
+// Owner-of-record fields for the two county parcel sources that publish
+// them (field names read from the services' own layer metadata, Dec 20
+// 2026: HCPA WebParcels layer carries Owner1/Owner2; the Pasco PA parcel
+// layer carries NAD_NAME_1/NAD_NAME_2). The seed defs above only land on
+// fresh rows (or the HCPA upsert path), so existing databases get the two
+// fields merged into the stored config here — verified_at is preserved;
+// this widens what the check READS, it never changes a source's standing.
+export function ensureParcelOwnerFields(db: DB) {
+  const want: Record<string, { ownerField: string; owner2Field: string }> = {
+    'fl-hillsborough-hcpa-parcels': { ownerField: 'Owner1', owner2Field: 'Owner2' },
+    'fl-pasco-pa-parcels': { ownerField: 'NAD_NAME_1', owner2Field: 'NAD_NAME_2' },
+  };
+  for (const [id, f] of Object.entries(want)) {
+    const row = one(db, 'SELECT config_json FROM land_sources WHERE id = ?', id);
+    if (!row) continue;
+    try {
+      const cfg = JSON.parse(row.config_json);
+      if (cfg.ownerField === f.ownerField && cfg.owner2Field === f.owner2Field) continue;
+      run(db, 'UPDATE land_sources SET config_json = ? WHERE id = ?', JSON.stringify({ ...cfg, ...f }), id);
+    } catch { /* a malformed stored config is left alone — the check keeps working without owner */ }
+  }
+}
+
 // ---------- Starting sources (public services). Everything else is an empty slot until added. ----------
 export function seedSources(db: DB) {
+  ensureParcelOwnerFields(db);
   ensureUtilityServiceSources(db);
   ensureTampaJurisdictionSources(db);
   ensureNationalLayerSources(db);
@@ -684,7 +720,7 @@ export function seedSources(db: DB) {
     config: { kind: 'arcgis', url: 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query', fields: { zone: 'FLD_ZONE', subtype: 'ZONE_SUBTY', bfe: 'STATIC_BFE' } } }, by);
   // Hillsborough County, FL (pilot): sources verified live by the BuildToKey code on Nov 29, 2026.
   addSource(db, { id: 'fl-hillsborough-hcpa-parcels', layer: 'parcel', state: 'FL', county: 'hillsborough', municipality: null, label: 'Hillsborough County Property Appraiser',
-    config: { kind: 'arcgis', url: 'https://gis.hcpafl.org/arcgis/rest/services/Webmaps/HillsboroughFL_WebParcels/MapServer/0/query', fields: {}, idField: 'folio', addressField: 'FullAddress', cityField: 'SiteCity', areaField: 'ShapeArea' } }, by);
+    config: { kind: 'arcgis', url: 'https://gis.hcpafl.org/arcgis/rest/services/Webmaps/HillsboroughFL_WebParcels/MapServer/0/query', fields: {}, idField: 'folio', addressField: 'FullAddress', cityField: 'SiteCity', areaField: 'ShapeArea', ownerField: 'Owner1', owner2Field: 'Owner2' } }, by);
   addSource(db, { id: 'fl-hillsborough-dsd-zoning', layer: 'zoning', state: 'FL', county: 'hillsborough', municipality: 'hillsborough-unincorporated', label: 'Hillsborough County DSD zoning (unincorporated)',
     config: { kind: 'arcgis', url: 'https://maps.hillsboroughcounty.org/arcgis/rest/services/DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer/0/query', fields: { code: 'NZONE', description: 'NZONE_DESC' }, singleFamilyPrefixes: ['AR', 'ASC', 'RSC', 'RS-', 'RDC', 'RMC', 'RMU'] } }, by);
   addSource(db, { id: 'fl-hillsborough-fema-flood', layer: 'flood', state: 'FL', county: 'hillsborough', municipality: null, label: 'FEMA DFIRM via Hillsborough County',

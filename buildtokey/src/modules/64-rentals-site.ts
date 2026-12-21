@@ -144,7 +144,7 @@ label{font-size:14px;font-weight:600;display:block;margin:0 0 6px}input{width:10
 <script>{const t=[...document.querySelectorAll('.tabs button')],h=document.getElementById('hint');const H=['Managers: your company account — a new company registers its own (link below).','Residents: the account from your lease invite.','Owners: the account from your owner invite.','Vendors: your trade account.'];
 t.forEach((b,i)=>b.addEventListener('click',()=>{t.forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');h.textContent=H[i];}));
 document.getElementById('si').addEventListener('submit',async(e)=>{e.preventDefault();const er=document.getElementById('er');er.textContent='';try{const r=await fetch('/api/v1/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:document.getElementById('em').value,password:document.getElementById('pw').value})});const j=await r.json();
-if(!r.ok){er.textContent=j.error||'Could not log in';return;}try{sessionStorage.setItem('btk_token',j.sessionToken);}catch(_){}location.href='/rentals/desk';}catch(_){er.textContent='Could not reach the server — try again.';}});}</script></body></html>`;
+if(!r.ok){er.textContent=j.error||'Could not log in';return;}try{sessionStorage.setItem('btk_token',j.sessionToken);const tk=j.sessionToken||j.token;localStorage.setItem('btk_token',tk);localStorage.setItem('cph_key',tk);sessionStorage.setItem('cph_key',tk);}catch(_){}location.href='/rentals/desk';}catch(_){er.textContent='Could not reach the server — try again.';}});}</script></body></html>`;
 }
 
 // The property-management company's own door (module 65, Dec 17 2026): register
@@ -195,13 +195,13 @@ document.getElementById('ac').addEventListener('submit',async(e)=>{e.preventDefa
 if(!document.getElementById('atm').checked){er.textContent='Accept the platform terms to join.';return;}
 var tk=document.getElementById('tk').value.trim();
 try{var j=await post('/api/v1/rentals/team/invites/'+encodeURIComponent(tk)+'/accept',{name:document.getElementById('an').value,password:document.getElementById('ap').value,acceptTerms:true});
-try{sessionStorage.setItem('btk_token',j.token);}catch(_){}location.href='/rentals/desk';}catch(e2){er.textContent=e2.message;}});
+try{const tk=j.token||j.sessionToken;localStorage.setItem('btk_token',tk);sessionStorage.setItem('btk_token',tk);localStorage.setItem('cph_key',tk);sessionStorage.setItem('cph_key',tk);}catch(_){}location.href='/rentals/desk';}catch(e2){er.textContent=e2.message;}});
 var h2=location.hash.match(/resident-invite=(rinv_[A-Za-z0-9]+)/);if(h2)document.getElementById('tk2').value=h2[1];
 document.getElementById('ac2').addEventListener('submit',async(e)=>{e.preventDefault();var er=document.getElementById('aer2');er.textContent='';
 if(!document.getElementById('atm2').checked){er.textContent='Accept the platform terms to join.';return;}
 var tk=document.getElementById('tk2').value.trim();
 try{var j=await post('/api/v1/rentals/invites/'+encodeURIComponent(tk)+'/accept',{name:document.getElementById('an2').value,password:document.getElementById('ap2').value,acceptTerms:true});
-try{sessionStorage.setItem('btk_token',j.token);}catch(_){}location.href='/rentals/desk';}catch(e2){er.textContent=e2.message;}});}</script></body></html>`;
+try{const tk=j.token||j.sessionToken;localStorage.setItem('btk_token',tk);sessionStorage.setItem('btk_token',tk);localStorage.setItem('cph_key',tk);sessionStorage.setItem('cph_key',tk);}catch(_){}location.href='/rentals/desk';}catch(e2){er.textContent=e2.message;}});}</script></body></html>`;
 }
 
 const DESK_CSS = BASE + `
@@ -228,11 +228,11 @@ function desk() {
 }
 
 const DESK_JS = String.raw`(()=>{
-let T=null;try{T=sessionStorage.getItem('btk_token');}catch(_){}if(!T){location.href='/rentals/sign-in';return;}
+let T=null;try{T=sessionStorage.getItem('btk_token')||localStorage.getItem('btk_token')||localStorage.getItem('cph_key')||sessionStorage.getItem('cph_key');}catch(_){}if(!T||T==='undefined'){location.href='/rentals/sign-in';return;}try{localStorage.setItem('btk_token',T);sessionStorage.setItem('btk_token',T);}catch(_){}
 const $=(s)=>document.querySelector(s),main=$('#main'),nav=$('#nav');
 const el=(t,a={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==='class')e.className=v;else if(k==='on')for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(v!==null&&v!==undefined&&v!==false)e.setAttribute(k,v===true?'':v);}for(const k of kids.flat()){if(k===null||k===undefined||k===false)continue;e.appendChild(typeof k==='string'||typeof k==='number'?document.createTextNode(String(k)):k);}return e;};
 const api=async(m,p,b)=>{const h={authorization:'Bearer '+T};if(b!==undefined)h['content-type']='application/json';const r=await fetch('/api/v1'+p,{method:m,headers:h,body:b===undefined?undefined:JSON.stringify(b)});const tx=await r.text();let j;try{j=JSON.parse(tx);}catch(_){j={error:tx};}
- if(r.status===401){try{sessionStorage.removeItem('btk_token');}catch(_){}location.href='/rentals/sign-in';}if(!r.ok)throw new Error(j.error||('Error '+r.status));return j;};
+ if(r.status===401){try{sessionStorage.removeItem('btk_token');localStorage.removeItem('btk_token');localStorage.removeItem('cph_key');sessionStorage.removeItem('cph_key');}catch(_){}location.href='/rentals/sign-in';}if(!r.ok)throw new Error(j.error||('Error '+r.status));return j;};
 const $$=(c)=>c==null?'—':'$'+(c/100).toLocaleString('en-US',{maximumFractionDigits:2});const tag=(t,k)=>el('span',{class:'tag '+(k||'')},t);
 const table=(cols,rows)=>el('table',{},el('thead',{},el('tr',{},cols.map(c=>el('th',{},c)))),el('tbody',{},rows.length?rows:[el('tr',{},el('td',{colspan:cols.length,class:'muted'},'Nothing here yet.'))]));
 const msg=()=>el('p',{class:'msg',role:'status'});const run=async(m,fn,after)=>{m.className='msg';m.textContent='Working…';try{const r=await fn();m.textContent='Done.';if(after)after(r);}catch(e){m.className='msg e';m.textContent=e.message;}};
@@ -326,7 +326,7 @@ const boot=async()=>{let me={};try{me=await api('GET','/me');$('#who').textConte
  ROLE=mgr||roles.includes('manager')?'manager':me.kind==='vendor'?'vendor':roles.includes('owner')?'owner':roles.includes('resident')?'resident':null;
  if(!ROLE){main.textContent='';main.appendChild(el('p',{},'No rentals on this account yet. Your manager sends you an invite.'));return;}
  if(!VIEW||!(MENUS[ROLE].some(x=>x[1]===VIEW)))VIEW=MENUS[ROLE][0][1];show();};
-$('#out').addEventListener('click',async()=>{try{await api('POST','/auth/logout',{});}catch(_){}try{sessionStorage.removeItem('btk_token');}catch(_){}location.href='/rentals/sign-in';});
+$('#out').addEventListener('click',async()=>{try{await api('POST','/auth/logout',{});}catch(_){}try{sessionStorage.removeItem('btk_token');localStorage.removeItem('btk_token');localStorage.removeItem('cph_key');sessionStorage.removeItem('cph_key');}catch(_){}location.href='/rentals/sign-in';});
 $('#burger').addEventListener('click',()=>nav.classList.toggle('open'));boot();})();`;
 
 export function renderRentals(page: RentalsPage): string {
