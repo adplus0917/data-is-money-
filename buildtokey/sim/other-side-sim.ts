@@ -427,6 +427,27 @@ try {
       return 'Get Started submission returns a receipt (reference, recipient = platform administration admin-side queue, reviewer, approver, 4 next steps, on-screen-only confirmation) and the admin lead carries the identical routing — no account created, no email/text claimed';
     } finally { delete process.env.CP_SITE_MODE; }
   });
+  await stage('welcome_hub_readability_defect15', async () => {
+    const res = await fetch(base.replace('/api/v1', '') + '/app');
+    assert(res.status === 200, `GET /app HTTP ${res.status}`);
+    const page = await res.text();
+    assert(!page.includes('background:var(--surface,#fff)'), 'navbox still falls back to white');
+    assert(page.includes('.welcome-hub .offer{background:#F4F2EC'), 'welcome boxes are not paper with dark ink');
+    assert(page.includes('alt="BuildToKey logo">Welcome to BuildToKey'), 'welcome hub logo not visible in the heading');
+    assert(page.includes('<b>Builders</b>'), 'builders door missing from the hub');
+    return 'served /app carries the Defect #15 fix: paper boxes, dark ink (11.86:1 / 8.67:1), logo in the Welcome heading, overflow-wrap on boxes';
+  });
+  await stage('browser_back_returns_to_previous_tab_defect19', async () => {
+    const res = await fetch(base.replace('/api/v1', '') + '/app');
+    assert(res.status === 200, `GET /app HTTP ${res.status}`);
+    const page = await res.text();
+    assert(page.includes("history.pushState({ btkTab: tab }, '', '#' + tab)"), 'tab navigation does not push a history entry — Back would leave the app');
+    assert(page.includes("window.addEventListener('popstate'"), 'no popstate listener to restore the previous tab');
+    assert(page.includes('openTab(tab, false)'), 'popstate does not restore the previous tab without pushing a new entry');
+    assert(page.includes("history.replaceState({ btkTab: 'welcome' }, '', '#welcome')"), 'the welcome landing does not seed history state');
+    assert(page.includes('return openTab(b.dataset.tab, true)'), 'tab clicks do not route through the history-aware navigation');
+    return 'served /app carries the Defect #19 fix: tab clicks pushState the tab, popstate restores the previous tab in place, the welcome landing seeds the first entry — browser Back now returns to the previous tab, not the home page';
+  });
   await stage('decline_returns_to_builder', async () => {
     const a2 = ok(await call(O, 'POST', `/projects/${pid}/spine/assignments`, { taskKey: 'plumbing', vendorTenantId: 'plumb-co' }), 'assign2').assignment;
     const dec = ok(await call(plumber.apiKey, 'POST', `/spine/assignments/${a2.id}/receipt`, { action: 'decline', confirmedBy: 'Paula Plumber', reason: 'Booked through January' }), 'decline');

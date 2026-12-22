@@ -109,8 +109,20 @@ a.home.corner{position:fixed;top:12px;right:16px;background:var(--bg);z-index:6}
 .bars{display:grid;gap:4px;margin:6px 0}
 .meter.v i{background:var(--ok)}
 .offer{border:2px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px}
-.offer.navbox{cursor:pointer;color:inherit;text-decoration:none;font:inherit;text-align:left;background:var(--surface,#fff);width:100%}
+.offer.navbox{cursor:pointer;color:#223140;text-decoration:none;font:inherit;text-align:left;background:#F4F2EC;width:100%;min-width:0;overflow-wrap:anywhere}
 .offer.navbox:hover{border-color:var(--blue)}
+.offer.navbox .cap{color:#33465A}
+/* Welcome Hub readability (Defect #15, Steven Salazar): the hub's boxes —
+   journey stages and the three role doors, incl. the Builders box — sit on
+   paper with dark ink, never light text on a white/pale fallback. Heading
+   contrast #223140 on #F4F2EC = 11.86:1; caption #33465A on #F4F2EC = 8.67:1
+   (WCAG AA needs 4.5:1). Before this fix the navbox fell back to #fff while
+   inheriting the portal's light ink — 1.12:1, unreadable. */
+.welcome-hub .offer{background:#F4F2EC;color:#223140;border-color:#223140;min-width:0;overflow-wrap:anywhere}
+.welcome-hub .offer b{color:#223140}
+.welcome-hub .offer .cap{color:#33465A}
+.welcome-hub .offer button{background:#223140;color:#F4F2EC;border-color:#223140}
+.welcome-hub .offer button.pri{background:#B08D2E;border-color:#B08D2E;color:#fff}
 .offer.best{border-color:var(--blue)}
 .offer .big{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 .ts{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px}
@@ -397,6 +409,10 @@ async function boot() {
     // sign-in lands here; the role views are one tap away in the tab strip.
     // Role data loaded above stays loaded, so the switch is instant.
     S.tab = 'welcome';
+    // Defect #19 (Steven Salazar): seed the landing tab as the current
+    // history entry, so the first in-app tab change can push a new entry
+    // and browser Back returns to Welcome instead of leaving the app.
+    try { history.replaceState({ btkTab: 'welcome' }, '', '#welcome'); } catch {}
     render();
   } catch (e) { const rejected = !!(e && e.status === 401); if (rejected) { key = ''; try { sessionStorage.removeItem('cph_key'); localStorage.removeItem('cph_key'); sessionStorage.removeItem('btk_token'); localStorage.removeItem('btk_token'); } catch {} } authDoor = 'signin'; authMsg = ''; S.authView = 'login'; showAuth(rejected ? e.message : 'Connection hiccup — you are still signed in and your work is saved on your record. Reload the page to continue. (' + e.message + ')'); }
 }
@@ -598,9 +614,9 @@ function welcomeView() {
     ['Warranty & Service', 'After the keys: warranty cover, service and maintenance, all booked against the home.', (bRole || role === 'homeowner' || role === 'sub') ? 'tab:warranty' : 'href:/warranty-service'],
     ['Home Record', 'The record of the home for life — every document, photo and number kept, like a Carfax for the house. It transfers with the house.', (bRole || role === 'homeowner') ? 'tab:homes' : 'href:/home-record'],
   ];
-  return `<div class="wrap"><main class="full">
+  return `<div class="wrap welcome-hub"><main class="full">
   <img src="/assets/tab-welcome.jpg" alt="The front door of a home, with a welcome mat" style="width:100%;max-height:300px;object-fit:cover;object-position:center;border-radius:12px">
-  <section class="panel"><h2>Welcome to BuildToKey</h2>
+  <section class="panel"><h2><img class="shell-logo" src="/assets/buildtokey-logo.jpg" alt="BuildToKey logo">Welcome to BuildToKey</h2>
   <p>From land to keys, one transparency platform. BuildToKey checks the land, designs the house on the real lot, prices every choice with the builder’s own numbers, and keeps the record of the home for life.</p>
   <p class="cap">Everything is open: from the day you start all the way to the end, you can see everything — every step, every document, every number on your home. Lenders see the same real, true costs you see. Nothing is dressed up, and nothing is hidden, and everything is explained in plain words as it happens.</p></section>
   <section class="panel"><h2>Start here</h2>
@@ -1524,6 +1540,36 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
+// ---------- Tab navigation with real browser history (Defect #19) ----------
+// Steven Salazar, Dec 10 2026: "Browser Back goes to the home page, not the
+// previous page." Tab switches used to only re-render, so the browser had a
+// single history entry for the whole app and Back left /app entirely. Now
+// every tab navigation pushes a history entry carrying the tab, and
+// popstate restores the previous tab in place (without pushing again).
+const TAB_VIEWS = ['welcome', 'portal', 'design', 'prices', 'office', 'build', 'cfo', 'homes', 'warranty', 'loans', 'lender', 'vendor', 'pipeline', 'draws', 'portfolio', 'products', 'intake'];
+async function openTab(tab, push) {
+  if (!TAB_VIEWS.includes(tab)) return render();
+  S.tab = tab;
+  if (S.tab === 'prices') { S.prices = null; render(); const [plans, lib] = await Promise.all([api('GET', '/plans'), api('GET', '/library')]); S.prices = { plans, lib }; }
+  if (S.tab === 'office' || S.tab === 'design') S.projects = await api('GET', '/projects');
+  if (S.tab === 'build' || S.tab === 'cfo') S.projects = await api('GET', '/projects');
+  if (S.tab === 'homes') { S.homes = await api('GET', '/homes'); S.home = null; }
+  if (S.tab === 'warranty') { S.homes = await api('GET', '/homes'); }
+  if (S.tab === 'loans') S.loans = await api('GET', '/loans');
+  if (S.tab === 'portal') { try { await loadPortal(); } catch (e) { fail(e); } }
+  if (S.tab === 'lender' && !S.lendStatus) { try { S.lendStatus = await api('GET', '/lend/status'); S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled)); } catch { S.lendStatus = { channel_enabled: false, channelEnabled: false, note: '' }; } }
+  if (S.tab === 'lender' && S.lendOn && isBRole(S.me.role)) { try { await loadLend('finance'); } catch (e) { fail(e); } }
+  if (['pipeline', 'draws', 'portfolio', 'products'].includes(S.tab)) { try { await loadLend(S.tab); } catch (e) { fail(e); } }
+  if (push) { try { history.pushState({ btkTab: tab }, '', '#' + tab); } catch {} }
+  return render();
+}
+window.addEventListener('popstate', (ev) => {
+  if (!S.me) return; // signed out: the auth shell owns its own flow
+  const tab = (ev.state && ev.state.btkTab) || String(location.hash || '').replace('#', '');
+  if (!tab || tab === S.tab || !TAB_VIEWS.includes(tab)) return;
+  openTab(tab, false).catch((e) => fail(e));
+});
+
 // Lot address type-ahead in the add-project flow (Defect #41): the same
 // suggest the public Smart Land page uses — Census places + county
 // parcels + folio prefixes — wired to /home-intake/address-suggest so a
@@ -1581,20 +1627,7 @@ document.addEventListener('click', async (ev) => {
       S.msg = r.status === 'RESOLVED' ? `Fixed: ${r.resolution}` : r.status === 'ESCALATED' ? `Sent to ${r.escalatedTo} — a person will follow up.` : 'Thanks — it’s in the box and a person will look at it.';
       return render();
     }
-    if (b.dataset.tab) {
-      S.tab = b.dataset.tab;
-      if (S.tab === 'prices') { S.prices = null; render(); const [plans, lib] = await Promise.all([api('GET', '/plans'), api('GET', '/library')]); S.prices = { plans, lib }; }
-      if (S.tab === 'office' || S.tab === 'design') S.projects = await api('GET', '/projects');
-      if (S.tab === 'build' || S.tab === 'cfo') S.projects = await api('GET', '/projects');
-      if (S.tab === 'homes') { S.homes = await api('GET', '/homes'); S.home = null; }
-      if (S.tab === 'warranty') { S.homes = await api('GET', '/homes'); }
-      if (S.tab === 'loans') S.loans = await api('GET', '/loans');
-      if (S.tab === 'portal') { try { await loadPortal(); } catch (e) { fail(e); } }
-      if (S.tab === 'lender' && !S.lendStatus) { try { S.lendStatus = await api('GET', '/lend/status'); S.lendOn = !!(S.lendStatus && (S.lendStatus.channelEnabled ?? S.lendStatus.channel_enabled)); } catch { S.lendStatus = { channel_enabled: false, channelEnabled: false, note: '' }; } }
-      if (S.tab === 'lender' && S.lendOn && isBRole(S.me.role)) { try { await loadLend('finance'); } catch (e) { fail(e); } }
-      if (['pipeline', 'draws', 'portfolio', 'products'].includes(S.tab)) { try { await loadLend(S.tab); } catch (e) { fail(e); } }
-      return render();
-    }
+    if (b.dataset.tab) { return openTab(b.dataset.tab, true); }
     if (b.dataset.step) { S.step = b.dataset.step; S.preview = null; await loadStep(); return render(); }
     // Project Portal actions (modules 46–52 screens).
     if (b.id === 'portalInboxRead') { await api('POST', '/me/inbox/read', {}); await loadPortal(); return render(); }
@@ -1605,9 +1638,7 @@ document.addEventListener('click', async (ev) => {
     }
     if (b.dataset.portalBuild) {
       await refreshProject(b.dataset.portalBuild);
-      S.projects = await api('GET', '/projects').catch(() => S.projects);
-      S.tab = 'build';
-      return render();
+      return openTab('build', true);
     }
     if (b.dataset.portalWo) {
       const id = b.dataset.id, a = b.dataset.portalWo;
