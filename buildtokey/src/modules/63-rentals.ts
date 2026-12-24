@@ -47,8 +47,8 @@
 
 import { randomBytes } from 'node:crypto';
 import { all, one, run, tx } from '../core/db.ts';
-import { App, BUILDER_ROLES, MANAGER_ROLES, HttpError, bad, forbidden, need, newApiKey, newId, now, requireFields, sha256 } from '../core/http.ts';
-import { appendHomeEvent, assertTenantHasBlob } from '../core/repo.ts';
+import { App, BUILDER_ROLES, MANAGER_ROLES, HttpError, RawResponse, bad, forbidden, need, newApiKey, newId, now, requireFields, sha256 } from '../core/http.ts';
+import { appendHomeEvent, assertTenantHasBlob, readBlob } from '../core/repo.ts';
 import { post as postJournal } from './27-accounting.ts';
 import { checkPassword, createSession, setPassword } from '../core/session.ts';
 import { chargeWithSplit } from '../core/payments.ts';
@@ -346,6 +346,63 @@ export function mount(app: App) {
   });
   app.get('/rentals/properties/:id', 'any', (c) => { need_(c.db, c.auth, c.params[0], ['manager', 'owner']); return propertyView(c.db, c.params[0]); });
 
+  // ======================= community announcements (Defect #49) =======================
+  // Defect #49 (Adriana Ortega, Dec 23 2026): there was no announcements or
+  // alerts section anywhere — a holiday office closure had nowhere to go.
+  // Announcements belong to ONE property: its manager posts them, and only
+  // that property's residents (and its owner) read them.
+  const announcementView = (r: any) => ({ id: r.id, propertyId: r.property_id, createdAt: r.created_at, ...JSON.parse(r.json) });
+
+  app.post('/rentals/properties/:id/announcements', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager']);
+    requireFields(c.body, ['title', 'body']);
+    const kind = c.body.kind ?? 'announcement';
+    if (!['announcement', 'alert'].includes(kind)) throw bad('kind is announcement or alert');
+    if (c.body.expiresOn && !isDate(c.body.expiresOn)) throw bad('expiresOn must be YYYY-MM-DD');
+    const d = { title: txt(c.body.title, 160), body: txt(c.body.body, 3000), kind, expiresOn: c.body.expiresOn ?? null, by: c.auth.accountId };
+    const id = newId('ann');
+    run(c.db, 'INSERT INTO rental_announcements (id, property_id, json, created_at) VALUES (?,?,?,?)', id, c.params[0], JSON.stringify(d), now());
+    return announcementView(one(c.db, 'SELECT * FROM rental_announcements WHERE id = ?', id));
+  });
+
+  app.get('/rentals/properties/:id/announcements', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager', 'owner', 'resident']);
+    const t = today();
+    return { announcements: all(c.db, 'SELECT * FROM rental_announcements WHERE property_id = ? ORDER BY created_at DESC', c.params[0])
+      .map(announcementView).map((a: any) => ({ ...a, expired: !!a.expiresOn && a.expiresOn < t })) };
+  });
+
+  app.del('/rentals/announcements/:id', 'any', (c) => {
+    const r = need(one(c.db, 'SELECT * FROM rental_announcements WHERE id = ?', c.params[0]), 'Announcement');
+    need_(c.db, c.auth, r.property_id, ['manager']);
+    run(c.db, 'DELETE FROM rental_announcements WHERE id = ?', r.id);
+    return { removed: true, id: r.id };
+  });
+
+  // ======================= HOA information (Defect #50) =======================
+  // Defect #50 (Adriana Ortega, Dec 23 2026): HOA information had no home on
+  // either side. It lives on the property record: the manager enters and
+  // updates it once per property, and a resident reads the HOA of THEIR
+  // property only — need_() already refuses anyone who is not on the
+  // property, so one community's HOA never shows in another's portal.
+  app.post('/rentals/properties/:id/hoa', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager']);
+    const p = propertyOf(c.db, c.params[0]);
+    if (c.body.duesCents != null && (!Number.isSafeInteger(c.body.duesCents) || c.body.duesCents < 0)) throw bad('duesCents must be whole cents');
+    if (c.body.duesPeriod != null && !['monthly', 'quarterly', 'annual'].includes(c.body.duesPeriod)) throw bad('duesPeriod is monthly, quarterly or annual');
+    p.d.hoa = { name: txt(c.body.name, 160), contactName: txt(c.body.contactName, 120), email: txt(c.body.email, 200), phone: txt(c.body.phone, 40),
+      website: txt(c.body.website, 300), duesCents: c.body.duesCents ?? null, duesPeriod: c.body.duesPeriod ?? null,
+      rules: txt(c.body.rules, 3000), notes: txt(c.body.notes, 2000), updatedAt: now(), updatedBy: c.auth.accountId };
+    run(c.db, 'UPDATE rental_properties SET json = ? WHERE id = ?', JSON.stringify(p.d), p.id);
+    return { propertyId: p.id, hoa: p.d.hoa };
+  });
+
+  app.get('/rentals/properties/:id/hoa', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager', 'owner', 'resident']);
+    const p = propertyOf(c.db, c.params[0]);
+    return { propertyId: p.id, hoa: p.d.hoa ?? null };
+  });
+
   // ======================= invites: owners and residents =======================
   // Defect #37 (Adriana Ortega, Dec 18 2026): the invite used to be created and
   // NEVER emailed — the manager was handed a token and told to send it herself,
@@ -361,7 +418,7 @@ export function mount(app: App) {
   };
   const sendInviteEmail = async (db: any, inv: { id: string; email: string; role: string; property_id: string }, token: string) => {
     const p = propertyOf(db, inv.property_id);
-    const body = `Hello,\n\nYou have been invited to join ${p.d.name} on BuildToKey Rentals as ${inv.role === 'resident' ? 'a resident' : 'an owner'}.\n\nOpen this link and the token is filled in for you:\nhttps://buildtokey.com/rentals/register#resident-invite=${token}\n\nOr go to https://buildtokey.com/rentals/register and paste this invite token in the "Have a resident or owner invite?" box:\n\n${token}\n\nYou will set your own password (or sign in with the password of the BuildToKey account you already have — one person keeps one account). The invite expires in 14 days.\n\nBuildToKey never holds rent or deposits; money moves through your manager's own accounts, recorded on the ledger.\n\nInvite reference: ${inv.id}`;
+    const body = `Hello,\n\nYou have been invited to join ${p.d.name} on BuildToKey Rentals as ${inv.role === 'resident' ? 'a resident' : 'an owner'}.\n\nOpen this link and the token is filled in for you:\nhttps://buildtokey.com/rentals/register#resident-invite=${token}\n\nThe link opens the "Join your home" form FIRST — that is your form (not the company registration above it). Set your own password there (or sign in with the password of the BuildToKey account you already have — one person keeps one account) and you land in your resident portal.\n\nIf the link does not open that form, go to https://buildtokey.com/rentals/register, scroll down to the "Join your home" box, and paste this invite token:\n\n${token}\n\nThe invite expires in 14 days.\n\nBuildToKey never holds rent or deposits; money moves through your manager's own accounts, recorded on the ledger.\n\nInvite reference: ${inv.id}`;
     return sendEmail(db, inv.email, `Your BuildToKey invitation — ${p.d.name}`, body);
   };
   const inviteView = (db: any, r: any) => ({ id: r.id, email: r.email, role: r.role, leaseId: r.lease_id, createdAt: r.created_at, expiresAt: r.expires_at, acceptedAt: r.accepted_at, delivery: inviteDelivery(db, r.id) });
@@ -698,10 +755,59 @@ export function mount(app: App) {
   app.get('/rentals/me', 'any', (c) => ({ leases: myLeaseIds(c.db, c.auth.accountId).map((id) => leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', id))),
     managerTenants: managerTenantIds(c.db, c.auth).map((id) => ({ id, name: one(c.db, 'SELECT name FROM tenants WHERE id = ?', id)?.name ?? id })) }));
 
+  // ======================= the resident's own profile (Defect #48) =======================
+  // Defect #48 (Adriana Ortega, Dec 23 2026): residents could not create or
+  // update a personal profile — the account existed (name, email) and that was
+  // all. The profile lives on the person's ONE account: name and phone update
+  // the account itself (the phone is also the recovery phone), and the rest —
+  // emergency contact, vehicles, pets, how they prefer to be reached — sits on
+  // the account's profile record (account_profiles).
+  const profileOf = (db: any, accountId: string) => {
+    const a = need(one(db, 'SELECT id, email, name, phone FROM accounts WHERE id = ?', accountId), 'Account');
+    const row = one(db, 'SELECT json FROM account_profiles WHERE account_id = ?', accountId);
+    const extra = row ? JSON.parse(row.json) : {};
+    return { accountId: a.id, email: a.email, name: a.name, phone: a.phone ?? null,
+      emergencyContact: extra.emergencyContact ?? null, vehicles: extra.vehicles ?? [], pets: extra.pets ?? [],
+      preferredContact: extra.preferredContact ?? 'email', updatedAt: extra.updatedAt ?? null };
+  };
+
+  app.get('/rentals/profile', 'any', (c) => {
+    if (c.auth.isAdmin) throw bad('The platform admin key has no resident profile');
+    return profileOf(c.db, c.auth.accountId);
+  });
+
+  app.put('/rentals/profile', 'any', (c) => {
+    if (c.auth.isAdmin) throw bad('The platform admin key has no resident profile');
+    const cur = profileOf(c.db, c.auth.accountId);
+    if (c.body.name !== undefined) {
+      const name = String(c.body.name).trim().slice(0, 120);
+      if (!name) throw bad('name cannot be empty');
+      run(c.db, 'UPDATE accounts SET name = ? WHERE id = ?', name, c.auth.accountId);
+    }
+    if (c.body.phone !== undefined) {
+      const phone = String(c.body.phone).replace(/[\s()\-]/g, '');
+      if (!/^\+?\d{7,15}$/.test(phone)) throw bad('Enter a valid phone number');
+      run(c.db, 'UPDATE accounts SET phone = ? WHERE id = ?', phone, c.auth.accountId);
+    }
+    const ec = c.body.emergencyContact === undefined ? cur.emergencyContact
+      : c.body.emergencyContact === null ? null
+      : { name: txt(c.body.emergencyContact?.name, 120), phone: txt(c.body.emergencyContact?.phone, 40), relation: txt(c.body.emergencyContact?.relation, 60) };
+    if (ec && !ec.name && !ec.phone) throw bad('An emergency contact needs a name or a phone');
+    const list = (v: unknown, fields: string[]) => (Array.isArray(v) ? v : []).slice(0, 6).map((x: any) => Object.fromEntries(fields.map((f) => [f, txt(x?.[f], 80)])));
+    const vehicles = c.body.vehicles === undefined ? cur.vehicles : list(c.body.vehicles, ['make', 'model', 'plate', 'color']);
+    const pets = c.body.pets === undefined ? cur.pets : list(c.body.pets, ['kind', 'name', 'breed', 'weight']);
+    const preferredContact = c.body.preferredContact === undefined ? cur.preferredContact : c.body.preferredContact;
+    if (!['email', 'phone', 'text'].includes(preferredContact)) throw bad('preferredContact is email, phone or text');
+    const extra = { emergencyContact: ec, vehicles, pets, preferredContact, updatedAt: now() };
+    run(c.db, 'INSERT INTO account_profiles (account_id, json, updated_at) VALUES (?,?,?) ON CONFLICT(account_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at',
+      c.auth.accountId, JSON.stringify(extra), now());
+    return profileOf(c.db, c.auth.accountId);
+  });
+
   app.post('/rentals/leases/:id/payments', 'any', (c) => {
     const { l } = leaseAccess(c, ['manager']);
     requireFields(c.body, ['amountCents', 'method']);
-    if (!['processor', 'check', 'money_order', 'cash', 'other'].includes(c.body.method)) throw bad('method is processor, check, money_order, cash or other');
+    if (!['processor', 'check', 'money_order', 'cash', 'zelle', 'other'].includes(c.body.method)) throw bad('method is processor, check, money_order, cash, zelle or other');
     post(c.db, l.id, 'payment', cents(c.body.amountCents, 'amountCents') || (() => { throw bad('amountCents above zero'); })(), c.auth.accountId, { memo: `Payment (${c.body.method})`, ref: txt(c.body.reference, 80) });
     return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
   });
@@ -739,6 +845,96 @@ export function mount(app: App) {
     l.d.document = { sha256: sha, name: txt(c.body.name, 200) ?? 'Lease document', at: now(), by: c.auth.accountId };
     run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
     return leaseView(c.db, one(c.db, 'SELECT * FROM leases WHERE id = ?', l.id));
+  });
+
+  // Defect #46 (Adriana Ortega, Dec 23 2026): the lease document was attached
+  // to the lease record but the resident could not open it — the file door
+  // (/files/:sha/content) only serves a file to the company that uploaded it,
+  // and the manager uploaded this one. This is the lease's own door: anyone
+  // on the lease (manager, owner, the resident) opens the document from the
+  // record; anyone else gets the same 404 as a lease they cannot see.
+  app.get('/rentals/leases/:id/document/content', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager', 'owner', 'resident']);
+    if (!l.d.document?.sha256) throw new HttpError(404, 'No lease document on file');
+    const obj = one(c.db, 'SELECT content_type FROM storage_objects WHERE sha256 = ?', l.d.document.sha256);
+    if (!obj) throw new HttpError(404, 'No lease document on file');
+    return new RawResponse(obj.content_type, readBlob(c.blobDir, l.d.document.sha256));
+  });
+
+  // ======================= resident rent payment (Defect #47) =======================
+  // Defect #47 (Adriana Ortega, Dec 23 2026): residents had no payment section
+  // at all. Payments stay PARKED the way Miguel set them (Dec 2026): no card
+  // processor is integrated — the manager posts their own bank instructions
+  // on the property (Zelle today; ACH / linked-account on the same record),
+  // the resident pays through their own bank and REPORTS the
+  // payment here, and the manager confirms it onto the ledger. A report alone
+  // never moves the balance: BuildToKey never holds rent, and an unconfirmed
+  // report is not a payment. The ledger entry lands only on the manager's
+  // confirm, through the same post() as every other payment.
+  // The rail is BANK-ONLY by Miguel's standing rule (Dec 24 2026): no credit
+  // cards, ever — chargebacks hand the money back. Live processing is
+  // deferred and links in later; the instructions record is shaped for the
+  // bank rails it will plug into (Zelle, ACH, linked-account transfer) so
+  // that day needs no data rework — and there are no card fields anywhere.
+  const BANK_RAILS = ['zelle', 'ach', 'linked_account'];
+  app.post('/rentals/properties/:id/payment-instructions', 'any', (c) => {
+    need_(c.db, c.auth, c.params[0], ['manager']);
+    const p = propertyOf(c.db, c.params[0]);
+    const method = String(c.body.method ?? 'zelle');
+    if (['card', 'credit_card', 'credit', 'debit_card'].includes(method)) throw bad('Cards are not accepted for rent — chargeback risk. Rent moves bank to bank: Zelle, ACH, or a linked-account transfer.');
+    if (!BANK_RAILS.includes(method)) throw bad('method is zelle, ach or linked_account — bank rails only, no cards');
+    const handle = txt(c.body.handle ?? c.body.zelleHandle, 120), name = txt(c.body.name ?? c.body.zelleName, 120);
+    if (!handle && !name) throw bad('Give the receiving detail residents send rent to (for Zelle: the email or phone on the account)');
+    p.d.paymentInstructions = { method, handle, name, zelleHandle: method === 'zelle' ? handle : '', zelleName: method === 'zelle' ? name : '', note: txt(c.body.note, 500), updatedAt: now(), updatedBy: c.auth.accountId };
+    run(c.db, 'UPDATE rental_properties SET json = ? WHERE id = ?', JSON.stringify(p.d), p.id);
+    return { propertyId: p.id, paymentInstructions: p.d.paymentInstructions };
+  });
+
+  const payView = (db: any, l: any) => {
+    const p = propertyOf(db, l.property_id);
+    return { leaseId: l.id, ...balanceOf(db, l.id), rentCents: l.d.rentCents, dueDay: l.d.dueDay,
+      instructions: p.d.paymentInstructions ?? null,
+      reports: (l.d.paymentReports ?? []).map((r: any) => ({ id: r.id, amountCents: r.amountCents, rail: r.rail ?? 'zelle', sentOn: r.sentOn, reference: r.reference, status: r.status, reportedAt: r.reportedAt, confirmedAt: r.confirmedAt ?? null, rejectReason: r.rejectReason ?? null })),
+      note: 'Pay bank to bank using the instructions above (no cards — rent never rides a credit card), then report the payment here. Your manager confirms it onto the ledger — the balance moves on their confirmation, and BuildToKey never holds the money.' };
+  };
+
+  app.get('/rentals/leases/:id/pay', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager', 'resident']);
+    return payView(c.db, l);
+  });
+
+  app.post('/rentals/leases/:id/payments/report', 'any', (c) => {
+    const { l } = leaseAccess(c, ['resident']);
+    requireFields(c.body, ['amountCents']);
+    const amt = cents(c.body.amountCents, 'amountCents') || (() => { throw bad('amountCents above zero'); })();
+    if (c.body.sentOn && !isDate(c.body.sentOn)) throw bad('sentOn must be YYYY-MM-DD');
+    const prop = propertyOf(c.db, l.property_id);
+    const rail = BANK_RAILS.includes(String(c.body.rail)) ? String(c.body.rail) : (prop.d.paymentInstructions?.method ?? 'zelle');
+    const report = { id: newId('rpr'), amountCents: amt, rail, sentOn: isDate(c.body.sentOn) ? c.body.sentOn : today(), reference: txt(c.body.reference, 80), status: 'reported', reportedAt: now(), reportedBy: c.auth.accountId, confirmedAt: null as string | null, confirmedBy: null as string | null, rejectReason: null as string | null };
+    l.d.paymentReports = [...(l.d.paymentReports ?? []), report];
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return { ...payView(c.db, leaseOf(c.db, l.id)), report, note: 'Reported. Your balance moves when your manager confirms the payment arrived.' };
+  });
+
+  app.post('/rentals/leases/:id/payments/reports/:rid/confirm', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    const rep = (l.d.paymentReports ?? []).find((r: any) => r.id === c.params[1]);
+    if (!rep) throw new HttpError(404, 'Payment report not found');
+    if (rep.status !== 'reported') throw new HttpError(409, `This report is already ${rep.status}`);
+    post(c.db, l.id, 'payment', rep.amountCents, c.auth.accountId, { memo: `Payment (${rep.rail ?? 'zelle'})`, ref: rep.reference });
+    rep.status = 'confirmed'; rep.confirmedAt = now(); rep.confirmedBy = c.auth.accountId;
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return { ...payView(c.db, leaseOf(c.db, l.id)), report: rep };
+  });
+
+  app.post('/rentals/leases/:id/payments/reports/:rid/reject', 'any', (c) => {
+    const { l } = leaseAccess(c, ['manager']);
+    const rep = (l.d.paymentReports ?? []).find((r: any) => r.id === c.params[1]);
+    if (!rep) throw new HttpError(404, 'Payment report not found');
+    if (rep.status !== 'reported') throw new HttpError(409, `This report is already ${rep.status}`);
+    rep.status = 'rejected'; rep.rejectReason = txt(c.body.reason, 300); rep.confirmedAt = now(); rep.confirmedBy = c.auth.accountId;
+    run(c.db, 'UPDATE leases SET json = ?, updated_at = ? WHERE id = ?', JSON.stringify(l.d), now(), l.id);
+    return { ...payView(c.db, leaseOf(c.db, l.id)), report: rep };
   });
 
   // Defect #36, the sending half: the lease goes out for e-signature through
@@ -936,7 +1132,24 @@ export function mount(app: App) {
   });
 
   // ======================= maintenance =======================
-  const reqView = (r: any) => ({ id: r.id, unitId: r.unit_id, propertyId: r.property_id, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at, ...JSON.parse(r.json) });
+  // Defect #52 (Adriana Ortega, Dec 23 2026): the PM-side management status
+  // (Pending / Scheduled / In Progress / Completed-Closed) rides on the
+  // request's record as tracking.status — the status column's CHECK predates
+  // it and keeps the work flow (new → assigned → completed → confirmed, or
+  // sent_to_warranty / cancelled), the same split module 63 used for the
+  // application review step in Defect #35. Until a manager first tracks a
+  // request, its tracking status is read off the work flow.
+  const trackingStatusOf = (r: any, d: any): string => d.tracking?.status
+    ?? (r.status === 'new' ? 'pending' : r.status === 'assigned' ? 'in_progress' : r.status === 'sent_to_warranty' ? 'in_progress' : 'completed_closed');
+  const reqView = (r: any, role?: string) => {
+    const d = JSON.parse(r.json);
+    const v: any = { id: r.id, unitId: r.unit_id, propertyId: r.property_id, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at, ...d, trackingStatus: trackingStatusOf(r, d) };
+    // Internal notes are the manager's own — never on a resident's or a vendor's view of the request.
+    if ((role === 'resident' || role === 'vendor') && v.tracking) { const { internalNotes, ...pub } = v.tracking; v.tracking = pub; }
+    return v;
+  };
+  const saveReq = (db: any, r: any, d: any, status?: string) => run(db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), status ?? r.status, now(), r.id);
+  const trackingOf = (d: any) => (d.tracking ??= { status: null, schedule: null, history: [], internalNotes: [], messages: [] });
   const reqOf = (c: any, allowed: RentalRole[]) => {
     const r = need(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', c.params[0]), 'Request');
     const role = need_(c.db, c.auth, r.property_id, allowed);
@@ -958,18 +1171,21 @@ export function mount(app: App) {
     // A house built on BuildToKey: ask the builder warranty first (module 44's coverage answer).
     const warranty = p.d.homeId ? coverageFor(c.db, p.d.homeId, category, today()) : null;
     const d = { category, description: txt(c.body.description, 4000), photos, entryAllowed: c.body.entryAllowed === true, openedBy: c.auth.accountId, leaseId: lease?.id ?? null,
+      // Defect #51 (Adriana Ortega, Dec 23 2026): when the resident can be home
+      // for the visit is part of the submission, not a phone call afterward.
+      availability: txt(c.body.availability, 500), availabilityUpdatedAt: c.body.availability ? now() : null,
       triage: triage(String(c.body.description)), troubleshooting: TROUBLESHOOT[category] ?? TROUBLESHOOT.general, service: serviceForCategory(category),
       warranty: warranty ? { covered: warranty.covered, component: warranty.component, expiresOn: warranty.expiresOn, note: warranty.covered ? 'The builder’s warranty covers this — send it to the warranty desk instead of paying for it.' : warranty.reason } : null };
     const id = newId('rrq');
     run(c.db, 'INSERT INTO rental_requests (id, unit_id, property_id, json, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)', id, u.id, u.property_id, JSON.stringify(d), 'new', now(), now());
-    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', id));
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', id), role);
   });
 
   app.get('/rentals/requests', 'any', (c) => {
-    if (canManage(c.db, c.auth)) { const mine = managerTenantIds(c.db, c.auth); return { requests: syncSentRequests(c.db, all(c.db, `SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE ${managedPred(mine)} ORDER BY r.created_at DESC`, ...managedArgs(mine)), c.auth.accountId).map(reqView) }; }
-    if (c.auth.tenantKind === 'vendor') return { requests: all(c.db, "SELECT * FROM rental_requests WHERE json_extract(json,'$.vendorTenantId') = ? ORDER BY created_at DESC", c.auth.tenantId).map(reqView) };
+    if (canManage(c.db, c.auth)) { const mine = managerTenantIds(c.db, c.auth); return { requests: syncSentRequests(c.db, all(c.db, `SELECT r.* FROM rental_requests r JOIN rental_properties p ON p.id = r.property_id WHERE ${managedPred(mine)} ORDER BY r.created_at DESC`, ...managedArgs(mine)), c.auth.accountId).map((r) => reqView(r)) }; }
+    if (c.auth.tenantKind === 'vendor') return { requests: all(c.db, "SELECT * FROM rental_requests WHERE json_extract(json,'$.vendorTenantId') = ? ORDER BY created_at DESC", c.auth.tenantId).map((r) => reqView(r, 'vendor')) };
     const leases = myLeaseIds(c.db, c.auth.accountId);
-    return { requests: syncSentRequests(c.db, all(c.db, 'SELECT * FROM rental_requests ORDER BY created_at DESC'), c.auth.accountId).map(reqView).filter((r) => r.openedBy === c.auth.accountId || leases.includes(r.leaseId)) };
+    return { requests: syncSentRequests(c.db, all(c.db, 'SELECT * FROM rental_requests ORDER BY created_at DESC'), c.auth.accountId).map((r) => reqView(r, 'resident')).filter((r) => r.openedBy === c.auth.accountId || leases.includes(r.leaseId)) };
   });
 
   app.post('/rentals/requests/:id/to-warranty', 'any', (c) => {
@@ -1009,10 +1225,10 @@ export function mount(app: App) {
   const syncSentRequests = (db: any, rows: any[], actor: string) => rows.map((r) => r.status === 'sent_to_warranty' ? syncWarranty(db, r, JSON.parse(r.json), actor) : r);
 
   app.post('/rentals/requests/:id/warranty-sync', 'any', (c) => {
-    const { r, d } = reqOf(c, ['manager', 'resident']);
+    const { r, d, role } = reqOf(c, ['manager', 'resident']);
     if (r.status !== 'sent_to_warranty' || !d.warrantyTicketId) throw new HttpError(409, 'This request is not at the warranty desk');
     need(one(c.db, 'SELECT * FROM warranty_tickets WHERE id = ?', d.warrantyTicketId), 'Warranty ticket');
-    return reqView(syncWarranty(c.db, r, d, c.auth.accountId));
+    return reqView(syncWarranty(c.db, r, d, c.auth.accountId), role);
   });
 
   app.get('/rentals/requests/:id/trades', 'any', (c) => {
@@ -1036,7 +1252,7 @@ export function mount(app: App) {
   });
 
   app.post('/rentals/requests/:id/complete', 'any', async (c) => {
-    const { r, d } = reqOf(c, ['vendor', 'manager']);
+    const { r, d, role } = reqOf(c, ['vendor', 'manager']);
     if (r.status !== 'assigned') throw new HttpError(409, `This request is ${r.status}`);
     const photo = c.body.photoSha256 ? String(c.body.photoSha256) : null;
     if (photo) assertTenantHasBlob(c.db, c.auth.tenantId, photo);
@@ -1048,15 +1264,98 @@ export function mount(app: App) {
     d.completed = { at: now(), by: c.auth.accountId, note: txt(c.body.note, 1000), photoSha256: photo, payment, costCents: payment?.amountCents ?? null };
     run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'completed', now(), r.id);
     noteHome(c.db, r.property_id, 'rental_repair_completed', { requestId: r.id, category: d.category, costCents: d.completed.costCents, note: d.completed.note }, c.auth.accountId);
-    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id), role);
   });
 
   app.post('/rentals/requests/:id/confirm', 'any', (c) => {
-    const { r, d } = reqOf(c, ['resident', 'manager']);
+    const { r, d, role } = reqOf(c, ['resident', 'manager']);
     if (r.status !== 'completed') throw new HttpError(409, 'Confirm after the work is completed');
     d.confirmed = { at: now(), by: c.auth.accountId, note: txt(c.body?.note, 500) };
     run(c.db, 'UPDATE rental_requests SET json = ?, status = ?, updated_at = ? WHERE id = ?', JSON.stringify(d), 'confirmed', now(), r.id);
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id), role);
+  });
+
+  // ======================= Defects #51 + #52: submission depth + PM tracking =======================
+  // Defect #51: a submission is not one shot — the resident can add photos
+  // after sending and set or change when they can be home; the manager sees
+  // both on the request. Defect #52: the manager works the request from
+  // submission through completion — tracking status with a history, internal
+  // notes (never shown to the resident), and a message thread through the
+  // portal (a person sends; email delivery is reported honestly, like the
+  // lead and application threads).
+  app.post('/rentals/requests/:id/photos', 'any', (c) => {
+    const { r, d, role } = reqOf(c, ['resident', 'manager']);
+    const add = (Array.isArray(c.body.photoShas) ? c.body.photoShas : []).slice(0, 12).map((s: any) => { const sha = String(s); assertTenantHasBlob(c.db, c.auth.tenantId, sha); return sha; });
+    if (!add.length) throw bad('photoShas: the photos to add (upload them through /files first)');
+    d.photos = [...(d.photos ?? []), ...add].slice(0, 24);
+    saveReq(c.db, r, d);
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id), role);
+  });
+
+  app.post('/rentals/requests/:id/availability', 'any', (c) => {
+    const { r, d, role } = reqOf(c, ['resident', 'manager']);
+    requireFields(c.body, ['availability']);
+    d.availability = txt(c.body.availability, 500); d.availabilityUpdatedAt = now();
+    saveReq(c.db, r, d);
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id), role);
+  });
+
+  app.post('/rentals/requests/:id/track', 'any', (c) => {
+    const { r, d } = reqOf(c, ['manager']);
+    requireFields(c.body, ['status']);
+    const status = String(c.body.status);
+    if (!['pending', 'scheduled', 'in_progress', 'completed_closed'].includes(status)) throw bad('status is pending, scheduled, in_progress or completed_closed');
+    if (r.status === 'sent_to_warranty') throw new HttpError(409, 'This request is at the warranty desk — its status follows the warranty ticket');
+    if (status === 'completed_closed' && !['completed', 'confirmed', 'cancelled'].includes(r.status))
+      throw new HttpError(409, 'Complete the work first (assign a trade and mark it complete), or close the request without work — a request is Completed/Closed only when the work is done or it is closed');
+    if (status !== 'completed_closed' && ['completed', 'confirmed', 'cancelled'].includes(r.status))
+      throw new HttpError(409, `This request is ${r.status} — it is already Completed/Closed`);
+    const tr = trackingOf(d);
+    if (status === 'scheduled') {
+      if (!isDate(c.body.scheduledOn)) throw bad('scheduledOn (YYYY-MM-DD) is the visit date');
+      tr.schedule = { on: c.body.scheduledOn, window: txt(c.body.window, 80), setAt: now(), setBy: c.auth.accountId };
+    }
+    if (status === 'pending' || status === 'in_progress') tr.schedule = tr.schedule ?? null;
+    tr.status = status;
+    tr.history = [...(tr.history ?? []), { status, at: now(), by: c.auth.accountId, note: txt(c.body.note, 300) }];
+    saveReq(c.db, r, d);
     return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+  });
+
+  app.post('/rentals/requests/:id/close', 'any', (c) => {
+    const { r, d } = reqOf(c, ['manager']);
+    if (!['new', 'assigned'].includes(r.status)) throw new HttpError(409, `This request is ${r.status}`);
+    const tr = trackingOf(d);
+    tr.status = 'completed_closed';
+    tr.history = [...(tr.history ?? []), { status: 'completed_closed', at: now(), by: c.auth.accountId, note: txt(c.body.reason, 300) ?? 'Closed without work' }];
+    saveReq(c.db, r, d, 'cancelled');
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+  });
+
+  app.post('/rentals/requests/:id/notes', 'any', (c) => {
+    const { r, d } = reqOf(c, ['manager']);
+    requireFields(c.body, ['text']);
+    const tr = trackingOf(d);
+    tr.internalNotes = [...(tr.internalNotes ?? []), { text: String(c.body.text).slice(0, 2000), at: now(), by: c.auth.accountId }];
+    saveReq(c.db, r, d);
+    return reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id));
+  });
+
+  app.post('/rentals/requests/:id/messages', 'any', async (c) => {
+    const { r, d, role } = reqOf(c, ['manager', 'resident']);
+    requireFields(c.body, ['text']);
+    const text = String(c.body.text).slice(0, 4000);
+    const entry: any = { from: role, text, at: now(), by: c.auth.accountId, delivery: null };
+    if (role === 'manager' && c.body.deliver === 'email') {
+      const resident = d.openedBy ? one(c.db, 'SELECT email FROM accounts WHERE id = ?', d.openedBy) : null;
+      if (!resident?.email) throw bad('This request has no resident account email to send to');
+      entry.delivery = await sendEmail(c.db, resident.email, 'About your maintenance request', text);
+    }
+    const tr = trackingOf(d);
+    tr.messages = [...(tr.messages ?? []), entry];
+    saveReq(c.db, r, d);
+    return { ...reqView(one(c.db, 'SELECT * FROM rental_requests WHERE id = ?', r.id), role), delivery: entry.delivery,
+      note: role === 'resident' ? 'Sent to your property manager in the portal.' : (entry.delivery ? undefined : 'Recorded on the request thread in the portal — the resident sees it when they sign in.') };
   });
 
   // ======================= rent roll, owner statement, the agent =======================

@@ -181,6 +181,10 @@ CREATE TRIGGER IF NOT EXISTS rent_ledger_no_update BEFORE UPDATE ON rent_ledger 
 CREATE TRIGGER IF NOT EXISTS rent_ledger_no_delete BEFORE DELETE ON rent_ledger BEGIN SELECT RAISE(ABORT, 'The rent ledger is append-only'); END;
 CREATE TABLE IF NOT EXISTS rental_requests (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL, property_id TEXT NOT NULL, json TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('new','assigned','completed','confirmed','sent_to_warranty','cancelled')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+-- Defects #49/#48 (Adriana Ortega, Dec 23 2026): community announcements per property, and the
+-- resident's own profile record (the account row carries name/email/phone; the rest lives here).
+CREATE TABLE IF NOT EXISTS rental_announcements (id TEXT PRIMARY KEY, property_id TEXT NOT NULL, json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS account_profiles (account_id TEXT PRIMARY KEY, json TEXT NOT NULL, updated_at TEXT NOT NULL);
 
 `;
 

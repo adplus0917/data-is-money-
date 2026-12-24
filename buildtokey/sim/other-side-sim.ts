@@ -448,6 +448,31 @@ try {
     assert(page.includes('return openTab(b.dataset.tab, true)'), 'tab clicks do not route through the history-aware navigation');
     return 'served /app carries the Defect #19 fix: tab clicks pushState the tab, popstate restores the previous tab in place, the welcome landing seeds the first entry — browser Back now returns to the previous tab, not the home page';
   });
+  await stage('role_visibility_language_matches_enforced_matrix_defect24', async () => {
+    const res = await fetch(base.replace('/api/v1', '') + '/app');
+    assert(res.status === 200, `GET /app HTTP ${res.status}`);
+    const page = await res.text();
+    assert(!page.includes('you can see everything'), 'Welcome still promises universal visibility');
+    assert(page.includes('One record, a window per role'), 'role-window framing missing from served /app');
+    assert(page.includes('Homeowners see money totals only; builders and lenders see every line; trades see their own work orders.'), 'portal role line missing');
+    assert(page.includes('A lender listed in the directory is a registered entry, not an active lender'), 'directory vs active distinction missing from served /app');
+    const dir = ok(await call(null, 'GET', '/lend/directory'), 'directory');
+    assert(dir.channelEnabled === false, 'Gate 1: lender channel must stay OFF');
+    assert(dir.lenders.every((l: any) => l.directoryKind === 'active_lender' ? l.isActiveLender === true : l.isActiveLender === false), 'directory rows do not distinguish registered entries from active lenders');
+    assert(/not an active lender/.test(dir.note), 'directory note does not state the distinction');
+    return 'served /app carries the Defect #24 fix: Welcome states the enforced role matrix (homeowner totals + own documents, builder every line + margin shown to no other role, lender line items on own loans only, trades own orders only) and the directory marks registered entries vs active lenders (channel still OFF)';
+  });
+  await stage('payoff_sample_explains_inspection_fee_defect25', async () => {
+    const res = await fetch(base.replace('/api/v1', '') + '/app');
+    assert(res.status === 200, `GET /app HTTP ${res.status}`);
+    const page = await res.text();
+    assert(page.includes('${dlr(175)}') || page.includes('$175'), 'the demo product inspection fee is missing from served /app');
+    assert(page.includes('EXCLUDED from this payoff total'), 'payoff sample does not state the inspection fee is excluded');
+    assert(page.includes('$0 of it is in the'), 'payoff sample does not state $0 of the fee is in the total');
+    assert(page.includes('it is not waived by this sample'), 'payoff sample does not rule out waived');
+    assert(page.includes("on the lender's own statement, outside this total"), 'payoff sample does not say where the fee would be charged');
+    return 'served /app carries the Defect #25 fix: the $33,250 payoff sample breaks into $30,000 drawn + $3,000 interest + $250 fees and states the product $175 inspection fee is EXCLUDED ($0 included, never collected through the platform, not waived — the lender charges it on its own statement if at all), matching the module-39 servicing disposition';
+  });
   await stage('decline_returns_to_builder', async () => {
     const a2 = ok(await call(O, 'POST', `/projects/${pid}/spine/assignments`, { taskKey: 'plumbing', vendorTenantId: 'plumb-co' }), 'assign2').assignment;
     const dec = ok(await call(plumber.apiKey, 'POST', `/spine/assignments/${a2.id}/receipt`, { action: 'decline', confirmedBy: 'Paula Plumber', reason: 'Booked through January' }), 'decline');

@@ -843,11 +843,19 @@ export function mount(app: App) {
     const lenders = rows.map((r) => {
       const reg = (JSON.parse(r.settings_json ?? '{}').lenderRegistration ?? {}) as any;
       const onboard = r.onboard_json ? JSON.parse(r.onboard_json) : null;
+      // Defect #24 (Tyler Kruse, Dec 11 2026): a registered directory entry
+      // is NOT an active lender. directoryKind says which one this row is:
+      // only an onboarding status of ACTIVE makes an active lender; every
+      // other row (no application yet, APPLIED, UNDER_REVIEW, APPROVED_TEST,
+      // SUSPENDED) is a registered directory entry only.
+      const isActiveLender = r.onboard_status === 'ACTIVE';
       return { name: r.name, status: r.onboard_status ?? 'REGISTERED',
+        directoryKind: isActiveLender ? 'active_lender' : 'registered_directory_entry', isActiveLender,
+        directoryLabel: isActiveLender ? 'Active lender' : 'Registered directory entry — not an active lender',
         states: onboard?.footprintStates ?? reg.states ?? [], registeredAt: r.created_at,
         productsPublished: one(c.db, 'SELECT COUNT(*) AS n FROM lend_products WHERE lender_tenant_id = ? AND published = 1', r.id)?.n ?? 0 };
     });
-    return { lenders, channelEnabled: channelEnabled(), note: 'Lenders registered on the platform. Each lender prices its own products — the platform never quotes a rate.' };
+    return { lenders, channelEnabled: channelEnabled(), note: 'Lenders registered on the platform. A registered directory entry is not an active lender — only a lender whose onboarding status is ACTIVE is an active lender. Each lender prices its own products — the platform never quotes a rate.' };
   });
 
   // ---------- 2b. the five decisions, readable ----------
