@@ -434,6 +434,39 @@
   </section>
 
 
+  <!-- PARTS — the JANTIS workshop drone-parts catalog, sold here too (Miguel, 2026-12-27) -->
+  <section class="tint" id="parts">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Parts, <span class="serif">printed to order.</span></h2>
+        <p>The parts that break first — guards, bumpers, covers and gear for the drones people fly every day. Designed in our workshop, printed to order in Tampa, and shipped to your door. Pick your drone, find your part.</p>
+      </div>
+      <div class="aq-controls">
+        <div>
+          <label for="aq-search">Search by part name</label>
+          <input id="aq-search" type="search" placeholder="Search part name" autocomplete="off" />
+        </div>
+        <div>
+          <label for="aq-brand">Brand</label>
+          <select id="aq-brand"><option value="">All brands</option></select>
+        </div>
+        <div>
+          <label for="aq-model">Model</label>
+          <select id="aq-model"><option value="">All models</option></select>
+        </div>
+        <button class="btn btn-pine" id="aq-browse" type="button">Browse all 25 parts</button>
+      </div>
+      <div class="aq-chips" id="aq-chips" aria-label="Part categories"></div>
+      <p class="aq-count" id="aq-count" aria-live="polite"></p>
+      <div class="aq-grid" id="aq-grid"></div>
+      <div class="aq-empty" id="aq-empty" hidden>
+        <h3>Can&rsquo;t find your part? Upload it.</h3>
+        <p>If it broke, we can make it. Send us photos of the part and its measurements through the workshop, and we will print a replacement — printed parts only, made to order.</p>
+        <p style="margin-top:16px"><a class="btn btn-pine" href="https://build.janti.ai/drones.html">Request a custom part</a></p>
+      </div>
+      <p class="aq-foot">Parts are printed and fulfilled by the JANTIS workshop in Tampa, Florida. Each part page opens at the workshop store, where ordering is completed.</p>
+    </div>
+  </section>
 
 <!-- HEADS -->
   <section id="heads">
@@ -833,6 +866,85 @@
 })();
 </script>
 
+<script>
+(function(){
+  "use strict";
+  var TAX = {"brands": {"DJI": ["Mini 4 Pro", "Mini 3 Pro", "Mini 3", "Mini 2 / 2 SE", "Mavic Mini", "Mini 1–5", "Mavic 3 / 3 Pro", "Mavic Pro (Legacy)", "Avata 2", "Avata", "Neo", "Neo 2", "Air", "Flip", "RC Controllers"], "FPV": ["5-inch FPV", "Cinewhoop"]}};
+  var PARTS = [{"name": "360° Propeller Guard Set", "fit": "DJI Mini 4 Pro / Mini 3 Pro", "models": ["Mini 4 Pro", "Mini 3 Pro"], "category": "Prop Guards & Bumpers", "materials": ["TPU"], "price": 21.99, "grams": 55, "handle": "360-propeller-guard-set-compatible-with-dji-mini-4-pro-mini-3-pro-3d-printed-tpu", "note": null, "weightWarn": true}, {"name": "360° Propeller Guard Set", "fit": "DJI Mini 2 / Mini 2 SE / Mavic Mini", "models": ["Mini 2 / 2 SE", "Mavic Mini"], "category": "Prop Guards & Bumpers", "materials": ["TPU"], "price": 16.99, "grams": 50, "handle": "360-propeller-guard-set-compatible-with-dji-mini-2-mini-2-se-mavic-mini-3d-printed-tpu", "note": null, "weightWarn": true}, {"name": "Bumper Guard Ring Set", "fit": "DJI Avata 2", "models": ["Avata 2"], "category": "Prop Guards & Bumpers", "materials": ["TPU"], "price": 22.99, "grams": 55, "handle": "bumper-guard-ring-set-compatible-with-dji-avata-2-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Propeller Guard Ring Set", "fit": "DJI Avata (Original)", "models": ["Avata"], "category": "Prop Guards & Bumpers", "materials": ["TPU"], "price": 16.99, "grams": 45, "handle": "propeller-guard-ring-set-compatible-with-dji-avata-original-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Bumper Guard", "fit": "DJI Neo / Neo 2", "models": ["Neo", "Neo 2"], "category": "Prop Guards & Bumpers", "materials": ["TPU"], "price": 13.99, "grams": 30, "handle": "bumper-guard-compatible-with-dji-neo-neo-2-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Propeller Holder / Strap", "fit": "DJI Mini 4 Pro / Mini 3 / Air / Mavic", "models": ["Mini 4 Pro", "Mini 3 Pro", "Mini 3", "Air", "Mavic 3 / 3 Pro"], "category": "Battery & Storage", "materials": ["TPU", "PETG"], "price": 9.99, "grams": 12, "handle": "propeller-holder-strap-compatible-with-dji-mini-4-pro-mini-3-air-mavic-3d-printed", "note": null, "weightWarn": false}, {"name": "Propeller Storage Case", "fit": "DJI Mini 2 / 3 / 4 Pro, Air & Mavic", "models": ["Mini 2 / 2 SE", "Mini 3", "Mini 3 Pro", "Mini 4 Pro", "Air", "Mavic 3 / 3 Pro"], "category": "Battery & Storage", "materials": ["PETG"], "price": 13.99, "grams": 60, "handle": "propeller-storage-case-compatible-with-dji-mini-2-3-4-pro-air-mavic-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "Gimbal Cover + Lens Cap", "fit": "DJI Mini 4 Pro / Mini 3 / Mini 3 Pro", "models": ["Mini 4 Pro", "Mini 3", "Mini 3 Pro"], "category": "Gimbal & Camera", "materials": ["PETG", "TPU"], "price": 12.99, "grams": 15, "handle": "gimbal-cover-lens-cap-compatible-with-dji-mini-4-pro-mini-3-mini-3-pro-3d-printed-petg", "note": "Transport cover — remove before flight.", "weightWarn": false}, {"name": "Gimbal Bumper Bar", "fit": "DJI Neo", "models": ["Neo"], "category": "Gimbal & Camera", "materials": ["TPU"], "price": 12.99, "grams": 5, "handle": "gimbal-bumper-bar-compatible-with-dji-neo-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Landing Gear Leg Extensions", "fit": "DJI Mini 4 Pro", "models": ["Mini 4 Pro"], "category": "Landing Gear", "materials": ["PETG"], "price": 17.99, "grams": 25, "handle": "landing-gear-leg-extensions-compatible-with-dji-mini-4-pro-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "Landing Gear Skids / Extensions", "fit": "DJI Mavic 3 / 3 Pro", "models": ["Mavic 3 / 3 Pro"], "category": "Landing Gear", "materials": ["PETG"], "price": 19.99, "grams": 40, "handle": "landing-gear-skids-extensions-compatible-with-dji-mavic-3-3-pro-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "Landing Gear Set", "fit": "DJI Avata 2 / Flip", "models": ["Avata 2", "Flip"], "category": "Landing Gear", "materials": ["PETG", "TPU"], "price": 15.99, "grams": 30, "handle": "landing-gear-set-compatible-with-dji-avata-2-flip-3d-printed", "note": null, "weightWarn": false}, {"name": "Landing Gear Foot Pads (Set)", "fit": "DJI Mavic Pro (Legacy)", "models": ["Mavic Pro (Legacy)"], "category": "Landing Gear", "materials": ["TPU"], "price": 9.99, "grams": 10, "handle": "landing-gear-foot-pads-set-compatible-with-dji-mavic-pro-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Battery Holder / Protector Clip", "fit": "DJI Mini 3 / 3 Pro / 4 Pro", "models": ["Mini 3", "Mini 3 Pro", "Mini 4 Pro"], "category": "Battery & Storage", "materials": ["PETG"], "price": 9.99, "grams": 20, "handle": "battery-holder-protector-clip-compatible-with-dji-mini-3-3-pro-4-pro-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "Battery Protective Case", "fit": "DJI Neo", "models": ["Neo"], "category": "Battery & Storage", "materials": ["PETG"], "price": 11.99, "grams": 35, "handle": "battery-protective-case-compatible-with-dji-neo-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "Hard Case with Fitted Insert", "fit": "DJI Mini 4 Pro", "models": ["Mini 4 Pro"], "category": "Cases & Inserts", "materials": ["PETG"], "price": 39.99, "grams": 450, "handle": "hard-case-with-fitted-insert-compatible-with-dji-mini-4-pro-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "Hard-Shell Travel Case", "fit": "DJI Neo 2", "models": ["Neo 2"], "category": "Cases & Inserts", "materials": ["PETG"], "price": 27.99, "grams": 250, "handle": "hard-shell-travel-case-compatible-with-dji-neo-2-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "Motor Protection Caps (Set of 4)", "fit": "DJI Avata / Avata 2 / Avata 360", "models": ["Avata", "Avata 2"], "category": "Covers & Plates", "materials": ["TPU"], "price": 11.99, "grams": 12, "handle": "motor-protection-caps-set-of-4-compatible-with-dji-avata-avata-2-avata-360-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Motor Dust Covers + Upper Dust Cover Set", "fit": "DJI Mini 2 / 2 SE", "models": ["Mini 2 / 2 SE"], "category": "Covers & Plates", "materials": ["PETG"], "price": 9.99, "grams": 8, "handle": "motor-dust-covers-upper-dust-cover-set-compatible-with-dji-mini-2-2-se-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "Bottom Protective Cover + Prop Stabilizer Plate", "fit": "DJI Mini 4 Pro", "models": ["Mini 4 Pro"], "category": "Covers & Plates", "materials": ["PETG"], "price": 9.99, "grams": 16, "handle": "bottom-protective-cover-prop-stabilizer-plate-compatible-with-dji-mini-4-pro-3d-printed-petg", "note": null, "weightWarn": false}, {"name": "TPU Canopy + Prop Duct / Guard Set", "fit": "5-inch & Cinewhoop FPV Quads", "models": ["5-inch FPV", "Cinewhoop"], "category": "FPV Parts", "materials": ["TPU"], "price": 16.99, "grams": 35, "handle": "tpu-canopy-prop-duct-guard-set-for-5-inch-cinewhoop-fpv-quads-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Action Camera Mount (GoPro-style)", "fit": "FPV Quads & DJI Drones", "models": ["5-inch FPV", "Cinewhoop", "Avata 2", "Avata"], "category": "Mounts & Trackers", "materials": ["TPU"], "price": 14.99, "grams": 30, "handle": "action-camera-mount-gopro-style-for-fpv-quads-dji-drones-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Tracker Mount (AirTag)", "fit": "DJI Mini 4 Pro", "models": ["Mini 4 Pro"], "category": "Mounts & Trackers", "materials": ["PETG"], "price": 14.99, "grams": 19, "handle": "tracker-mount-compatible-with-apple-airtag-for-dji-mini-4-pro-3d-printed-petg", "note": null, "weightWarn": true}, {"name": "Joystick Protectors + Stick Caps", "fit": "DJI RC / RC 2 / RC-N1 / N2 / N3 Controllers", "models": ["RC Controllers"], "category": "Controller Accessories", "materials": ["TPU"], "price": 11.99, "grams": 10, "handle": "joystick-protectors-stick-caps-compatible-with-dji-rc-rc-2-rc-n1-n2-n3-controllers-3d-printed-tpu", "note": null, "weightWarn": false}, {"name": "Landing Pad (Printed Platform)", "fit": "DJI Mini 1–5 & Most Small Drones", "models": ["Mini 1–5", "Mini 4 Pro", "Mini 3 Pro", "Mini 3", "Mini 2 / 2 SE", "Neo", "Neo 2"], "category": "Landing Gear", "materials": ["PETG"], "price": 24.99, "grams": 400, "handle": "landing-pad-printed-platform-compatible-with-dji-mini-1-5-most-small-drones-3d-printed-petg", "note": null, "weightWarn": false}];
+  var grid = document.getElementById("aq-grid");
+  if(!grid) return;
+  var searchEl = document.getElementById("aq-search");
+  var brandEl = document.getElementById("aq-brand");
+  var modelEl = document.getElementById("aq-model");
+  var countEl = document.getElementById("aq-count");
+  var emptyEl = document.getElementById("aq-empty");
+  var chipsEl = document.getElementById("aq-chips");
+  var category = "";
+  function brandOf(p){
+    for(var b in TAX.brands){ for(var i=0;i<p.models.length;i++){ if(TAX.brands[b].indexOf(p.models[i])>-1) return b; } }
+    return "";
+  }
+  Object.keys(TAX.brands).forEach(function(b){
+    var o=document.createElement("option"); o.value=b; o.textContent=b; brandEl.appendChild(o);
+  });
+  function fillModels(){
+    var b = brandEl.value;
+    modelEl.innerHTML = '<option value="">All models</option>';
+    var list = b ? TAX.brands[b] : Object.keys(TAX.brands).reduce(function(a,k){return a.concat(TAX.brands[k]);},[]);
+    list.forEach(function(m){ var o=document.createElement("option"); o.value=m; o.textContent=m; modelEl.appendChild(o); });
+  }
+  var cats = [];
+  PARTS.forEach(function(p){ if(cats.indexOf(p.category)<0) cats.push(p.category); });
+  function chip(label, val){
+    var btn=document.createElement("button");
+    btn.type="button"; btn.className="aq-chip"; btn.textContent=label;
+    btn.setAttribute("aria-pressed", category===val ? "true":"false");
+    btn.addEventListener("click", function(){ category = (category===val) ? "" : val; render(); });
+    return btn;
+  }
+  function renderChips(){
+    chipsEl.innerHTML="";
+    chipsEl.appendChild(chip("All", ""));
+    cats.forEach(function(c){ chipsEl.appendChild(chip(c, c)); });
+  }
+  function money(n){ return "$" + n.toFixed(2); }
+  function render(){
+    renderChips();
+    var q = (searchEl.value||"").toLowerCase().trim();
+    var b = brandEl.value, m = modelEl.value;
+    var out = PARTS.filter(function(p){
+      if(category && p.category!==category) return false;
+      if(b && brandOf(p)!==b) return false;
+      if(m && p.models.indexOf(m)<0) return false;
+      if(q && (p.name+" "+p.fit+" "+p.category).toLowerCase().indexOf(q)<0) return false;
+      return true;
+    });
+    countEl.textContent = (out.length===PARTS.length)
+      ? "Showing all 25 parts — printed to order in Tampa."
+      : "Showing " + out.length + " of 25 parts.";
+    grid.innerHTML = out.map(function(p){
+      var meta = p.materials.join(" / ") + " · " + p.grams + " g printed";
+      var note = p.note ? '<p class="aq-note">' + p.note + "</p>"
+        : (p.weightWarn ? '<p class="aq-note">Adds weight — check your all-up weight before flight.</p>' : "");
+      return '<a class="aq-card" href="https://janti.ai/products/' + p.handle + '">'
+        + '<span class="aq-fit">For ' + p.fit + "</span>"
+        + "<h3>" + p.name + "</h3>"
+        + '<p class="aq-meta">' + meta + "</p>" + note
+        + '<span class="aq-buy"><span class="aq-price">' + money(p.price) + '</span><span class="aq-view">View part &rarr;</span></span></a>';
+    }).join("");
+    emptyEl.hidden = out.length>0;
+  }
+  searchEl.addEventListener("input", render);
+  brandEl.addEventListener("change", function(){ fillModels(); render(); });
+  modelEl.addEventListener("change", render);
+  document.getElementById("aq-browse").addEventListener("click", function(){
+    searchEl.value=""; brandEl.value=""; category=""; fillModels(); modelEl.value=""; render();
+    grid.scrollIntoView({behavior:"smooth", block:"start"});
+  });
+  fillModels();
+  render();
+})();
+</script>
 
 </body>
 </html>
