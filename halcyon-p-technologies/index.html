@@ -203,6 +203,11 @@
   .hub-rule{border:1px solid var(--line);border-radius:12px;padding:18px 20px;background:var(--panel)}
   .hub-rule b{font-family:"Barlow Condensed",sans-serif;font-size:1.25rem;text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px}
   .hub-rule span{color:var(--muted);font-size:.94rem}
+  .hub-domains-head{font-family:"Barlow Condensed",sans-serif;font-size:1.5rem;text-transform:uppercase;letter-spacing:.05em;margin-top:34px}
+  .hub-domains{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+  .hub-domain{border:1px solid var(--line);border-radius:12px;padding:18px 20px;background:var(--panel)}
+  .hub-domain b{font-family:"Barlow Condensed",sans-serif;font-size:1.25rem;text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px}
+  .hub-domain span{color:var(--muted);font-size:.94rem}
 
   /* smart hub console */
   .console{margin-top:44px;border:1px solid var(--line-strong);border-radius:16px;overflow:hidden;background:#0a0f13}
@@ -312,6 +317,7 @@
     .hub-panel{padding:22px 20px 24px}
     .hub-panel ul{grid-template-columns:1fr}
     .hub-rules{grid-template-columns:1fr}
+    .hub-domains{grid-template-columns:1fr}
     .sig-panel{padding-left:6px}
     .sig-btn .s{display:none}
     .hub-media img{height:210px}
@@ -462,6 +468,15 @@
         <p class="sec-label">The Smart Hub</p>
         <h2>The Intelligence Behind the Aircraft</h2>
         <p>The hub is not a dashboard. It is a three-layer brain — in every drum, in every aircraft, and at the customer's own site — that plans, defends and learns as one system. It is never in the flight path: if the hub, the cloud or the internet goes down, the aircraft keep flying.</p>
+      </div>
+
+      <div class="reveal">
+        <p class="hub-domains-head">One Hub. One Brain. Three Domains.</p>
+        <div class="hub-domains">
+          <div class="hub-domain"><b>Air</b><span>The aircraft family — every line planned, defended and debriefed by the hub, on every mission.</span></div>
+          <div class="hub-domain"><b>Surface</b><span>The hub is extending to the surface — autonomous vessels carrying the same brain, the same signed commands and the same quiet discipline onto the water.</span></div>
+          <div class="hub-domain"><b>Subsurface</b><span>And beneath the surface — the same hub, extending to autonomous undersea vehicles, in the quietest domain of all.</span></div>
+        </div>
       </div>
 
       <div class="hub-media reveal">
