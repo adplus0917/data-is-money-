@@ -274,6 +274,20 @@
   .briefing .direct-contact{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
   .briefing .direct-contact>p{color:var(--muted);font-size:.96rem;margin-bottom:12px}
   .briefing .direct-phone a{color:var(--teal);font-weight:600;text-decoration:none;white-space:nowrap}
+  .loop-panels{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:22px}
+  @media (max-width:900px){.loop-panels{grid-template-columns:1fr}}
+  .agent-widget{position:fixed;right:18px;bottom:18px;z-index:1200;font-family:inherit}
+  .agent-launch{background:var(--teal);color:#06110f;border:0;border-radius:999px;padding:13px 20px;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+  .agent-panel{width:min(92vw,370px);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.55)}
+  .agent-head{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);color:var(--text)}
+  .agent-head button{background:none;border:0;color:var(--muted);font-size:1.3rem;cursor:pointer;line-height:1}
+  .agent-log{max-height:300px;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  .agent-msg{margin:0;padding:9px 11px;border-radius:10px;font-size:.93rem;line-height:1.45}
+  .agent-bot{background:var(--bg-2);color:var(--text);align-self:flex-start}
+  .agent-user{background:var(--teal);color:#06110f;align-self:flex-end}
+  .agent-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+  .agent-form input{flex:1;background:var(--bg-2);border:1px solid var(--line);border-radius:9px;color:var(--text);padding:10px 12px;font:inherit;min-width:0}
+  .agent-form input:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:var(--teal)}
 
   footer.site{border-top:1px solid var(--line);padding:38px 0 46px;background:#05070a}
   .foot{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:flex-start}
@@ -648,6 +662,81 @@
           </div>
         </div>
       </div>
+      <div class="loop-panels">
+        <div class="briefing reveal">
+          <h3>Leave a Message</h3>
+          <p>Every message goes straight to our inbox — nothing is lost, and we answer personally.</p>
+          <form id="msgForm" novalidate>
+            <div class="field">
+              <label for="mName">Your name</label>
+              <input id="mName" name="name" type="text" autocomplete="name" required />
+            </div>
+            <div class="field">
+              <label for="mOrg">Organization</label>
+              <input id="mOrg" name="org" type="text" autocomplete="organization" />
+            </div>
+            <div class="field">
+              <label for="mEmail">Your email</label>
+              <input id="mEmail" name="email" type="email" autocomplete="email" required />
+            </div>
+            <div class="field">
+              <label for="mMsg">Message</label>
+              <textarea id="mMsg" name="msg" placeholder="How can we help?"></textarea>
+            </div>
+            <div class="briefing-actions">
+              <button type="submit" class="btn btn-solid" id="msgSend">Send Message</button>
+            </div>
+            <p class="done" id="msgDone" role="status"></p>
+          </form>
+        </div>
+        <div class="briefing reveal">
+          <h3>Register Your Interest</h3>
+          <p>Register and we know you are coming. Your registration goes straight to our inbox with a reference we keep on file — and we will reach out.</p>
+          <form id="regForm" novalidate>
+            <div class="field">
+              <label for="rName">Your name</label>
+              <input id="rName" name="name" type="text" autocomplete="name" required />
+            </div>
+            <div class="field">
+              <label for="rOrg">Organization</label>
+              <input id="rOrg" name="org" type="text" autocomplete="organization" required />
+            </div>
+            <div class="field">
+              <label for="rEmail">Your email</label>
+              <input id="rEmail" name="email" type="email" autocomplete="email" required />
+            </div>
+            <div class="field">
+              <label for="rInterest">I am interested in</label>
+              <select id="rInterest" name="interest" required>
+                <option value="">Select one…</option>
+                <option>A private briefing</option>
+                <option>Defense / military programs</option>
+                <option>Police, fire &amp; public safety</option>
+                <option>Critical infrastructure</option>
+                <option>Partnership</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div class="briefing-actions">
+              <button type="submit" class="btn btn-solid" id="regSend">Register</button>
+            </div>
+            <p class="done" id="regDone" role="status"></p>
+          </form>
+        </div>
+      </div>
+      <div class="agent-widget" id="agentWidget">
+        <div class="agent-panel" id="agentPanel" hidden>
+          <div class="agent-head"><strong>Halcyon-P Assistant</strong><button type="button" id="agentClose" aria-label="Close">&times;</button></div>
+          <div class="agent-log" id="agentLog">
+            <p class="agent-msg agent-bot">Ask me anything about Halcyon-P — the aircraft family, the Smart Hub, and how briefings and registration work.</p>
+          </div>
+          <form class="agent-form" id="agentForm">
+            <input id="agentInput" type="text" placeholder="Type your question…" autocomplete="off" />
+            <button type="submit" class="btn btn-solid">Send</button>
+          </form>
+        </div>
+        <button class="agent-launch" id="agentLaunch" type="button">Ask Halcyon-P</button>
+      </div>
     </div>
   </section>
 
@@ -909,6 +998,13 @@
     if (!form.checkValidity()) { form.reportValidity(); return; }
     var text = buildRequest();
     var subject = 'Halcyon-P Technologies — Private Briefing Request';
+    deliverToInbox('Halcyon-P Website — Briefing Request', {
+      Organization: document.getElementById('fOrg').value.trim(),
+      Name: document.getElementById('fName').value.trim(),
+      'Organization type': document.getElementById('fType').value,
+      'Briefing should cover': document.getElementById('fMsg').value.trim(),
+      'Request text': text
+    });
     window.location.href = 'mailto:' + BRIEFING_EMAIL + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text);
     done.textContent = 'Your email app should now open with the request addressed to Halcyon-P at ' + BRIEFING_EMAIL + '. If it does not open, write to us directly at ' + BRIEFING_EMAIL + ' — or use the download or copy options above.';
     done.classList.add('show');
@@ -941,6 +1037,123 @@
       try { document.execCommand('copy'); ok(); } catch(e) { done.textContent = 'Copy was blocked — use the download button instead.'; done.classList.add('show'); }
       ta.remove();
     }
+  });
+
+  /* ---------- website loop: every submission lands in the Halcyon-P inbox ---------- */
+  var INBOX_ENDPOINT = 'https://formsubmit.co/ajax/migueladplus@gmail.com';
+  function deliverToInbox(subject, fields){
+    var payload = { _subject: subject, _template: 'table', _captcha: 'false' };
+    Object.keys(fields).forEach(function(k){ payload[k] = fields[k]; });
+    return fetch(INBOX_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true
+    }).then(function(r){ return r.json().catch(function(){ return {}; }); })
+      .then(function(j){ return !!(j && (j.success === true || j.success === 'true')); })
+      .catch(function(){ return false; });
+  }
+
+  var msgForm = document.getElementById('msgForm');
+  var msgDone = document.getElementById('msgDone');
+  msgForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    if (!msgForm.checkValidity()) { msgForm.reportValidity(); return; }
+    var btn = document.getElementById('msgSend');
+    btn.disabled = true;
+    deliverToInbox('Halcyon-P Website — New Message', {
+      Name: document.getElementById('mName').value.trim(),
+      Organization: document.getElementById('mOrg').value.trim(),
+      Email: document.getElementById('mEmail').value.trim(),
+      Message: document.getElementById('mMsg').value.trim()
+    }).then(function(ok){
+      btn.disabled = false;
+      msgDone.textContent = ok
+        ? 'Message sent — it is in our inbox now, and we answer personally. Thank you.'
+        : 'That did not go through just now. Please email us at migueladplus@gmail.com, or use the WhatsApp, call and text options in the briefing panel above.';
+      msgDone.classList.add('show');
+      if (ok) { msgForm.reset(); }
+    });
+  });
+
+  var regForm = document.getElementById('regForm');
+  var regDone = document.getElementById('regDone');
+  regForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    if (!regForm.checkValidity()) { regForm.reportValidity(); return; }
+    var btn = document.getElementById('regSend');
+    btn.disabled = true;
+    var ref = 'HP-' + Date.now().toString(36).toUpperCase();
+    deliverToInbox('Halcyon-P Website — New Registration ' + ref, {
+      Reference: ref,
+      Name: document.getElementById('rName').value.trim(),
+      Organization: document.getElementById('rOrg').value.trim(),
+      Email: document.getElementById('rEmail').value.trim(),
+      Interest: document.getElementById('rInterest').value
+    }).then(function(ok){
+      btn.disabled = false;
+      regDone.textContent = ok
+        ? 'Registered — your reference is ' + ref + '. We have it in our inbox and will be in touch.'
+        : 'That did not go through just now. Please email us at migueladplus@gmail.com, or use the WhatsApp, call and text options in the briefing panel above.';
+      regDone.classList.add('show');
+      if (ok) { regForm.reset(); }
+    });
+  });
+
+  /* ---------- site agent ----------
+     The widget talks to a small proxy service. The proxy holds the model API
+     key server-side (ANTHROPIC_API_KEY or DEEPSEEK_API_KEY as an environment
+     variable — never in this page) and carries a system prompt restricted to
+     this site's public content: capability-level material only, no
+     specifications, no numbers, no performance figures, and nothing from the
+     internal Smart Hub technical package. Until the proxy is live, the widget
+     says so plainly and points to the briefing form and WhatsApp. */
+  var AGENT_ENDPOINT = 'https://halcyon-site-agent.onrender.com/chat';
+  var agentLaunch = document.getElementById('agentLaunch');
+  var agentPanel = document.getElementById('agentPanel');
+  var agentLog = document.getElementById('agentLog');
+  var agentForm = document.getElementById('agentForm');
+  var agentInput = document.getElementById('agentInput');
+  var agentHistory = [];
+  function agentSay(text, who){
+    var p = document.createElement('p');
+    p.className = 'agent-msg ' + (who === 'user' ? 'agent-user' : 'agent-bot');
+    p.textContent = text;
+    agentLog.appendChild(p);
+    agentLog.scrollTop = agentLog.scrollHeight;
+  }
+  agentLaunch.addEventListener('click', function(){
+    var open = agentPanel.hidden;
+    agentPanel.hidden = !open;
+    agentLaunch.textContent = open ? 'Close' : 'Ask Halcyon-P';
+    if (open) { agentInput.focus(); }
+  });
+  document.getElementById('agentClose').addEventListener('click', function(){
+    agentPanel.hidden = true;
+    agentLaunch.textContent = 'Ask Halcyon-P';
+  });
+  agentForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    var q = agentInput.value.trim();
+    if (!q) { return; }
+    agentInput.value = '';
+    agentSay(q, 'user');
+    agentHistory.push({ role: 'user', content: q });
+    fetch(AGENT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ messages: agentHistory })
+    }).then(function(r){
+      if (!r.ok) { throw new Error('agent unavailable'); }
+      return r.json();
+    }).then(function(j){
+      var reply = (j && (j.reply || j.text)) || '';
+      if (!reply) { throw new Error('empty reply'); }
+      agentHistory.push({ role: 'assistant', content: reply });
+      agentSay(reply, 'bot');
+    }).catch(function(){
+      agentSay('The live assistant is not activated yet. For answers right now, leave a message or request a briefing above — or message us on WhatsApp. Every message reaches us directly.', 'bot');
+    });
   });
 
   /* ---------- SMART HUB CONSOLE: simulation + learning engine ---------- */
