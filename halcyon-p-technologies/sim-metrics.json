@@ -1,0 +1,79 @@
+{
+  "total_flights": 1688,
+  "flights_today": 6,
+  "lines": {
+    "primary": {
+      "total": 1688,
+      "today": 6,
+      "avg_per_day_7d": 48.9,
+      "trend": {
+        "avg_att_err_rms_deg": 1.297,
+        "avg_energy_used_mah": 726.453,
+        "avg_antijam_pdr": null,
+        "readouts_with_metrics": 1688
+      }
+    },
+    "evo": {
+      "total": 0,
+      "today": 0,
+      "avg_per_day_7d": null,
+      "trend": {
+        "avg_att_err_rms_deg": null,
+        "avg_energy_used_mah": null,
+        "avg_antijam_pdr": null,
+        "readouts_with_metrics": 0
+      }
+    },
+    "agent2": {
+      "total": 0,
+      "today": 0,
+      "avg_per_day_7d": null,
+      "trend": {
+        "avg_att_err_rms_deg": null,
+        "avg_energy_used_mah": null,
+        "avg_antijam_pdr": null,
+        "readouts_with_metrics": 0
+      }
+    },
+    "agent3": {
+      "total": 0,
+      "today": 0,
+      "avg_per_day_7d": null,
+      "trend": {
+        "avg_att_err_rms_deg": null,
+        "avg_energy_used_mah": null,
+        "avg_antijam_pdr": null,
+        "readouts_with_metrics": 0
+      }
+    }
+  },
+  "generated_utc": "2026-12-31T03:24:50.623025+00:00",
+  "label": "simulation_only",
+  "merge_rule": "lines counted separately, never merged silently",
+  "imported_lines": {
+    "claude": {
+      "total": 714,
+      "today": null,
+      "imported": true,
+      "display_label": "Flight-software line",
+      "breakdown": {
+        "flight_software": 522,
+        "design_estimates": 192
+      },
+      "results": {
+        "safe_return_pct": {
+          "no_brain": 70.8,
+          "brain_fixed": 100,
+          "brain_learning": 99.1
+        },
+        "hijacks": {
+          "no_brain": 22,
+          "brain_fixed": 0,
+          "brain_learning": 0
+        },
+        "fault_scenarios_safe": "65/72"
+      },
+      "source": "Counted from readout files in that line's own environment; counter PDF (Halcyon simulation counter) counted 2026-12-31T03:19:57 UTC. Not counted from this disk."
+    }
+  }
+}
