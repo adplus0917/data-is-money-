@@ -1,16 +1,17 @@
 {
-  "total_flights": 1688,
-  "flights_today": 6,
+  "total_flights": 1692,
+  "flights_today": 10,
+  "improvement_items": 8,
   "lines": {
     "primary": {
-      "total": 1688,
-      "today": 6,
+      "total": 1692,
+      "today": 10,
       "avg_per_day_7d": 48.9,
       "trend": {
         "avg_att_err_rms_deg": 1.297,
-        "avg_energy_used_mah": 726.453,
+        "avg_energy_used_mah": 726.552,
         "avg_antijam_pdr": null,
-        "readouts_with_metrics": 1688
+        "readouts_with_metrics": 1692
       }
     },
     "evo": {
@@ -47,7 +48,7 @@
       }
     }
   },
-  "generated_utc": "2026-12-31T03:24:50.623025+00:00",
+  "generated_utc": "2026-12-31T04:59:18.932483+00:00",
   "label": "simulation_only",
   "merge_rule": "lines counted separately, never merged silently",
   "imported_lines": {

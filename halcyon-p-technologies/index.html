@@ -562,14 +562,14 @@
       <!-- SMART HUB CONSOLE — LIVE IN THIS SITE -->
       <div class="console reveal" id="console">
         <div class="console-top">
-          <div><h3>Smart Hub Console</h3><p>Built into this website. Run a simulation — the hub learns from it, writes the lesson, and queues a proposal for an engineer to approve. Nothing is self-applied in flight.</p></div>
+          <div><h3>Smart Hub Console</h3><p>Built into this website. The totals below are the live program log — every simulated flight counted from its readout file on disk, refreshed while you watch. Run a simulation — the hub learns from it, writes the lesson, and queues a proposal for an engineer to approve. Nothing is self-applied in flight.</p></div>
           <span class="live-dot">Hub Live · Learning On</span>
         </div>
-        <div class="kpi-row" aria-label="Hub learning totals">
-          <div class="kpi"><b id="kpiRuns">0</b><span>Simulations run</span></div>
-          <div class="kpi"><b id="kpiLessons">0</b><span>Lessons learned</span></div>
-          <div class="kpi"><b id="kpiProposals">0</b><span>Proposals queued</span></div>
-          <div class="kpi"><b id="kpiPass">—</b><span>Mission success</span></div>
+        <div class="kpi-row" aria-label="Hub program totals — simulation">
+          <div class="kpi"><b id="kpiRuns">1,692</b><span>Simulated flights logged (SITL)</span></div>
+          <div class="kpi"><b id="kpiToday">10</b><span>Flights today (SITL)</span></div>
+          <div class="kpi"><b id="kpiLessons">8</b><span>Lessons in the improvement log</span></div>
+          <div class="kpi"><b id="kpiAtt">1.30°</b><span>Avg attitude error (RMS) — sim</span></div>
         </div>
         <div class="console-grid">
           <form class="console-controls" id="simForm">
@@ -590,13 +590,13 @@
           <div class="console-main">
             <div class="sim-stage">
               <canvas id="simCanvas" width="900" height="340" aria-label="Simulation flight path visualization"></canvas>
-              <div class="sim-caption"><span id="simStatus">Ready — choose a line and mission, then run.</span><span id="simClock">T+ 00:00</span></div>
+              <div class="sim-caption"><span id="simStatus">Live — ambient patrol airborne. Totals above are the program log, counted from readout files on disk (simulation).</span><span id="simClock">T+ 00:00</span></div>
             </div>
             <div class="result-grid">
-              <div class="result-card"><h4>Mission Result</h4><div class="outcome good" id="resOutcome">Awaiting first run</div><p id="resSummary" style="color:var(--muted);font-size:.94rem;margin-top:6px">Results appear here: outcome, time on task, energy reserve, and how the aircraft got home.</p><div class="meter"><div class="meter-head"><span>Energy reserve on return</span><b id="mEnergyV">—</b></div><div class="meter-track"><div class="meter-fill" id="mEnergy" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Time on task</span><b id="mTaskV">—</b></div><div class="meter-track"><div class="meter-fill" id="mTask" style="width:0%"></div></div></div></div>
+              <div class="result-card"><h4>Mission Result</h4><div class="outcome good" id="resOutcome">On Task — Ambient Patrol (Simulation)</div><p id="resSummary" style="color:var(--muted);font-size:.94rem;margin-top:6px">The aircraft is flying the ambient patrol on the chart above. Run a simulation and its full result — outcome, time on task, energy reserve, and how the aircraft got home — lands here.</p><div class="meter"><div class="meter-head"><span>Energy reserve on return</span><b id="mEnergyV">—</b></div><div class="meter-track"><div class="meter-fill" id="mEnergy" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Time on task</span><b id="mTaskV">—</b></div><div class="meter-track"><div class="meter-fill" id="mTask" style="width:0%"></div></div></div></div>
               <div class="result-card"><h4>Counter-Drone Chain</h4><div class="meter"><div class="meter-head"><span>Detection risk</span><b id="mDetectV">—</b></div><div class="meter-track"><div class="meter-fill" id="mDetect" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Tracking resistance</span><b id="mTrackV">—</b></div><div class="meter-track"><div class="meter-fill" id="mTrack" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Classification confusion</span><b id="mClassV">—</b></div><div class="meter-track"><div class="meter-fill" id="mClass" style="width:0%"></div></div></div><div class="meter"><div class="meter-head"><span>Link resilience</span><b id="mLinkV">—</b></div><div class="meter-track"><div class="meter-fill" id="mLink" style="width:0%"></div></div></div></div>
             </div>
-            <div class="lesson-box" id="lessonBox"><b>What the hub learned</b><p id="lessonText">No simulations yet this session. The first run will write its lesson here — and every run after it will build on the ones before.</p></div>
+            <div class="lesson-box" id="lessonBox"><b>What the hub learned</b><p id="lessonText">The program log already holds 8 written improvement lessons — each one names the flight readout that produced it. Run a simulation and its lesson lands here, building on the ones before.</p></div>
           </div>
         </div>
       </div>
@@ -1298,7 +1298,13 @@
     });
   });
 
-  /* ---------- SMART HUB CONSOLE: simulation + learning engine ---------- */
+  /* ---------- SMART HUB CONSOLE: simulation + learning engine ----------
+     The stat row is wired to the real program log: sim-metrics.json (same
+     origin) is a snapshot counted from readout files on disk by
+     halcyon.sim_metrics. It is fetched on load and re-fetched every 60 s,
+     so an open page picks up new simulation batches without a reload.
+     Runs clicked in this session ADD on top of the program totals, never
+     replace them. All figures are simulation (SITL). */
   var MODULES=[
     ['01 · Drum Health Monitor','Watches fan, vibration & temperature in every drum; flags degradation before failure.'],
     ['02 · Vane & Thrust Control','Executes roll/pitch vane changes locally inside each drum.'],
@@ -1323,18 +1329,180 @@
   function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return Math.abs(h)}
   function rng(seed){var x=seed%2147483647;if(x<=0)x+=2147483646;return function(){x=x*16807%2147483647;return (x-1)/2147483646}}
   var windNames=['Calm','Moderate','Strong','Severe'];
-  document.getElementById('simThreat').addEventListener('input',function(e){document.getElementById('threatVal').textContent=e.target.value+' / 5'});
-  document.getElementById('simWind').addEventListener('input',function(e){document.getElementById('windVal').textContent=windNames[+e.target.value]});
-  function setMeter(id,vid,val,invert){var f=document.getElementById(id);f.style.width=Math.round(val)+'%';f.className='meter-fill'+(invert?(val>68?' bad':val>45?' warn':''):(val<35?' bad':val<55?' warn':''));document.getElementById(vid).textContent=Math.round(val)+'%'}
-  function drawPath(r,success,threat){
-    var c=document.getElementById('simCanvas'),ctx=c.getContext('2d');var W=c.width,H=c.height;ctx.clearRect(0,0,W,H);
-    ctx.fillStyle='#05090c';ctx.fillRect(0,0,W,H);ctx.strokeStyle='rgba(232,236,239,.07)';for(var gx=0;gx<W;gx+=45){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke()}for(var gy=0;gy<H;gy+=45){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke()}
-    // threat zones
-    for(var z=0;z<threat;z++){var zx=180+z*130+r()*90,zy=70+r()*170;var gr=ctx.createRadialGradient(zx,zy,4,zx,zy,58);gr.addColorStop(0,'rgba(224,108,90,.32)');gr.addColorStop(1,'rgba(224,108,90,0)');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(zx,zy,58,0,7);ctx.fill();ctx.fillStyle='rgba(224,108,90,.9)';ctx.font='11px Barlow';ctx.fillText('C-UAS',zx-14,zy+3)}
-    ctx.strokeStyle='#79c7bb';ctx.lineWidth=2.5;ctx.beginPath();var pts=[];for(var i=0;i<=40;i++){var t=i/40;var x=40+t*(W-140);var y=H*0.72 - Math.sin(t*Math.PI)*(70+r()*30) - t*55 + Math.sin(t*9+r()*6)*12*(1-t);pts.push([x,y]);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke();
-    ctx.fillStyle='#79c7bb';pts.forEach(function(p,i){if(i%8===0){ctx.beginPath();ctx.arc(p[0],p[1],3,0,7);ctx.fill()}});
-    var end=pts[pts.length-1];ctx.fillStyle=success?'#79c7bb':'#e8b44a';ctx.beginPath();ctx.arc(end[0],end[1],7,0,7);ctx.fill();ctx.fillStyle='#e9edf0';ctx.font='600 13px Barlow';ctx.fillText(success?'◆ HOME / ON TASK':'◆ RETURNED EARLY',end[0]-118,end[1]-14);ctx.fillText('LAUNCH',34,H*0.72+24);
+
+  /* ----- program-log state: the real totals the session adds onto ----- */
+  function parseKpi(id){var el=document.getElementById(id);if(!el)return 0;var n=parseInt(el.textContent.replace(/[^0-9]/g,''),10);return isNaN(n)?0:n}
+  var base={total:parseKpi('kpiRuns'),today:parseKpi('kpiToday'),lessons:parseKpi('kpiLessons'),att:null,energy:null};
+  function fmtN(n){return n.toLocaleString('en-US')}
+  function renderKpis(){
+    document.getElementById('kpiRuns').textContent=fmtN(base.total+state.runs);
+    document.getElementById('kpiToday').textContent=fmtN(base.today+state.runs);
+    document.getElementById('kpiLessons').textContent=fmtN(base.lessons+state.lessons);
+    if(base.att!=null)document.getElementById('kpiAtt').textContent=base.att.toFixed(2)+'°';
   }
+  function programStatus(){
+    var parts=['Live program picture — '+fmtN(base.total+state.runs)+' simulated flights logged'];
+    if(base.energy!=null)parts.push('avg energy '+Math.round(base.energy)+' mAh per flight');
+    if(base.att!=null)parts.push('avg attitude error '+base.att.toFixed(2)+'° RMS');
+    parts.push('counted from readout files on disk · simulation only');
+    return parts.join(' · ');
+  }
+  function loadMetrics(){
+    fetch('sim-metrics.json',{cache:'no-store'})
+      .then(function(r){if(!r.ok)throw new Error('snapshot');return r.json()})
+      .then(function(m){
+        var p=m.lines&&m.lines.primary; if(!p)return;
+        base.total=p.total; base.today=p.today;
+        if(typeof m.improvement_items==='number')base.lessons=m.improvement_items;
+        if(p.trend){base.att=p.trend.avg_att_err_rms_deg;base.energy=p.trend.avg_energy_used_mah;}
+        renderKpis();
+        if(anim.mode!=='run')document.getElementById('simStatus').textContent=programStatus();
+      })
+      .catch(function(){ /* static fallback stays */ });
+  }
+  loadMetrics();
+  setInterval(loadMetrics,60000);
+
+  /* ----- controls ----- */
+  var windLevel=1, threatLevel=3;
+  document.getElementById('simThreat').addEventListener('input',function(e){threatLevel=+e.target.value;document.getElementById('threatVal').textContent=e.target.value+' / 5';if(anim.mode==='ambient')buildAmbient();});
+  document.getElementById('simWind').addEventListener('input',function(e){windLevel=+e.target.value;document.getElementById('windVal').textContent=windNames[windLevel];});
+  function setMeter(id,vid,val,invert){var f=document.getElementById(id);f.style.width=Math.round(val)+'%';f.className='meter-fill'+(invert?(val>68?' bad':val>45?' warn':''):(val<35?' bad':val<55?' warn':''));document.getElementById(vid).textContent=Math.round(val)+'%'}
+
+  /* ----- flight animation: a drone in moving air -----
+     One canvas, one requestAnimationFrame loop, paused off-screen.
+     Ambient mode flies the patrol route on a smooth loop; a visitor's
+     Run Simulation takes the stage for one faster pass, then the
+     ambient loop resumes. Wind streaks drift with the wind slider;
+     C-UAS zones pulse and flare as the aircraft passes close.
+     prefers-reduced-motion gets one static frame and the real numbers. */
+  var CV=document.getElementById('simCanvas'),CTX=CV.getContext('2d'),CW=CV.width,CH=CV.height;
+  var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function makeRoute(r){
+    var pts=[];for(var i=0;i<=80;i++){var t=i/80;var x=40+t*(CW-140);var y=CH*0.72 - Math.sin(t*Math.PI)*(70+r()*30) - t*55 + Math.sin(t*9+r()*6)*12*(1-t);pts.push([x,y]);}
+    var cum=[0];for(var j=1;j<pts.length;j++){var dx=pts[j][0]-pts[j-1][0],dy=pts[j][1]-pts[j-1][1];cum.push(cum[j-1]+Math.sqrt(dx*dx+dy*dy));}
+    return {pts:pts,cum:cum,len:cum[cum.length-1]};
+  }
+  function routePos(route,d){
+    var cum=route.cum,pts=route.pts;
+    if(d<=0)return pts[0]; if(d>=route.len)return pts[pts.length-1];
+    var i=1;while(cum[i]<d)i++;
+    var f=(d-cum[i-1])/(cum[i]-cum[i-1]);
+    return [pts[i-1][0]+(pts[i][0]-pts[i-1][0])*f, pts[i-1][1]+(pts[i][1]-pts[i-1][1])*f];
+  }
+  function makeZones(r,n){var zs=[];for(var z=0;z<n;z++){zs.push({x:180+z*130+r()*90,y:70+r()*170,phase:r()*6.28,flare:0});}return zs}
+  var particles=[];(function(){var pr=rng(99);for(var i=0;i<44;i++){particles.push({x:pr()*CW,y:pr()*CH,len:10+pr()*22,sp:0.6+pr()*0.8,ph:pr()*6.28});}})();
+  var windSpeeds=[10,26,48,80]; /* px per second, by wind slider 0..3 */
+  var anim={mode:'ambient',route:makeRoute(rng(42)),zones:makeZones(rng(7),3),dist:0,speed:55,legStart:0,holdT:0,run:null,visible:false,raf:0,lastTs:0};
+  function buildAmbient(){
+    anim.route=makeRoute(rng(1000+threatLevel*77+state.runs));
+    anim.zones=makeZones(rng(31+threatLevel*13),threatLevel);
+    anim.dist=0;anim.holdT=0;anim.legStart=performance.now();
+  }
+  function drawAircraft(ctx,x,y,now){
+    var glow=ctx.createRadialGradient(x,y,1,x,y,16);
+    glow.addColorStop(0,'rgba(121,199,187,.5)');glow.addColorStop(1,'rgba(121,199,187,0)');
+    ctx.fillStyle=glow;ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill();
+    ctx.save();ctx.translate(x,y);
+    var s=6+Math.sin(now/300)*0.5;
+    ctx.strokeStyle='#bff0e6';ctx.lineWidth=1.6;ctx.beginPath();
+    ctx.moveTo(-s,-s);ctx.lineTo(s,s);ctx.moveTo(s,-s);ctx.lineTo(-s,s);ctx.stroke();
+    ctx.fillStyle='#e9edf0';ctx.beginPath();ctx.arc(0,0,2.6,0,7);ctx.fill();
+    ctx.restore();
+  }
+  function drawFrame(now){
+    var ctx=CTX,W=CW,H=CH;ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#05090c';ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(232,236,239,.07)';ctx.lineWidth=1;
+    for(var gx=0;gx<W;gx+=45){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke()}
+    for(var gy=0;gy<H;gy+=45){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke()}
+    /* moving air — wind streaks drift across the chart */
+    ctx.lineWidth=1.2;
+    particles.forEach(function(pt){
+      var drift=Math.sin(now/900+pt.ph)*6;
+      ctx.strokeStyle='rgba(167,176,184,'+(0.05+windLevel*0.035)+')';
+      ctx.beginPath();ctx.moveTo(pt.x,pt.y+drift);ctx.lineTo(pt.x+pt.len*(0.6+windLevel*0.35),pt.y+drift);ctx.stroke();
+    });
+    /* threat zones — soft pulse, flare when the aircraft passes near */
+    var pos=routePos(anim.route,anim.dist);
+    anim.zones.forEach(function(z){
+      var dx=pos[0]-z.x,dy=pos[1]-z.y,d=Math.sqrt(dx*dx+dy*dy);
+      z.flare+=(((d<78)?1:0)-z.flare)*0.06;
+      var pulse=0.5+0.5*Math.sin(now/1400+z.phase);
+      var rad=54+pulse*7+z.flare*16;
+      var a=0.20+pulse*0.08+z.flare*0.30;
+      var gr=ctx.createRadialGradient(z.x,z.y,4,z.x,z.y,rad);
+      gr.addColorStop(0,'rgba(224,108,90,'+a+')');gr.addColorStop(1,'rgba(224,108,90,0)');
+      ctx.fillStyle=gr;ctx.beginPath();ctx.arc(z.x,z.y,rad,0,7);ctx.fill();
+      ctx.fillStyle='rgba(224,108,90,'+(0.55+z.flare*0.4)+')';ctx.font='11px Barlow';ctx.fillText('C-UAS',z.x-14,z.y+3);
+    });
+    /* route — remainder dim, flown portion lit */
+    var pts=anim.route.pts;
+    ctx.strokeStyle='rgba(121,199,187,.28)';ctx.lineWidth=2;ctx.beginPath();
+    pts.forEach(function(p,i){if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});ctx.stroke();
+    ctx.strokeStyle='#79c7bb';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+    for(var i=1;i<pts.length;i++){
+      if(anim.route.cum[i]<=anim.dist)ctx.lineTo(pts[i][0],pts[i][1]);
+      else{ctx.lineTo(pos[0],pos[1]);break;}
+      if(i===pts.length-1)ctx.lineTo(pts[i][0],pts[i][1]);
+    }
+    ctx.stroke();
+    ctx.fillStyle='#79c7bb';
+    pts.forEach(function(p,i){if(i%8===0&&anim.route.cum[i]<=anim.dist){ctx.beginPath();ctx.arc(p[0],p[1],3,0,7);ctx.fill();}});
+    var end=pts[pts.length-1];
+    ctx.fillStyle=(anim.run&&!anim.run.success)?'#e8b44a':'#79c7bb';
+    ctx.beginPath();ctx.arc(end[0],end[1],7,0,7);ctx.fill();
+    ctx.fillStyle='#e9edf0';ctx.font='600 13px Barlow';
+    ctx.fillText((anim.run&&!anim.run.success)?'◆ RETURNED EARLY':'◆ HOME / ON TASK',end[0]-118,end[1]-14);
+    ctx.fillText('LAUNCH',34,H*0.72+24);
+    drawAircraft(ctx,pos[0],pos[1],now);
+  }
+  function fmtClock(ms){var s=Math.max(0,Math.floor(ms/1000));return 'T+ '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+  function step(ts){
+    if(!anim.visible){anim.raf=0;return;}
+    var dt=anim.lastTs?Math.min(0.05,(ts-anim.lastTs)/1000):0.016;anim.lastTs=ts;
+    var ws=windSpeeds[windLevel];
+    particles.forEach(function(pt){pt.x+=ws*pt.sp*dt;if(pt.x-pt.len>CW){pt.x=-pt.len-4;pt.y=Math.random()*CH;}});
+    if(anim.mode==='run'&&anim.run){
+      if(!anim.run.started){anim.run.started=true;anim.run.startTs=ts;}
+      anim.dist+=anim.run.speed*dt;
+      document.getElementById('simClock').textContent=fmtClock(ts-anim.run.startTs);
+      if(anim.dist>=anim.route.len){
+        var doneId=anim.run.id;
+        anim.mode='ambient';anim.run=null;buildAmbient();
+        document.getElementById('simStatus').textContent=doneId+' complete — lesson written to the feed below.';
+      }
+    }else{
+      if(anim.dist>=anim.route.len){
+        anim.holdT+=dt;
+        if(anim.holdT>2.2){anim.dist=0;anim.holdT=0;anim.legStart=ts;}
+      }else{
+        anim.dist=Math.min(anim.route.len,anim.dist+anim.speed*dt);
+      }
+      document.getElementById('simClock').textContent=fmtClock(ts-anim.legStart);
+    }
+    drawFrame(ts);
+    anim.raf=requestAnimationFrame(step);
+  }
+  function startAnim(){if(reduced||anim.raf)return;anim.lastTs=0;anim.raf=requestAnimationFrame(step);}
+  function stopAnim(){if(anim.raf)cancelAnimationFrame(anim.raf);anim.raf=0;}
+  function playRun(r,success,threat,id){
+    anim.route=makeRoute(r);anim.zones=makeZones(r,threat);
+    if(reduced){anim.run={success:success};anim.dist=anim.route.len;drawFrame(0);anim.run=null;return;}
+    anim.mode='run';anim.run={success:success,id:id,speed:anim.route.len/5.5,startTs:performance.now()};anim.dist=0;
+    startAnim();
+  }
+  if(reduced){
+    anim.dist=anim.route.len;drawFrame(0);
+    document.getElementById('simClock').textContent='T+ 00:00';
+  }else{
+    anim.legStart=performance.now();drawFrame(performance.now());
+    if('IntersectionObserver' in window){
+      new IntersectionObserver(function(es){es.forEach(function(en){anim.visible=en.isIntersecting;if(anim.visible)startAnim();else stopAnim();});},{threshold:0.05}).observe(CV);
+    }else{anim.visible=true;startAnim();}
+  }
+
+  /* ----- the session simulation itself (unchanged engine) ----- */
   function runSim(aircraft,mission,threat,wind,link){
     var p=PROFILES[aircraft];var seed=hash(aircraft+mission+threat+wind+link+state.runs);var r=rng(seed);
     var linkPenalty={'Clean link':0,'Intermittent jamming':14,'Heavy jamming':28,'GNSS denied / spoof attempt':24}[link];
@@ -1348,12 +1516,13 @@
     var success=score>=52 && energy>14;
     state.runs++; if(success)state.passes++; state.lessons++; var needsReview=!success||detect>55||linkRes<45; if(needsReview||r()>0.45)state.proposals++;
     modRuns=modRuns.map(function(v){return v+1}); modRuns.forEach(function(v,i){document.getElementById('modRun'+i).textContent=v+' simulation pass'+(v===1?'':'es')});
-    document.getElementById('kpiRuns').textContent=state.runs; document.getElementById('kpiLessons').textContent=state.lessons; document.getElementById('kpiProposals').textContent=state.proposals; document.getElementById('kpiPass').textContent=Math.round(state.passes/state.runs*100)+'%';
+    renderKpis();
     setMeter('mDetect','mDetectV',detect,true); setMeter('mTrack','mTrackV',track,false); setMeter('mClass','mClassV',classify,false); setMeter('mLink','mLinkV',linkRes,false); setMeter('mEnergy','mEnergyV',energy,false); setMeter('mTask','mTaskV',task,false);
     var out=document.getElementById('resOutcome'); out.textContent=success?'Mission Complete — Returned Home':'Mission Cut Short — Safe Return'; out.className='outcome '+(success?'good':'');
     document.getElementById('resSummary').textContent=aircraft+' · '+mission+' · Threat '+threat+'/5 · '+windNames[wind]+' · '+link+'. '+(success?'Held task, broke the chain early, and landed with reserve intact.':'Threat picture forced an early return — the aircraft chose home over the task, as designed.');
-    document.getElementById('simStatus').textContent='SIM-'+String(state.runs).padStart(3,'0')+' complete — lesson written to the feed below.';
-    document.getElementById('simClock').textContent='T+ '+String(Math.floor(18+r()*70)).padStart(2,'0')+':'+String(Math.floor(r()*60)).padStart(2,'0');
+    var runId='SIM-'+String(state.runs).padStart(3,'0');
+    document.getElementById('simStatus').textContent=runId+' airborne — '+aircraft+' · '+mission+' (simulation).';
+    if(reduced)document.getElementById('simClock').textContent='T+ '+String(Math.floor(18+r()*70)).padStart(2,'0')+':'+String(Math.floor(r()*60)).padStart(2,'0');
     var lessons=[
       'Detection stayed the deciding link: '+aircraft+' was picked up latest when its route varied altitude early — Module 08 now biases the first leg lower in '+mission+'.',
       'Link lesson: under "'+link+'", resilience scored '+Math.round(linkRes)+'%. Module 06 proposal: switch to inertial + visual nav sooner rather than holding for link recovery.',
@@ -1363,8 +1532,9 @@
     ];
     var lesson=lessons[Math.floor(r()*lessons.length)];
     document.getElementById('lessonText').textContent=lesson;
-    drawPath(r,success,threat);
-    var entry={id:'SIM-'+String(state.runs).padStart(3,'0'),title:aircraft+' — '+mission,meta:'Threat '+threat+'/5 · '+windNames[wind]+' · '+link+' · Detection '+Math.round(detect)+'% · Energy reserve '+Math.round(energy)+'%',lesson:lesson,verdict:success?'PASS':'REVIEW',proposal:needsReview?'Proposal queued for engineer approval: '+(detect>55?'Lower the detection profile on this route before the next flight.':linkRes<45?'Approve the earlier inertial-nav switch for this link condition.':'Approve the tightened energy reserve floor for this threat level.'):'Proposal queued: add this run as a proven baseline profile for '+mission+'.'};
+    playRun(r,success,threat,runId);
+    if(reduced)document.getElementById('simStatus').textContent=runId+' complete — lesson written to the feed below.';
+    var entry={id:runId,title:aircraft+' — '+mission,meta:'Threat '+threat+'/5 · '+windNames[wind]+' · '+link+' · Detection '+Math.round(detect)+'% · Energy reserve '+Math.round(energy)+'%',lesson:lesson,verdict:success?'PASS':'REVIEW',proposal:needsReview?'Proposal queued for engineer approval: '+(detect>55?'Lower the detection profile on this route before the next flight.':linkRes<45?'Approve the earlier inertial-nav switch for this link condition.':'Approve the tightened energy reserve floor for this threat level.'):'Proposal queued: add this run as a proven baseline profile for '+mission+'.'};
     state.log.unshift(entry); renderLog(); return entry;
   }
   function renderLog(){
@@ -1380,8 +1550,6 @@
     var txt='HALCYON-P SMART HUB — ENGINEER LEARNING LOG\nExported from the Smart Hub Console on this website.\nSimulations: '+state.runs+' · Lessons: '+state.lessons+' · Proposals queued: '+state.proposals+'\n\n'+state.log.slice().reverse().map(function(e){return e.id+' · '+e.title+' ['+e.verdict+']\n'+e.meta+'\nLesson: '+e.lesson+'\n'+e.proposal}).join('\n\n');
     var b=new Blob([txt],{type:'text/plain'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='halcyon-smart-hub-learning-log.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);
   });
-  // starter draw
-  drawPath(rng(42),true,3);
 
   /* ---------- reveal on scroll ---------- */
   if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
