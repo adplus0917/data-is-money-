@@ -602,7 +602,7 @@
 
         <div class="briefing reveal" id="briefing">
           <h3>Request a Private Briefing</h3>
-          <p>Briefings are arranged privately. Complete this form and download your request — send it through your organization's usual channel and we will respond in kind.</p>
+          <p>Briefings are arranged privately. Complete this form and email your request to Halcyon-P at <a href="mailto:migueladplus@gmail.com">migueladplus@gmail.com</a> — we will respond in kind.</p>
           <form id="briefForm" novalidate>
             <div class="field">
               <label for="fOrg">Organization</label>
@@ -628,7 +628,8 @@
               <textarea id="fMsg" name="msg" placeholder="Mission, environment, and the line or lines of interest — Scout Flat, Dark Tandem, Dark Side-Fans, Long Watch, Dart, Ghost, or the Smart Hub."></textarea>
             </div>
             <div class="briefing-actions">
-              <button type="submit" class="btn btn-solid">Download Briefing Request</button>
+              <button type="submit" class="btn btn-solid">Email the Request</button>
+              <button type="button" class="btn btn-ghost" id="downloadBtn">Download Request (.txt)</button>
               <button type="button" class="btn btn-ghost" id="copyBtn">Copy Request Text</button>
             </div>
             <p class="done" id="briefDone" role="status"></p>
@@ -890,9 +891,17 @@
     ];
     return lines.join('\n');
   }
+  var BRIEFING_EMAIL = 'migueladplus@gmail.com';
   form.addEventListener('submit', function(e){
     e.preventDefault();
     if (!form.checkValidity()) { form.reportValidity(); return; }
+    var text = buildRequest();
+    var subject = 'Halcyon-P Technologies — Private Briefing Request';
+    window.location.href = 'mailto:' + BRIEFING_EMAIL + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text);
+    done.textContent = 'Your email app should now open with the request addressed to Halcyon-P at ' + BRIEFING_EMAIL + '. If it does not open, write to us directly at ' + BRIEFING_EMAIL + ' — or use the download or copy options above.';
+    done.classList.add('show');
+  });
+  document.getElementById('downloadBtn').addEventListener('click', function(){
     var text = buildRequest();
     var blob = new Blob([text], { type: 'text/plain' });
     var url = URL.createObjectURL(blob);
@@ -903,12 +912,12 @@
     a.click();
     a.remove();
     setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
-    done.textContent = 'Your briefing request has been downloaded. Send it through your organization\u2019s usual channel.';
+    done.textContent = 'Your briefing request has been downloaded. Email it to Halcyon-P at ' + BRIEFING_EMAIL + '.';
     done.classList.add('show');
   });
   document.getElementById('copyBtn').addEventListener('click', function(){
     var text = buildRequest();
-    function ok(){ done.textContent = 'Request text copied — paste it wherever your organization sends it.'; done.classList.add('show'); }
+    function ok(){ done.textContent = 'Request text copied — paste it into an email to Halcyon-P at migueladplus@gmail.com.'; done.classList.add('show'); }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(ok, function(){ fallback(); });
     } else { fallback(); }
