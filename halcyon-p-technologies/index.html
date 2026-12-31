@@ -271,6 +271,9 @@
   .briefing-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
   .briefing .done{display:none;margin-top:14px;color:var(--teal);font-weight:600;font-size:.95rem}
   .briefing .done.show{display:block}
+  .briefing .direct-contact{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+  .briefing .direct-contact>p{color:var(--muted);font-size:.96rem;margin-bottom:12px}
+  .briefing .direct-phone a{color:var(--teal);font-weight:600;text-decoration:none;white-space:nowrap}
 
   footer.site{border-top:1px solid var(--line);padding:38px 0 46px;background:#05070a}
   .foot{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:flex-start}
@@ -634,6 +637,15 @@
             </div>
             <p class="done" id="briefDone" role="status"></p>
           </form>
+          <div class="direct-contact">
+            <p>Prefer to reach us directly? WhatsApp, a call, or a text — every message comes straight to us, and we answer personally.</p>
+            <div class="briefing-actions">
+              <a class="btn btn-solid" href="https://wa.me/18136144279?text=Hello%20Halcyon-P%20Technologies%2C%20this%20is%20an%20inquiry%20from%20your%20website.%20I%20would%20like%20to%20ask%20about%20a%20private%20briefing." target="_blank" rel="noopener">Message Us on WhatsApp</a>
+              <a class="btn btn-ghost" href="sms:+18136144279">Text Us</a>
+              <a class="btn btn-ghost" href="tel:+18136144279">Call Us</a>
+            </div>
+            <p class="direct-phone">Call or text: <a href="tel:+18136144279">+1 (813) 614-4279</a></p>
+          </div>
         </div>
       </div>
     </div>
