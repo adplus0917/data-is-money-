@@ -1,17 +1,17 @@
 {
-  "total_flights": 1692,
-  "flights_today": 10,
+  "total_flights": 1782,
+  "flights_today": 41,
   "improvement_items": 8,
   "lines": {
     "primary": {
-      "total": 1692,
-      "today": 10,
+      "total": 1782,
+      "today": 41,
       "avg_per_day_7d": 48.9,
       "trend": {
-        "avg_att_err_rms_deg": 1.297,
-        "avg_energy_used_mah": 726.552,
+        "avg_att_err_rms_deg": 1.295,
+        "avg_energy_used_mah": 726.652,
         "avg_antijam_pdr": null,
-        "readouts_with_metrics": 1692
+        "readouts_with_metrics": 1782
       }
     },
     "evo": {
@@ -48,33 +48,33 @@
       }
     }
   },
-  "generated_utc": "2026-12-31T04:59:18.932483+00:00",
+  "generated_utc": "2027-01-02T05:00:38+00:00",
   "label": "simulation_only",
   "merge_rule": "lines counted separately, never merged silently",
-  "imported_lines": {
+  "snapshot_date": "2027-01-01",
+  "snapshot_source": "sim-lines-2027-01-01.json, the 8 PM collection snapshot for 2027-01-01; primary trend recomputed from readout files on disk up to that snapshot (1782 files, 41 on Jan 1 ET)",
+  "imported_lines": {},
+  "uncollected_lines": {
     "claude": {
-      "total": 714,
-      "today": null,
-      "imported": true,
       "display_label": "Flight-software line",
-      "breakdown": {
-        "flight_software": 522,
-        "design_estimates": 192
-      },
-      "results": {
-        "safe_return_pct": {
-          "no_brain": 70.8,
-          "brain_fixed": 100,
-          "brain_learning": 99.1
-        },
-        "hijacks": {
-          "no_brain": 22,
-          "brain_fixed": 0,
-          "brain_learning": 0
-        },
-        "fault_scenarios_safe": "65/72"
-      },
-      "source": "Counted from readout files in that line's own environment; counter PDF (Halcyon simulation counter) counted 2026-12-31T03:19:57 UTC. Not counted from this disk."
+      "collected": false,
+      "note": "Not collected on 2027-01-01 - no Jan 1 counter print found and the live page could not be read; last verified figures were 486 software sim + 96 design estimates as of 2026-12-30, NOT carried forward as today's and not shown in the site totals."
+    },
+    "deepseek": {
+      "collected": false,
+      "note": "Not connected - no live access, no runs, no numbers estimated (2027-01-01 snapshot)."
+    },
+    "gemini": {
+      "collected": false,
+      "note": "Not connected - no live access, no runs, no numbers estimated (2027-01-01 snapshot)."
     }
+  },
+  "brain_tests_passing": 96,
+  "brain_tests": {
+    "passed": 96,
+    "skipped": 1,
+    "failed": 0,
+    "total": 97,
+    "note": "Recomputed this run in a fresh venv: pytest tests in halcyon-p-backend, junit tests=97 skipped=1 failures=0 errors=0."
   }
 }
